@@ -176,10 +176,11 @@ function plan(env, snap, mode = 'on') {
     : (roots.length || env.closeAllFolders ? sessions.filter((x) => !inProject(x.dir)) : []))
     .map((x) => ({ ...x, reason: off ? `es de ${env.name}` : roots.length ? `fuera de la carpeta de ${env.name}` : `${env.name} no usa sesiones de Claude Code` }));
 
-  // Claude Code session: "on" opens one in claude.dir unless one is already open there.
+  // Claude Code session: "on" opens one in claude.dir unless one is already open there, with claude.prompt as its
+  // first prompt when the environment has one.
   let claude = null;
   if (!off && env.claude?.dir && !(snap.claude?.dirs || []).some((d) => sameDir(d, env.claude.dir))) {
-    if (snap.claude?.launcher) claude = { dir: env.claude.dir, launcher: snap.claude.launcher };
+    if (snap.claude?.launcher) claude = { dir: env.claude.dir, launcher: snap.claude.launcher, ...(env.claude.prompt && { prompt: env.claude.prompt }) };
     else warnings.push('no encuentro el lanzador de Claude Code de ClaudeMaxxing: no se abre la sesión');
   }
   return { mode, env: env.name, tabs, closeTabs: tabs.filter((t) => t.action === 'close'), apps, launch, closeFolders, openFolder, stopPorts, startServers, docker, wsl, music, open, opens, claude, closeSessions, claimed: [...claimed].map((o) => o.name), warnings };
@@ -414,7 +415,7 @@ async function apply(env, p, step = () => {}) {
   if (p.claude) {
     step(`Abriendo Claude Code en ${path.basename(p.claude.dir)}`);
     // The launcher places the window on a free half-screen slot and says so itself when all are taken.
-    spawn(p.claude.launcher.replace('%1', `"${p.claude.dir}"`), { shell: true, detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    spawn(claudeCommand(p.claude), { shell: true, detached: true, stdio: 'ignore', windowsHide: true }).unref();
     note(`claude code: ${p.claude.dir}`);
   } else if (env.claude?.dir) note(`claude code: ya hay una sesión en ${env.claude.dir}`);
   // Last: waiting for a busy session must not hold back what the environment opens.
@@ -710,4 +711,11 @@ async function main(argv) {
 if (require.main === module) {
   main(process.argv.slice(2)).catch((e) => { console.error(`error: ${e.message}`); process.exitCode = 1; });
 }
-module.exports = { classify, plan, isSatisfied, titleBusy, status, recordSwitch, describe, judge, focusOf, judgeTabs, tabsContext, loadEnv, lastDetect: () => readJson(DETECT_FILE), ENV_JS: __filename };
+// The Explorer-menu launcher's command line (run through cmd.exe) for the session plan() asked for. The prompt goes
+// to open-session.ps1 -Prompt; cmd's special characters and quotes are dropped, a trailing \ would escape the quote.
+function claudeCommand(c) {
+  const cmd = c.launcher.replace('%1', `"${c.dir}"`);
+  return c.prompt ? `${cmd} -Prompt "${c.prompt.replace(/["%^&|<>!]/g, '').replace(/\\+$/, '')}"` : cmd;
+}
+
+module.exports = { claudeCommand, classify, plan, isSatisfied, titleBusy, status, recordSwitch, describe, judge, focusOf, judgeTabs, tabsContext, loadEnv, lastDetect: () => readJson(DETECT_FILE), ENV_JS: __filename };

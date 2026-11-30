@@ -4,7 +4,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { plan, isSatisfied, titleBusy, recordSwitch, describe, judge, focusOf, judgeTabs } = require('./env');
+const { claudeCommand, plan, isSatisfied, titleBusy, recordSwitch, describe, judge, focusOf, judgeTabs } = require('./env');
 
 const load = (id) => JSON.parse(fs.readFileSync(path.join(__dirname, 'test', 'environments', `${id}.json`), 'utf8'));
 const G = load('trabajo');
@@ -44,6 +44,15 @@ it('Trabajo on, from nothing: opens everything, closes nothing, says it cannot s
   assert.deepEqual(p.claude, { dir: G.claude.dir, launcher: LAUNCHER });
   assert.ok(p.warnings.some((w) => w.includes('work')));
   assert.ok(!isSatisfied(p));
+});
+
+it('claude.prompt: the new session starts with it; cmd specials and quotes are dropped', () => {
+  const env = { ...G, claude: { ...G.claude, prompt: 'Revisa mis "pendientes" de Ude@ & dime 100%' } };
+  const p = plan(env, machine());
+  assert.equal(p.claude.prompt, env.claude.prompt);
+  assert.equal(claudeCommand(p.claude), `open-session.ps1 -Dir "${G.claude.dir}" -Prompt "Revisa mis pendientes de Ude@  dime 100"`);
+  assert.equal(claudeCommand({ dir: 'C:\\x', launcher: LAUNCHER }), 'open-session.ps1 -Dir "C:\\x"');
+  assert.equal(plan(env, machine({ claude: { launcher: LAUNCHER, dirs: [G.claude.dir] } })).claude, null);
 });
 
 it('Trabajo on when already on: nothing to do (idempotent)', () => {
