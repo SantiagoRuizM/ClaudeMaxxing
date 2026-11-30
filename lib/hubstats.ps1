@@ -677,6 +677,8 @@ function Draw-StatsModels($G, $Map, $Hover, [int]$X0, [int]$Inner, $D) {
     $tcard = New-Rect $X0 (Px 414) $leftW (Px 82)
     Draw-HubCard $G $tcard
     Draw-Text $G 'TOKENS' $F.Caps $P.Muted ($tcard.X + (Px 14)) ($tcard.Y + (Px 10)) (Px 200) (Px 18)
+    # Of the cache writes, the share with the 1-hour TTL (Claude Code's on a subscription; 5 minutes elsewhere).
+    if ([double]$t.cacheWrite -gt 0 -and $null -ne $t.cacheWrite1h) { Draw-Text $G ((Format-HubPercent $t.cacheWrite1h $t.cacheWrite) + (L ' escrito con TTL de 1 h')) $F.Small $P.Faint ($tcard.X + (Px 14)) ($tcard.Y + (Px 10)) ($tcard.Width - (Px 28)) (Px 18) 'Right' }
     Draw-Text $G ((Format-HubTokens ($inputTotal + [double]$t.output)) + (L ' procesados')) $F.BodyStrong $P.Text ($tcard.X + (Px 14)) ($tcard.Y + (Px 30)) ($tcard.Width - (Px 28)) (Px 22)
     Draw-Text $G ((Format-HubTokens $t.output) + (Tx ' escritos por Claude  \u00b7  ') + (Format-HubPercent $t.cacheRead $inputTotal) + (Tx ' le\u00eddos de cach\u00e9')) $F.Small $P.Muted ($tcard.X + (Px 14)) ($tcard.Y + (Px 54)) ($tcard.Width - (Px 28)) (Px 18)
 

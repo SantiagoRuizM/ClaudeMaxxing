@@ -461,6 +461,19 @@ function Format-MobileElapsed([long]$Start, [long]$Now) {
     if ($h -gt 0) { '{0}h{1:00}m' -f $h, $m } else { '{0}m' -f $m }
 }
 
+# The prompt cache as the statusline shows it: tokens in it and when it expires ("5m" when Claude Code dropped to the
+# 5-minute TTL), or cold once it expired; empty before the first call.
+function Format-MobileCache($Cache, [long]$Now) {
+    if (-not $Cache -or -not $Cache.until) { return '' }
+    $until = [long]$Cache.until
+    if ($Now -ge $until) { return (Tx '\u25f7 ') + (Tx 'fr\u00eda') }
+    $t = [long]$Cache.read + [long]$Cache.write
+    $tokens = if ($t -ge 1000000) { '{0}.{1}M' -f [Math]::Floor($t / 1000000), [Math]::Floor(($t % 1000000) / 100000) } elseif ($t -ge 1000) { '{0}k' -f [Math]::Floor($t / 1000) } else { [string]$t }
+    $text = (Tx '\u25f7 ') + $tokens + (Tx ' \u2192 ') + (Format-Clock ([DateTimeOffset]::FromUnixTimeSeconds($until).LocalDateTime))
+    if ([string]$Cache.ttl -eq '5m') { $text += ' 5m' }
+    $text
+}
+
 function Get-MobileSessionStatus([string]$Id, [string]$EnvName, [long]$Now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) {
     if (-not (Test-MobileSessionId $Id)) { return $null }
     $line = Read-JsonFile (Join-Path $MobileStatusDir "$Id.json")
@@ -470,7 +483,8 @@ function Get-MobileSessionStatus([string]$Id, [string]$EnvName, [long]$Now = [Da
         folder = $place.folder; branch = $place.branch; worktree = $place.worktree; env = $EnvName
         context = $(if ($null -ne $line.context) { [int]$line.context } else { $null })
         cost = $(if ($null -ne $line.cost) { [double]$line.cost } else { $null })
-        elapsed = $(if ($line.start) { Format-MobileElapsed ([long]$line.start) $Now } else { '' }) }
+        elapsed = $(if ($line.start) { Format-MobileElapsed ([long]$line.start) $Now } else { '' })
+        cache = Format-MobileCache $line.cache $Now }
 }
 
 function Remove-MobileStaleStatus {

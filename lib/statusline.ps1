@@ -10,12 +10,27 @@ tray_jq="${JQ_BIN:-$(command -v jq 2>/dev/null)}"
 if [ -n "$tray_jq" ]; then
   tray_dir="$HOME/.claude/usage-tray"
   mkdir -p "$tray_dir" 2>/dev/null
+  # This session's previous line: its cache time stays put until a new API call changes the cache numbers.
+  tray_sid=""; [[ "$input" =~ \"session_id\"[[:space:]]*:[[:space:]]*\"([A-Za-z0-9-]+)\" ]] && tray_sid="${BASH_REMATCH[1]}"
+  tray_prev=""; [ -n "$tray_sid" ] && [ -f "$tray_dir/status/$tray_sid.json" ] && IFS= read -r -d '' tray_prev < "$tray_dir/status/$tray_sid.json"
   # One jq for both lines: the plan's rate limits (empty without them) and this session's line for the phone.
-  tray_out=$(printf '%s' "$input" | "$tray_jq" -r '(if .rate_limits != null then ({rate_limits: .rate_limits, updated_at: now} | tojson) else "" end),
+  # The prompt cache TTL as Claude Code picks it: 1 hour on a subscription within its limits, 5 minutes on an API key
+  # (no rate_limits) or on extra usage (a window at 100%), unless the environment forces one.
+  # shortcut: promptCacheTtl in settings.json is not read; read it if someone sets it.
+  # shortcut: a session resumed under a new id takes its first run as the time of the last call.
+  tray_out=$(printf '%s' "$input" | "$tray_jq" -r --arg old "$tray_prev" '(if .rate_limits != null then ({rate_limits: .rate_limits, updated_at: now} | tojson) else "" end),
     ({id: (.session_id // ""), model: (.model.display_name // ""), effort: (.effort.level // ""), dir: (.workspace.current_dir // .cwd // ""),
       context: (.context_window.used_percentage // null | if . == null then null else floor end),
       cost: (.cost.total_cost_usd // null | if . == null then null else (. * 100 | round) / 100 end),
-      start: (.cost.total_duration_ms // null | if . == null then null else ((now - . / 1000) / 60 | floor) * 60 end)} | tojson)' 2>/dev/null)
+      start: (.cost.total_duration_ms // null | if . == null then null else ((now - . / 1000) / 60 | floor) * 60 end),
+      cache: (.context_window.current_usage as $u | if ($u | type) != "object" then null else
+        ((($old | try fromjson catch null) // {}) | .cache // {}) as $o
+        | ($u.cache_read_input_tokens // 0) as $r | ($u.cache_creation_input_tokens // 0) as $w
+        | (($ENV.CLAUDE_CODE_PROMPT_CACHE_TTL // "" | select(. == "5m" or . == "1h"))
+          // (if ($ENV.FORCE_PROMPT_CACHING_5M // "") != "" then "5m" elif .rate_limits == null then "5m"
+              elif ([.rate_limits[]? | .used_percentage? // 0] | max // 0) >= 100 then "5m" else "1h" end)) as $ttl
+        | (if $o.read == $r and $o.write == $w and ($o.at | type) == "number" then $o.at else (now | floor) end) as $at
+        | {read: $r, write: $w, ttl: $ttl, at: $at, until: ($at + (if $ttl == "1h" then 3600 else 300 end))} end)} | tojson)' 2>/dev/null)
   tray_snap="${tray_out%%$'\n'*}"
   tray_line="${tray_out#*$'\n'}"; [ "$tray_line" = "$tray_out" ] && tray_line=""
   if [ -n "$tray_snap" ]; then
@@ -44,13 +59,18 @@ if [ -n "$tray_jq" ]; then
       printf '%s' "$tray_snap" > "$tray_dir/usage.json.tmp.$$" 2>/dev/null && mv -f "$tray_dir/usage.json.tmp.$$" "$tray_dir/usage.json" 2>/dev/null
     fi
   fi
-  # This session's line (model, effort, folder, context, cost, start), shown on the phone (lib\mobile.ps1): one small
-  # file per session, rewritten only when it changes (the start is kept to the minute, so not on every run).
-  tray_sid="${tray_line#*\"id\":\"}"; tray_sid="${tray_sid%%\"*}"; tray_sid="${tray_sid//[^A-Za-z0-9-]/}"
+  # The prompt cache for the script around this block to show (never printed here): tokens in it after the last
+  # call, its TTL and when it expires (epoch seconds); empty before the first call.
+  tray_cache_tokens=""; tray_cache_ttl=""; tray_cache_until=""
+  if [[ "$tray_line" =~ \"cache\":\{\"read\":([0-9]+),\"write\":([0-9]+),\"ttl\":\"([0-9a-z]+)\",\"at\":[0-9]+,\"until\":([0-9]+) ]]; then
+    tray_cache_tokens=$(( BASH_REMATCH[1] + BASH_REMATCH[2] )); tray_cache_ttl="${BASH_REMATCH[3]}"; tray_cache_until="${BASH_REMATCH[4]}"
+  fi
+  # This session's line (model, effort, folder, context, cost, start, cache), shown on the phone (lib\mobile.ps1): one
+  # small file per session, rewritten only when it changes (the start is kept to the minute and the cache time moves
+  # only on a new call, so not on every run).
   if [ -n "$tray_line" ] && [ -n "$tray_sid" ]; then
     mkdir -p "$tray_dir/status" 2>/dev/null
-    tray_old=""; [ -f "$tray_dir/status/$tray_sid.json" ] && IFS= read -r -d '' tray_old < "$tray_dir/status/$tray_sid.json"
-    if [ "$tray_old" != "$tray_line" ]; then
+    if [ "$tray_prev" != "$tray_line" ]; then
       printf '%s' "$tray_line" > "$tray_dir/status/$tray_sid.json.tmp.$$" 2>/dev/null && mv -f "$tray_dir/status/$tray_sid.json.tmp.$$" "$tray_dir/status/$tray_sid.json" 2>/dev/null
     fi
   fi

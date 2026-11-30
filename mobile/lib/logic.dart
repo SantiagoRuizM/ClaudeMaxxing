@@ -156,8 +156,8 @@ List<({String text, bool bold, bool code})> inlineMarks(String line) {
 }
 
 /// The session's status line under its name, from what the PC read off its statusline: where it runs (folder, branch
-/// with its worktree when it is in one, the environment on) and how it runs (model, effort apart, context, cost,
-/// time). Null when the PC sent none (no statusline block, or no reply yet).
+/// with its worktree when it is in one, the environment on) and how it runs (model, effort apart, context, prompt
+/// cache, cost, time). Null when the PC sent none (no statusline block, or no reply yet).
 ({String place, String model, String effort, String run})? statusParts(Object? status) {
   if (status is! Map) return null;
   String s(String k) => '${status[k] ?? ''}';
@@ -167,6 +167,7 @@ List<({String text, bool bold, bool code})> inlineMarks(String line) {
   final cost = status['cost'];
   final run = [
     if (context is num) '${context.round()}%',
+    if (s('cache').isNotEmpty) s('cache'),
     if (cost is num) '\$${cost.toStringAsFixed(2)}',
     if (s('elapsed').isNotEmpty) s('elapsed'),
   ].join(' · ');

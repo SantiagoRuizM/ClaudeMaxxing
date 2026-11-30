@@ -703,6 +703,8 @@
     " procesados": " processed",
     " escritos por Claude  ·  ": " written by Claude  ·  ",
     " leídos de caché": " read from cache",
+    " escrito con TTL de 1 h": " written with a 1 h TTL",
+    "fría": "cold",
     "HERRAMIENTAS DE CLAUDE": "CLAUDE'S TOOLS",
     "LLAMADAS WHISPER": "WHISPER CALLS",
     " en llamadas": " in calls",

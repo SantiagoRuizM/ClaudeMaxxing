@@ -252,6 +252,29 @@ if ((Test-Path -LiteralPath $slBash) -and (Test-Path -LiteralPath $slJq)) {
         Assert-Equal 'Opus 5.5|high|C:/repo|34|1.84' (($slLine.model, $slLine.effort, $slLine.dir, [string]$slLine.context, [string]$slLine.cost) -join '|') 'statusline: the session line keeps model, effort, folder, context and cost'
         Assert-Equal 0 ([long]$slLine.start % 60) 'statusline: the session start is kept to the minute (not rewritten on every run)'
         Assert-Equal 0 @(Get-ChildItem -LiteralPath (Join-Path $slHome '.claude\usage-tray\status') -Filter '*.tmp*').Count 'statusline: the session line leaves no temporary file'
+        # The prompt cache: its time moves only on a new call; 1 hour on a subscription, 5 minutes on an API key or
+        # on extra usage. The script around the block gets it in variables; the block itself prints nothing.
+        [IO.File]::WriteAllText((Join-Path $slHome 'sl-vars.sh'), "input=`$(cat)`n" + ($script:StatuslineBlock -replace "`r`n", "`n") + "`necho `"`$tray_cache_tokens|`$tray_cache_ttl|`$tray_cache_until`"`n")
+        $slStatus = Join-Path $slHome ".claude\usage-tray\status\$slSid.json"
+        function Invoke-SlCache([int]$Read, [string]$Limits, [string]$Script = 'sl.sh') {
+            $rl = if ($Limits) { ',"rate_limits":' + $Limits } else { '' }
+            ('{"session_id":"' + $slSid + '","context_window":{"current_usage":{"input_tokens":2,"output_tokens":5,"cache_creation_input_tokens":100,"cache_read_input_tokens":' + $Read + '}}' + $rl + '}') | & $slBash "$slHome/$Script"
+        }
+        $slLimits = '{"five_hour":{"used_percentage":20,"resets_at":' + ($slReset + 36000) + '}}'
+        Assert-Equal $null (Invoke-SlCache 5000 $slLimits) 'statusline: the block prints nothing'
+        $slCache = (Read-JsonFile $slStatus).cache
+        Assert-Equal '5000|100|1h|3600' (($slCache.read, $slCache.write, $slCache.ttl, ([long]$slCache.until - [long]$slCache.at)) -join '|') 'statusline: cache numbers and a 1-hour TTL on a subscription'
+        Assert-Equal "5100|1h|$($slCache.until)" (Invoke-SlCache 5000 $slLimits 'sl-vars.sh') 'statusline: the cache tokens, TTL and expiry reach the script around the block'
+        $slLine = Read-JsonFile $slStatus; $slLine.cache.at = 1000; $slLine.cache.until = 4600; Write-JsonFile $slStatus $slLine
+        Invoke-SlCache 5000 $slLimits
+        Assert-Equal 1000 ([long](Read-JsonFile $slStatus).cache.at) 'statusline: the cache time stays while its numbers do not change'
+        Invoke-SlCache 6000 $slLimits
+        Assert-Equal $true ([long](Read-JsonFile $slStatus).cache.at -gt 1000) 'statusline: new cache numbers are a new call'
+        Invoke-SlCache 7000 ''
+        Assert-Equal '5m' (Read-JsonFile $slStatus).cache.ttl 'statusline: 5-minute cache on an API key (no rate limits)'
+        Invoke-SlCache 8000 ('{"five_hour":{"used_percentage":100,"resets_at":' + ($slReset + 36000) + '}}')
+        $slCache = (Read-JsonFile $slStatus).cache
+        Assert-Equal '5m|300' ($slCache.ttl + '|' + ([long]$slCache.until - [long]$slCache.at)) 'statusline: 5-minute cache on extra usage (a window at 100%)'
     } finally {
         $env:HOME = $slSaved[0]; $env:JQ_BIN = $slSaved[1]
         Remove-Item -LiteralPath $slHome -Recurse -Force -ErrorAction SilentlyContinue
@@ -1692,7 +1715,7 @@ try {
     function New-Reply([int]$At, [string]$Id, [string]$Model, [string]$Content, [string]$Usage) {
         '{"parentUuid":"x","isSidechain":false,"message":{"model":"' + $Model + '","id":"' + $Id + '","type":"message","role":"assistant","content":[' + $Content + '],"usage":{' + $Usage + '}},"requestId":"r","type":"assistant","uuid":"a' + $At + '","timestamp":"' + (Get-Stamp $At) + '"' + $tail
     }
-    $usage1 = '"input_tokens":10,"cache_creation_input_tokens":50,"cache_read_input_tokens":1000,"output_tokens":20'
+    $usage1 = '"input_tokens":10,"cache_creation_input_tokens":50,"cache_read_input_tokens":1000,"cache_creation":{"ephemeral_5m_input_tokens":10,"ephemeral_1h_input_tokens":40},"output_tokens":20'
     $sessionA = @(
         (New-Prompt 0 'hola'),
         (New-Reply 60 'msg_1' 'claude-opus-5-5' '{"type":"thinking","thinking":"","signature":"x"}' $usage1),
@@ -1716,6 +1739,7 @@ try {
     Assert-Equal '2|4|2|1' ('{0}|{1}|{2}|{3}' -f $all.prompts, $all.responses, $all.sessions, $all.subagents) 'stats: prompts (no hook or local-command lines), replies, sessions, subagents'
     Assert-Equal '460|720' ('{0}|{1}' -f $all.seconds, $all.sessionSeconds) 'stats: wall-clock time merges parallel sessions; session time adds them'
     Assert-Equal '35|1000|50' ('{0}|{1}|{2}' -f $all.tokens.output, $all.tokens.cacheRead, $all.tokens.cacheWrite) 'stats: a reply split over several lines counts its tokens once'
+    Assert-Equal 40 ([long]$all.tokens.cacheWrite1h) 'stats: the cache writes with the 1-hour TTL'
     Assert-Equal 'Bash:1,Read:1' (@($all.tools | ForEach-Object { "$($_.name):$($_.count)" } | Sort-Object) -join ',') 'stats: tool uses, subagents included'
     Assert-Equal 'demo|2' ('{0}|{1}' -f $all.projects[0].name, $all.projects[0].sessions) 'stats: project from the working folder'
     Assert-Equal 460 (($all.hourly | Measure-Object -Sum).Sum) 'stats: hours of the day add up to the wall-clock time'
@@ -2040,6 +2064,12 @@ try {
     Write-JsonFile (Join-Path $MobileStatusDir "$sid.json") ([ordered]@{ id = $sid; model = 'Opus 5.5'; effort = 'high'; dir = ($repo -replace '\\', '/'); context = 34; cost = 1.84; start = 1000 })
     $st = Get-MobileSessionStatus $sid 'StartDay' 5320
     Assert-Equal 'Opus 5.5|high|ClaudeMaxxing|feat/ambientes||StartDay|34|1.84|1h12m' (($st.model, $st.effort, $st.folder, $st.branch, $st.worktree, $st.env, [string]$st.context, [string]$st.cost, $st.elapsed) -join '|') 'mobile status: what the phone shows under the session name'
+    Assert-Equal '' $st.cache 'mobile status: no cache before the first call'
+    $mcClock = Format-Clock ([DateTimeOffset]::FromUnixTimeSeconds(8600).LocalDateTime)
+    $mcWarm = Format-MobileCache ([pscustomobject]@{ read = 1234567; write = 100; ttl = '1h'; at = 5000; until = 8600 }) 5320
+    Assert-Equal ((Ux '\u25f7 1.2M \u2192 ') + $mcClock) $mcWarm 'mobile status: the cache tokens and when it expires'
+    Assert-Equal ((Ux '\u25f7 115k \u2192 ') + $mcClock + ' 5m') (Format-MobileCache ([pscustomobject]@{ read = 115000; write = 20; ttl = '5m'; until = 8600 }) 5320) 'mobile status: a 5-minute TTL is marked'
+    Assert-Equal ((Tx '\u25f7 ') + (Tx 'fr\u00eda')) (Format-MobileCache ([pscustomobject]@{ read = 5; write = 5; ttl = '1h'; until = 5000 }) 5320) 'mobile status: an expired cache is cold'
     Assert-Equal $null (Get-MobileSessionStatus 'f00dfeed-0000-4000-8000-000000000000' '') 'mobile status: no file, no status line (the app keeps the old subtitle)'
     Assert-Equal $null (Get-MobileSessionStatus '..\x' '') 'mobile status: only session ids name a file'
     $pairing = New-MobilePairing $now

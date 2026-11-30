@@ -591,7 +591,15 @@ namespace ClaudeMaxxing
                 { "name", p.Key }, { "messages", p.Value[0] }, { "input", p.Value[1] }, { "output", p.Value[2] }, { "cacheRead", p.Value[3] }, { "cacheWrite", p.Value[4] } }).ToList();
             long[] tokenTotals = new long[4];
             foreach (var m in models.Values) for (int i = 0; i < 4; i++) tokenTotals[i] += m[i + 1];
-            r["tokens"] = new Dictionary<string, object> { { "input", tokenTotals[0] }, { "output", tokenTotals[1] }, { "cacheRead", tokenTotals[2] }, { "cacheWrite", tokenTotals[3] } };
+            // Of the cache writes, those with the 1-hour TTL (kept only by hour).
+            long write1h = 0;
+            foreach (var f in files)
+            {
+                if (f.HourModels == null) continue;
+                foreach (var pair in f.HourModels)
+                    if (pair.Value.Length > 5 && string.CompareOrdinal(pair.Key.Substring(0, 10), fromDay) >= 0) write1h += pair.Value[5];
+            }
+            r["tokens"] = new Dictionary<string, object> { { "input", tokenTotals[0] }, { "output", tokenTotals[1] }, { "cacheRead", tokenTotals[2] }, { "cacheWrite", tokenTotals[3] }, { "cacheWrite1h", write1h } };
             r["tools"] = tools.OrderByDescending(p => p.Value).Take(10).Select(p => (object)new Dictionary<string, object> { { "name", p.Key }, { "count", p.Value } }).ToList();
             r["toolKinds"] = tools.Count;
             r["usage"] = SummarizeUsage(files, fromDay, now);
