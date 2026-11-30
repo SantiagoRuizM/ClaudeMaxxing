@@ -45,6 +45,7 @@ $script:HubSections = @(
     @{ Id = 'envs'; Label = 'Ambientes'; Glyph = '\ue7e8'; Module = 'ambientes'; Group = 'FOCO' },
     # SelfHarness is the Foco y ajustes tab of Ambientes (Set-HubSection 'self' opens it there).
     @{ Id = 'self'; Label = 'SelfHarness'; Glyph = '\ue83d'; Module = 'ambientes'; Nav = $false },
+    @{ Id = 'music'; Label = (Ux 'M\u00fasica'); Glyph = '\uec4f'; Group = 'FOCO' },
     @{ Id = 'code'; Label = 'Claude Code'; Glyph = '\ue943'; Group = 'SESIONES' },
     # Icon: drawn instead of a Segoe MDL2 glyph (there is no whip among them).
     @{ Id = 'whip'; Label = 'Maxx Whip'; Icon = 'Draw-HubWhipIcon'; Module = 'whip'; Group = 'SESIONES' },
@@ -189,6 +190,7 @@ function Update-HubCache([switch]$Full) {
     try { Update-HubJudge } catch { }
     try { $c.Harness = Get-HarnessState } catch { $c.Harness = $null }
     try { $c.SelfHarness = Get-SelfHarnessSettings } catch { $c.SelfHarness = $null }
+    if ($hub.Section -eq 'music' -or $hub.Section -eq 'home') { try { $c.Music = Get-HubMusicView } catch { } }
     try { Update-HubSkills } catch { }
     try { Update-HubAnthropic } catch { }
     try { $c.Whip = Get-WhipSettings; if ($slow -or -not $c.WhipAgents) { $c.WhipAgents = Get-WhipAgentStates } } catch { }
@@ -994,11 +996,11 @@ function Draw-HubToggleRow($G, $Map, $Hover, [string]$Id, [System.Drawing.Rectan
 }
 
 # "< value >" picker inside a row; each arrow steps the value.
-function Draw-HubPicker($G, $Map, $Hover, [string]$Id, [System.Drawing.Rectangle]$Row, [string]$Label, [string]$Value, [string]$Command, [bool]$Enabled = $true) {
+function Draw-HubPicker($G, $Map, $Hover, [string]$Id, [System.Drawing.Rectangle]$Row, [string]$Label, [string]$Value, [string]$Command, [bool]$Enabled = $true, [int]$BoxWidth = 148) {
     $P = $script:Palette
     $F = $script:Fonts
-    Draw-Text $G $Label $F.Body $(if ($Enabled) { $P.Text } else { $P.Muted }) ($Row.X + (Px 10)) $Row.Y (Px 120) $Row.Height
-    $box = New-Rect ($Row.Right - (Px 156)) ($Row.Y + (Px 3)) (Px 148) ($Row.Height - (Px 6))
+    $box = New-Rect ($Row.Right - (Px ($BoxWidth + 8))) ($Row.Y + (Px 3)) (Px $BoxWidth) ($Row.Height - (Px 6))
+    Draw-Text $G $Label $F.Body $(if ($Enabled) { $P.Text } else { $P.Muted }) ($Row.X + (Px 10)) $Row.Y ([Math]::Max((Px 120), $box.X - $Row.X - (Px 18))) $Row.Height
     Fill-Round $G $box (Px 7) $P.Back
     $dec = New-Rect $box.X $box.Y (Px 26) $box.Height
     $inc = New-Rect ($box.Right - (Px 26)) $box.Y (Px 26) $box.Height
@@ -1361,6 +1363,7 @@ function Draw-Hub($Form, $G) {
         'plan'    { Draw-HubPlanSession $G $map $hover $x0 $inner }
         'envs'    { Draw-HubAmbientes $G $map $hover $x0 $inner }
         'self'    { Draw-HubAmbientes $G $map $hover $x0 $inner }
+        'music'   { Draw-HubMusicSection $G $map $hover $x0 $inner }
         'usage'   { Draw-HubUsageSection $G $map $hover $x0 $inner }
         'stats'   { Draw-HubStatsSection $G $map $hover $x0 $inner }
         'code'    { Draw-HubCodeSection $G $map $hover $x0 $inner }
@@ -1998,6 +2001,14 @@ function Draw-HubHome($G, $Map, $Hover, [int]$X0, [int]$Inner) {
     }
     if ((Test-HubModule 'whisper') -and $c.WhisperRunning) { $rows += @{ Id = 'whisper'; Dot = $P.Ok; Text = (Tx 'Maxx Whisper est\u00e1 abierto') } }
     if ($c.VoiceMuted) { $rows += @{ Id = 'voice'; Dot = $P.Faint; Text = (Tx 'La voz de las sesiones est\u00e1 apagada') } }
+    # Musica por foco: what sounds and a quick Apagar, or Encender while it is off.
+    if ($c.Music -and $c.Music.Settings.enabled) {
+        $now = $c.Music.Now
+        $rows += @{ Id = 'music'; Dot = $(if ($now -and -not $now.Paused) { $P.Ok } else { $P.Faint }); Text = $(if ($now) { Format-HubMusicNow $now } else { Tx 'M\u00fasica por foco encendida' })
+            Button = @{ Label = 'Apagar'; Action = { Invoke-HubMusicControl { Set-MusicEnabled $false } } } }
+    } elseif ($c.Music) {
+        $rows += @{ Id = 'music'; Dot = $P.Faint; Text = (Tx 'M\u00fasica por foco apagada'); Button = @{ Label = 'Encender'; Action = { Invoke-HubMusicControl { Set-MusicEnabled $true } } } }
+    }
 
     Draw-HubCaption $G 'HOY' $X0 $y $Inner ''
     $y += Px 24
@@ -2006,9 +2017,12 @@ function Draw-HubHome($G, $Map, $Hover, [int]$X0, [int]$Inner) {
         $hitId = "home-row-$($row.Id)"
         if ($Hover -eq $hitId) { Fill-Round $G $rect (Px 8) $P.SurfaceHover }
         Draw-HubDot $G ($rect.X + (Px 8)) ($rect.Y + (Px 18)) (Px 8) $row.Dot
-        Draw-Text $G $row.Text $F.Body $P.Text ($rect.X + (Px 28)) $rect.Y ($rect.Width - (Px 60)) $rect.Height
+        $bw = if ($row.Button) { (Get-PillWidth $row.Button.Label) + (Px 12) } else { 0 }
+        Draw-Text $G $row.Text $F.Body $P.Text ($rect.X + (Px 28)) $rect.Y ($rect.Width - (Px 60) - $bw) $rect.Height
         Draw-Text $G (Tx '\u203a') $F.Close $P.Muted ($rect.Right - (Px 28)) ($rect.Y - (Px 1)) (Px 20) $rect.Height 'Center'
         Add-Hit $Map $hitId $rect ([scriptblock]::Create("Set-HubSection '$($row.Id)'"))
+        # Drawn after its row, so its click wins (Find-Hit takes the last one).
+        if ($row.Button) { Draw-PillButton $G $Map $Hover "home-btn-$($row.Id)" (New-Rect ($rect.Right - (Px 28) - $bw) ($rect.Y + (Px 9)) ($bw - (Px 12)) (Px 26)) $row.Button.Label $row.Button.Action }
         $pen = New-HubPen $P.Border 1
         $G.DrawLine($pen, $rect.X, $rect.Bottom, $rect.Right, $rect.Bottom)
         $pen.Dispose()
@@ -3184,6 +3198,10 @@ function Set-HubPreview {
         apps = @([pscustomobject]@{ name = 'steam'; pids = @(40); reason = 'juegos' })
         servers = @([pscustomobject]@{ port = 5173; pid = 500; name = 'node'; label = 'Frontend Vite' }, [pscustomobject]@{ port = 8765; pid = 612; name = 'python'; label = $null }) }
     $c.SelfHarness = Get-SelfHarnessSettings $null
+    # Musica: Trabajo with Brain, Atlas with Lofi > Beats, Gaming with a folder outside Music, and Brain sounding.
+    $c.Music = @{ Root = 'D:\Music'; Error = ''; Choices = @('3.Clasica', '4.Lofi', 'Brain', 'Jazz')
+        Settings = @{ enabled = $true; envs = @{ trabajo = 'Brain'; atlas = '4.Lofi\Beats'; gaming = 'E:\Juegos\Bandas sonoras' }; agents = @{}; volumes = @(30, 55) }
+        Now = @{ Choice = 'Brain'; Song = 'Focus 4'; Paused = $false } }
     $sampleDetect = [pscustomobject]@{ at = $now.AddMinutes(-2).ToString('o'); active = 'trabajo'; suggestion = 'atlas'; name = 'Atlas'; confidence = 0.86; judge = 'jev'; reason = 'probabilidades: atlas 86 %, trabajo 9 %, startday 3 %'; offer = $true }
     $c.Harness = switch ($script:Hub.EnvsPreview) {
         'none'  { @{ Dir = $null; Envs = @(); Active = $null; Job = $null } }

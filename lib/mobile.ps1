@@ -810,6 +810,7 @@ function Get-MobileSection([string]$Id) {
             'usage'    { Get-MobileUsageItems }
             'stats'    { Get-MobileStatsItems }
             'envs'     { Get-MobileEnvsItems }
+            'music'    { Get-MobileMusicItems }
             'code'     { Get-MobileCodeItems }
             'whip'     { Get-MobileWhipItems }
             'skills'   { Get-MobileSkillsItems }

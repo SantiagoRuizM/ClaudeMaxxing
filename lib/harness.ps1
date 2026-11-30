@@ -29,7 +29,7 @@ function Get-HarnessState([string]$Dir = (Get-HarnessDir), [string]$DataDir = $H
     foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $DataDir 'environments') -Filter '*.json' -File -ErrorAction SilentlyContinue | Sort-Object Name)) {
         $def = Read-JsonFile $file.FullName
         $envs += [pscustomobject]@{ Id = $file.BaseName.ToLowerInvariant(); Name = $(if ($def -and $def.name) { [string]$def.name } else { $file.BaseName }); Focus = $(if ($def) { [string]$def.focus } else { '' })
-            Folders = @(@(if ($def) { [string]$def.folder; [string]$def.claude.dir }) | Where-Object { $_ }) }
+            Folders = @(@(if ($def) { [string]$def.folder; [string]$def.claude.dir }) | Where-Object { $_ }); Music = $(if ($def) { [string]$def.music.folder } else { '' }) }
     }
     $run = Join-Path $DataDir 'run'
     $active = Read-JsonFile (Join-Path $run 'active.json')

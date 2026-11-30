@@ -602,6 +602,68 @@ try {
     Assert-Equal '4 alfa>zeta' ('{0} {1}>{2}' -f $graph.Switches, $graph.Top.From, $graph.Top.To) 'selfharness stats: switches and the most common one'
 } finally { Remove-Item -LiteralPath $harnessTmp -Recurse -Force -ErrorAction SilentlyContinue }
 
+# --- Musica por foco (lib\music.ps1): the folders offered, whose music a session gets, the saved choices
+. (Join-Path $TrayRoot 'lib\music.ps1')
+$musicTmp = Join-Path ([IO.Path]::GetTempPath()) ('cmx-music-{0}' -f [guid]::NewGuid().ToString('N').Substring(0, 8))
+$MusicFile = Join-Path $musicTmp 'music.json'
+try {
+    foreach ($d in '3.Clasica\Bach', '4.Lofi\Beats', 'Brain', 'Rock') { New-Item -ItemType Directory -Force (Join-Path $musicTmp $d) | Out-Null }
+    foreach ($f in '3.Clasica\Bach\a.mp3', '3.Clasica\b.flac', 'Brain\focus.mp3', 'Brain\cover.jpg') { [IO.File]::WriteAllText((Join-Path $musicTmp $f), '') }
+    $choices = Get-MusicChoices $musicTmp
+    Assert-Equal '3.Clasica|4.Lofi|Brain|Rock' ($choices -join '|') 'music: the arrows offer every folder right under Music'
+    Assert-Equal '4.Lofi\Beats' (ConvertTo-MusicChoice "$musicTmp\4.Lofi\Beats\" $musicTmp) 'music: a folder picked inside Music is saved relative'
+    Assert-Equal 'E:\Juegos\Retro' (ConvertTo-MusicChoice 'E:\Juegos\Retro' $musicTmp) 'music: a folder picked elsewhere is saved whole'
+    Assert-Equal ('E:\Juegos\Retro|' + "$musicTmp\Brain") ((Get-MusicFolder 'E:\Juegos\Retro' $musicTmp) + '|' + (Get-MusicFolder 'Brain' $musicTmp)) 'music: where each saved folder is'
+    Assert-Equal 'c|d|a|b' ((Get-MusicResumeOrder @('a', 'b', 'c', 'd') 2) -join '|') 'music: a folder comes back at the song it was on and wraps around'
+    Assert-Equal 'a|b' ((Get-MusicResumeOrder @('a', 'b') 0) -join '|') 'music: a folder never played starts at its first shuffled song'
+    Assert-Equal 'a' ((Get-MusicResumeOrder @('a') 5) -join '|') 'music: a song that is gone starts the list over'
+    Assert-Equal 2 (Get-MusicTracks (Join-Path $musicTmp '3.Clasica')).Count 'music: a folder plays its songs and its subfolders'
+    Assert-Equal 1 (Get-MusicTracks (Join-Path $musicTmp 'Brain')).Count 'music: only audio files are songs'
+    Assert-Equal (Tx 'Lofi \u203a Beats') (Format-MusicChoice '4.Lofi\Beats') 'music: a folder is shown without its number'
+    Assert-Equal (Tx 'Juegos \u203a Retro') (Format-MusicChoice 'E:\Juegos\Retro\') 'music: a folder elsewhere is shown by its last two names'
+    $envs = @([pscustomobject]@{ Id = 'work'; Name = 'Work'; Folders = @('D:\code'); Music = "$musicTmp\Brain" },
+        [pscustomobject]@{ Id = 'shop'; Name = 'Shop'; Folders = @('D:\code\shop\'); Music = '' },
+        [pscustomobject]@{ Id = 'play'; Name = 'Play'; Folders = @('D:\games'); Music = 'E:\Juegos' })
+    Assert-Equal 'shop' (Find-MusicEnv $envs 'D:\Code\shop\api').Id 'music: a session belongs to the deepest environment folder holding it'
+    Assert-Equal 'work' (Find-MusicEnv $envs 'D:\code').Id 'music: the environment folder itself is in it'
+    Assert-Equal $null (Find-MusicEnv $envs 'D:\codex') 'music: a folder that only starts with the same letters is not'
+    $s = Get-MusicSettings
+    Assert-Equal 'False 0 0' ('{0} {1} {2}' -f $s.enabled, $s.envs.Count, $s.agents.Count) 'music: off and empty without a file'
+    Assert-Equal 'Brain' (Resolve-MusicChoice $s 'k1' 'D:\code\x' $envs $musicTmp) 'music: an environment plays its own music folder by default'
+    Assert-Equal 'E:\Juegos' (Resolve-MusicChoice $s 'k1' 'D:\games' $envs $musicTmp) 'music: an environment''s own folder outside Music counts too'
+    Assert-Equal '' (Resolve-MusicChoice $s 'k1' 'D:\code\shop' $envs $musicTmp) 'music: an environment without music plays none'
+    Assert-Equal '' (Resolve-MusicChoice $s 'k1' 'E:\other' $envs $musicTmp) 'music: a session outside every environment plays none'
+    Set-MusicChoice envs 'shop' '4.Lofi\Beats'
+    Set-MusicChoice envs 'work' ''
+    Set-MusicChoice agents 'gone' 'Brain' @('gone')
+    Set-MusicChoice agents 'k1' '3.Clasica' @('k1')
+    $s = Get-MusicSettings
+    Assert-Equal '4.Lofi\Beats' (Resolve-MusicChoice $s 'k2' 'D:\code\shop' $envs $musicTmp) 'music: the environment picked in the window'
+    Assert-Equal '' (Resolve-MusicChoice $s 'k2' 'D:\code' $envs $musicTmp) 'music: "none" picked overrides the environment''s own folder'
+    Assert-Equal '3.Clasica' (Resolve-MusicChoice $s 'k1' 'D:\code\shop' $envs $musicTmp) 'music: an agent''s own music wins over its environment'
+    Assert-Equal 'k1' (@($s.agents.Keys) -join ',') 'music: choices of sessions no longer open are dropped'
+    Set-MusicChoice agents 'k1' '' @('k1')
+    Assert-Equal 0 (Get-MusicSettings).agents.Count 'music: an agent back to its environment keeps no entry'
+    Assert-Equal '30 55' ((Get-MusicSettings).volumes -join ' ') 'music volume: two levels by default'
+    Set-MusicVolumeLevel 1 10
+    Set-MusicVolumeLevel 0 -10
+    Assert-Equal '0 100' ((Get-MusicSettings).volumes -join ' ') 'music volume: steps of 5, kept between 0 and 100'
+    Assert-Equal '30 55' ((Get-MusicSettings ([pscustomobject]@{ volumes = @(10, 'x', 300) })).volumes -join ' ') 'music volume: a broken list falls back to the defaults'
+    Assert-Equal '20 60' ((Get-MusicSettings ([pscustomobject]@{ volumes = @(20, 60, 90) })).volumes -join ' ') 'music volume: a file from the three-level version keeps its first two'
+    Assert-Equal '1 2 1 1' (@((Get-MusicLevel $true $false), (Get-MusicLevel $true $true), (Get-MusicLevel $false $true), (Get-MusicLevel $false $false)) -join ' ') 'music volume: 1 focused, 2 focused and thinking, 1 with no session focused'
+    Assert-Equal '60 18' ('{0} {1}' -f (Get-MusicVolume @(30, 60) 2 $false), (Get-MusicVolume @(30, 60) 2 $true)) 'music volume: it drops while a session''s voice talks'
+    Assert-Equal 'False False True' ('{0} {1} {2}' -f (Test-MusicMeeting @()), (Test-MusicMeeting @('chrome', 'obs64')), (Test-MusicMeeting @('chrome', 'Zoom'))) 'music call: only a meeting app on the microphone is a call (none is not one)'
+    $merged = Merge-MusicTracks @('c', 'gone', 'a', 'b') @('a', 'b', 'c', 'new')
+    Assert-Equal 'c|a|b|new' ($merged -join '|') 'music lists: a saved list keeps its order, drops songs that are gone and adds the new ones at the end'
+    $MusicListsFile = Join-Path $musicTmp 'music-lists.json'
+    $script:Music.Lists = @{ 'Brain' = @{ Tracks = [string[]]@('x.mp3', 'y.mp3'); Index = 1; Position = 42.26; Checked = $true } }
+    Save-MusicLists
+    $script:Music.Lists = $null
+    $back = (Get-MusicLists)['Brain']
+    Assert-Equal 'x.mp3|y.mp3 1 42.3 False' ('{0} {1} {2} {3}' -f ($back.Tracks -join '|'), $back.Index, $back.Position.ToString([cultureinfo]::InvariantCulture), $back.Checked) 'music lists: order, song and second come back after a restart, to be checked against the folder'
+    $script:Music.Lists = $null
+} finally { Remove-Item -LiteralPath $musicTmp -Recurse -Force -ErrorAction SilentlyContinue }
+
 # --- Session circles in the notification area (lib\traysessions.ps1): tooltip and which circle a session uses
 . (Join-Path $TrayRoot 'lib\traysessions.ps1')
 $dot = Tx '\u00b7'

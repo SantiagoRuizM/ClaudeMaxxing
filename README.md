@@ -239,6 +239,7 @@ This removes everything listed below, including the menu entry, its certificate 
 | **[PDF as Markdown](#pdf-as-markdown)** | Claude reads PDFs as Markdown instead of page images, for a fraction of the tokens. |
 | **[Maxx Judge](#plan-session-maxx-judge)** | Put the day's idea on trial before a jury of Claude agents before you spend the plan on it. |
 | **[Environments](#environments)** | Work environments that close what doesn't belong and open what does, with focus tracking and a Chrome extension. |
+| **[Focus music](#focus-music)** | Music per environment or per agent, from any folder you pick: focusing a session's window plays its music, one at a time, in Windows Media Player. |
 | **[Maxx Whip](#maxx-whip)** | When the plan runs low, Claude stops writing code and directs another agent (Codex, Antigravity, OpenCode or Copilot) that does. |
 | **[Other PCs](#other-pcs)** | Pair PCs on the same network to open terminals or Claude Code on each other, or let both Claudes debate a decision. Off until you turn it on. |
 | **[Maxx Whisper](#maxx-whisper)** | A live copilot for calls: it transcribes, spots questions and suggests what to say. |
@@ -392,6 +393,20 @@ An environment says what to close and what to open to work on one thing. For exa
 - **Where they live.** Your environments are this PC's, never in the repo: `~/.claude/usage-tray/harness/environments/*.json` (**Open folder** opens it), with the state in `run\` and the Jev key in `.env` next to them.
 - **The Chrome extension** shows a badge with how many tabs the environment would close, a small bar when you load something off focus, and a popup with the plan's usage, the environment that is on and a switcher. `install.ps1` registers its native host (needs Node.js); load it once per Chrome profile from `chrome://extensions` > Developer mode > **Load unpacked** > `%LOCALAPPDATA%\ClaudeMaxxing\harness\extension`.
 - **Detection** is off until you turn it on in **Switch notice**, and never runs without environments. Every 3 minutes the tray compares what is open with each environment and, only when that changed, asks `claude -p` (Haiku, your plan). **Judge: Jev** asks Jev first (TypeSafe's decision model, needs `TYPESAFE_API_KEY` in `.env`). When the answer is another environment with 60 % confidence or more, a message box asks whether to switch; **No** is remembered until what is open changes. Tab titles are sent to TypeSafe or Anthropic for that question.
+
+### Focus music
+
+The **Music** section gives each environment, and optionally each open session (agent), a folder of music: the arrows step through the folders of your Music folder, and the folder button next to them picks any folder with songs, inside Music or anywhere else (its subfolders play too). With **Focus music** on, focusing a session's window plays its music: the session's own if it has one, else the music of the environment whose folder holds the session's folder. Focusing anything else (the browser, the editor) leaves the music as it is, and a session with no music changes nothing.
+
+- **One player, one song.** It plays with the Windows Media Player engine inside the tray, shuffled and on repeat: no window opens, so it never takes the focus from your terminal. When it starts it closes any open Windows Media Player (such as an environment's own music), so two songs never sound at once. Pause and Next are in the section and on the phone. Each folder keeps one list, shuffled once and shared by every environment and agent that uses it: going back to it goes on from the same song and second, so you do not hear the same song beginnings over and over, also after the tray restarts (music-lists.json, next to music.json; songs added to the folder join at the end).
+- **Which agent sounds.** The icon of the session whose music is playing (egg, flame, planet...) carries a small note, on the taskbar and on the docked strip; a second session sharing the same folder takes the note when you focus it.
+- **Two volume levels**, set in the section (0 to 100 %, steps of 5): **Focused** (also with no session focused) and **Focused and thinking** (the focused session is working, read from its window title like the eggs' animation).
+- **Home** shows what sounds, with a quick **Turn off** (or **Turn on** while it is off).
+- **Pauses by itself** during a call (Maxx Whisper open, or Teams, Zoom or another meeting app using the microphone) and while Windows is locked, and goes on afterwards. **Pause** from you holds when you focus another agent, until **Resume**. While a session reads its summary aloud, the music drops to 30 % of its volume.
+- **Never two at once.** While it plays, any other Windows Media Player is closed, also the one an environment opens with its own music.
+- **Only agents from the Explorer menu.** A terminal where you ran claude by hand is not one of the sessions: focusing it changes nothing. In **By agent**, the arrow (↳) marks the music a session takes from its environment, and *No music* one that would play nothing.
+- **Defaults.** An environment whose `.json` already has `music.folder` starts with it; **By environment** changes it (a dash: no music) and **By agent** overrides it for one session while it is open.
+- **Where it lives.** Your choices are this PC's, in `~/.claude/usage-tray/music.json` (a folder inside Music is saved relative to it, any other with its full path).
 
 ### Maxx Whip
 

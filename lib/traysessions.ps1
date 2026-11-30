@@ -219,6 +219,27 @@ function New-SpeakingIconBitmap([string]$Hex, [int]$Size, [int]$Frame, [string]$
     $bitmap
 }
 
+# The session whose music sounds (lib\music.ps1): a dark disc with a white note on the egg's bottom-right corner.
+function Add-MusicBadge([System.Drawing.Bitmap]$Bitmap) {
+    $size = $Bitmap.Width
+    $d = [Math]::Max(7, [int]($size * 0.56))
+    $g = [System.Drawing.Graphics]::FromImage($Bitmap)
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+    $x = $size - $d; $y = $size - $d
+    $disc = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(235, 24, 24, 24))
+    $g.FillEllipse($disc, $x, $y, $d - 1, $d - 1)
+    # A light ring: the dark disc also stands out on a dark taskbar.
+    $ring = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(220, 255, 255, 255), [single][Math]::Max(1, $d / 9))
+    $g.DrawEllipse($ring, $x + 0.5, $y + 0.5, $d - 2, $d - 2)
+    $ring.Dispose()
+    $font = New-Object System.Drawing.Font('Segoe MDL2 Assets', [single]($d * 0.6), [System.Drawing.GraphicsUnit]::Pixel)
+    $format = New-Object System.Drawing.StringFormat
+    $format.Alignment = 'Center'; $format.LineAlignment = 'Center'
+    $g.DrawString((Tx '\uec4f'), $font, [System.Drawing.Brushes]::White, (New-Object System.Drawing.RectangleF([single]$x, [single]($y + 0.5), [single]$d, [single]$d)), $format)
+    $format.Dispose(); $font.Dispose(); $disc.Dispose(); $g.Dispose()
+}
+
 # An egg image as a grid of dots, $W wide by $H tall ($Dots[$y][$x]), a dot set where the egg covers enough of it.
 # The egg's own box is stretched to the grid.
 function ConvertTo-EggDots([System.Drawing.Image]$Image, [int]$W, [int]$H) {
@@ -301,11 +322,12 @@ function Get-EggFrameCount { $count = (Get-EggImages).Frames.Count; if ($count) 
 # Each color and frame is drawn once and kept: at most 8 colors x (1 + GIF frames + speaking frames) icons.
 # shortcut: their HICONs (from GetHicon) are destroyed only when the symbol changes; bounded by that cache.
 $script:SessionIconCache = @{}
-function Get-SessionIcon([int]$Index, [int]$Frame = -1, [switch]$Speaking) {
-    $key = if ($Speaking) { "$Index/s$Frame" } else { "$Index/$Frame" }
+function Get-SessionIcon([int]$Index, [int]$Frame = -1, [switch]$Speaking, [switch]$Music) {
+    $key = $(if ($Speaking) { "$Index/s$Frame" } else { "$Index/$Frame" }) + $(if ($Music) { '/m' } else { '' })
     if (-not $script:SessionIconCache.ContainsKey($key)) {
         $size = [System.Windows.Forms.SystemInformation]::SmallIconSize.Width
         $bitmap = if ($Speaking) { New-SpeakingIconBitmap $SlotColors[$Index].Hex $size $Frame } else { New-SessionIconBitmap $SlotColors[$Index].Hex $size $Frame }
+        if ($Music) { Add-MusicBadge $bitmap }
         $script:SessionIconCache[$key] = [System.Drawing.Icon]::FromHandle($bitmap.GetHicon())
         $bitmap.Dispose()
     }
@@ -438,6 +460,8 @@ $script:SessionIconColor = @{}
 # The icon whose session is talking (-1: none) and its speaking frame; it wins over thinking while it lasts.
 $script:SessionSpeaking = -1
 $script:SessionSpeakFrame = 0
+# The icon of the session whose music sounds (-1: none).
+$script:SessionMusic = -1
 
 # Keys of the session whose voice is talking now: voice\hooks\play.ps1 writes speaking.json while it holds the turn.
 # Its key, plus the one its window was opened with (origin-<key>, voice\hooks\speak.ps1): after /clear the
@@ -502,6 +526,11 @@ function Update-SessionIcons {
     $speakKeys = @(Get-SpeakingVoiceKeys)
     $speaking = -1
     if ($speakKeys.Count) { foreach ($i in @($shown.Keys)) { if ($speakKeys -contains $shown[$i].Key) { $speaking = [int]$i } } }
+    # The egg of the session whose music sounds (lib\music.ps1) carries a note.
+    $musicKey = Get-MusicSourceKey
+    $musicWas = $script:SessionMusic
+    $script:SessionMusic = -1
+    if ($musicKey) { foreach ($i in @($shown.Keys)) { if ($shown[$i].Key -eq $musicKey) { $script:SessionMusic = [int]$i } } }
     $anyBusy = $false
     $busyCount = 0
     for ($i = 0; $i -lt $script:SessionIcons.Count; $i++) {
@@ -511,12 +540,12 @@ function Update-SessionIcons {
             # Another terminal moved into this place: its egg, still until the next step says otherwise.
             $script:SessionIconColor[$i] = $order[$i].Color
             $script:SessionIconFrames[$i] = -1
-            if ($i -ne $speaking) { $notify.Icon = Get-SessionIcon $script:SessionIconColor[$i] }
+            if ($i -ne $speaking) { $notify.Icon = Get-SessionIcon $script:SessionIconColor[$i] -Music:($i -eq $script:SessionMusic) }
         }
         $busy = $session -and (Test-SessionTitleBusy (Get-SessionWindowTitle $session.Hwnd))
         if ($busy -and $session.Key) { try { if (Test-SessionTurnEnded $session.Key) { $busy = $false } } catch { } }
         if ($busy) { $anyBusy = $true; $busyCount++; if ($script:SessionIconFrames[$i] -lt 0) { $script:SessionIconFrames[$i] = 0 } }
-        elseif ($script:SessionIconFrames[$i] -ge 0) { $script:SessionIconFrames[$i] = -1; if ($i -ne $speaking) { $notify.Icon = Get-SessionIcon $script:SessionIconColor[$i] } }
+        elseif ($script:SessionIconFrames[$i] -ge 0) { $script:SessionIconFrames[$i] = -1; if ($i -ne $speaking) { $notify.Icon = Get-SessionIcon $script:SessionIconColor[$i] -Music:($i -eq $script:SessionMusic) } }
         if ($docked) { if ($notify.Visible) { $notify.Visible = $false }; continue }
         $placed = Test-TrayIconsPlaced
         if (-not $session) { if ($notify.Visible -and $placed) { $notify.Visible = $false }; continue }
@@ -530,9 +559,15 @@ function Update-SessionIcons {
         $script:SessionSpeaking = $speaking
         $script:SessionSpeakFrame = 0
         # Back to what it showed before: the still egg, or the thinking frame it is on.
-        if ($was -ge 0) { $script:SessionIcons[$was].Icon = Get-SessionIcon $script:SessionIconColor[$was] $script:SessionIconFrames[$was] }
+        if ($was -ge 0) { $script:SessionIcons[$was].Icon = Get-SessionIcon $script:SessionIconColor[$was] $script:SessionIconFrames[$was] -Music:($was -eq $script:SessionMusic) }
         # Its terminal lights up in its color, as on a click: which window is talking, at a glance.
         if ($speaking -ge 0) { try { Show-SessionGlow $shown[$speaking].Hwnd $SlotColors[$script:SessionIconColor[$speaking]].Hex } catch { Write-SessionIconError $_ } }
+    }
+    if ($script:SessionMusic -ne $musicWas) {
+        foreach ($j in @($musicWas, $script:SessionMusic)) {
+            if ($j -ge 0 -and $j -ne $speaking) { $script:SessionIcons[$j].Icon = Get-SessionIcon $script:SessionIconColor[$j] $script:SessionIconFrames[$j] -Music:($j -eq $script:SessionMusic) }
+        }
+        if ($script:EggStripShown) { $script:EggStrip.Invalidate() }
     }
     if ($anyBusy -or $speaking -ge 0) { $script:SessionAnimTimer.Start() } else { $script:SessionAnimTimer.Stop() }
     # For the advice on sessions per screen (lib\sessions.ps1); a failed save must not stop the eggs.
@@ -563,14 +598,14 @@ function Step-SessionIconAnimation {
     for ($i = 0; $i -lt $script:SessionIcons.Count; $i++) {
         if ($i -eq $script:SessionSpeaking) {
             $script:SessionSpeakFrame = ($script:SessionSpeakFrame + 1) % $script:SpeakFrameCount
-            if ($script:SessionIcons[$i].Visible) { $script:SessionIcons[$i].Icon = Get-SessionIcon $script:SessionIconColor[$i] $script:SessionSpeakFrame -Speaking }
+            if ($script:SessionIcons[$i].Visible) { $script:SessionIcons[$i].Icon = Get-SessionIcon $script:SessionIconColor[$i] $script:SessionSpeakFrame -Speaking -Music:($i -eq $script:SessionMusic) }
             continue
         }
         $frame = $script:SessionIconFrames[$i]
         if ($frame -lt 0) { continue }
         $frame = ($frame + 1) % (Get-EggFrameCount)
         $script:SessionIconFrames[$i] = $frame
-        if ($script:SessionIcons[$i].Visible) { $script:SessionIcons[$i].Icon = Get-SessionIcon $script:SessionIconColor[$i] $frame }
+        if ($script:SessionIcons[$i].Visible) { $script:SessionIcons[$i].Icon = Get-SessionIcon $script:SessionIconColor[$i] $frame -Music:($i -eq $script:SessionMusic) }
     }
     if ($script:EggStripShown) { $script:EggStrip.Invalidate() }
 }
@@ -1013,11 +1048,13 @@ function Get-EggStripOffset($Area, [string]$Edge, [int]$Start, [int]$Long) {
 
 # Eggs drawn at the strip's size, each color, frame and state once.
 $script:EggBitmapCache = @{}
-function Get-SessionEggBitmap([int]$Color, [int]$Frame, [bool]$Speaking, [int]$Size) {
-    $key = "$Color/$Frame/$Speaking/$Size"
+function Get-SessionEggBitmap([int]$Color, [int]$Frame, [bool]$Speaking, [int]$Size, [bool]$Music = $false) {
+    $key = "$Color/$Frame/$Speaking/$Size/$Music"
     if (-not $script:EggBitmapCache.ContainsKey($key)) {
         $hex = $SlotColors[$Color].Hex
-        $script:EggBitmapCache[$key] = if ($Speaking) { New-SpeakingIconBitmap $hex $Size $Frame } else { New-SessionIconBitmap $hex $Size $Frame }
+        $bitmap = if ($Speaking) { New-SpeakingIconBitmap $hex $Size $Frame } else { New-SessionIconBitmap $hex $Size $Frame }
+        if ($Music) { Add-MusicBadge $bitmap }
+        $script:EggBitmapCache[$key] = $bitmap
     }
     $script:EggBitmapCache[$key]
 }
@@ -1074,7 +1111,7 @@ function Draw-EggStrip($G) {
         if ($k -eq $script:EggStripHover) { Fill-Round $G $cell (Px 6) $script:Palette.SurfaceHover }
         $speaking = $i -eq $script:SessionSpeaking
         $frame = if ($speaking) { $script:SessionSpeakFrame } else { [int]$script:SessionIconFrames[$i] }
-        $egg = Get-SessionEggBitmap $script:SessionIconColor[$i] $frame $speaking $m.Egg
+        $egg = Get-SessionEggBitmap $script:SessionIconColor[$i] $frame $speaking $m.Egg ($i -eq $script:SessionMusic)
         $G.DrawImage($egg, ($cell.X + [int](($cell.Width - $m.Egg) / 2)), ($cell.Y + [int](($cell.Height - $m.Egg) / 2)), $m.Egg, $m.Egg)
     }
 }
