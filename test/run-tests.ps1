@@ -2046,6 +2046,19 @@ $MobileLogFile = Join-Path $mobileRoot 'mobile.log'
 $MobileDevicesFile = Join-Path $mobileRoot 'devices.json'
 $MobileSettingsFile = Join-Path $mobileRoot 'settings.json'
 try {
+    # A child started while the server listens (the watchdog's new tray) must not keep the port: the next Start binds it again.
+    $probe = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::Loopback), 0
+    $probe.Start(); $gatePort = $probe.LocalEndpoint.Port; $probe.Stop()
+    [ClaudeTray.MobileGate]::Start($gatePort, $null)
+    $child = New-Object System.Diagnostics.ProcessStartInfo 'cmd.exe', '/c ping -n 30 127.0.0.1 >nul'
+    $child.UseShellExecute = $false; $child.CreateNoWindow = $true
+    $child = [System.Diagnostics.Process]::Start($child)
+    try {
+        [ClaudeTray.MobileGate]::Stop()
+        $rebound = try { [ClaudeTray.MobileGate]::Start($gatePort, $null); 'ok' } catch { $_.Exception.InnerException.Message }
+        Assert-Equal 'ok' $rebound 'mobile gate: a child process does not inherit the listening socket'
+    } finally { [ClaudeTray.MobileGate]::Stop(); try { $child.Kill() } catch { } }
+
     # The session's status line: folder, branch and worktree read from .git, the rest from the statusline's file.
     $repo = Join-Path $mobileRoot 'ClaudeMaxxing'
     New-Item -ItemType Directory -Force -Path (Join-Path $repo '.git\worktrees\whip-umbral'), (Join-Path $repo 'lib'), (Join-Path $repo '.claude\worktrees\whip-umbral') | Out-Null

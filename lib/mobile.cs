@@ -66,12 +66,17 @@ namespace ClaudeTray
 
         public static bool Running { get { return running; } }
 
+        [DllImport("kernel32.dll")] static extern bool SetHandleInformation(IntPtr handle, uint mask, uint flags);
+
         public static void Start(int port, X509Certificate2 cert)
         {
             Stop();
             certificate = cert;
             var l = new TcpListener(IPAddress.IPv6Any, port);
             l.Server.SetSocketOption(SocketOptionLevel.IPv6, SocketOptionName.IPv6Only, false);
+            // .NET Framework sockets are inheritable: the tray the watchdog starts (Process.Start) would keep the
+            // port after this one dies, and its own Start would fail with "only one usage of each socket address".
+            SetHandleInformation(l.Server.Handle, 1, 0);  // HANDLE_FLAG_INHERIT off
             l.Start();
             listener = l;
             running = true;
