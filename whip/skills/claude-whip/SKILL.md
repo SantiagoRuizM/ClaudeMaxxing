@@ -1,11 +1,13 @@
 ---
 name: claude-whip
-description: Director mode for when the Claude plan runs low (ClaudeMaxxing > Maxx Whip). An agent (Codex, Antigravity, OpenCode or Copilot) writes the code; Claude plans, watches git, runs the tests and sends the agent feedback until the tests pass. Use when a prompt carries the [Maxx Whip] note, when a tool call is denied by Maxx Whip, or when the user asks to delegate the work to other agents.
+description: Director mode for when the Claude plan runs low (ClaudeMaxxing > Maxx Whip). An agent (Codex, Antigravity, OpenCode or Copilot) writes the code; Claude plans, watches git, runs the tests and sends the agent feedback until the tests pass. Use when a prompt carries the [Maxx Whip] note, when the user runs /codexwhip or /agywhip, when a tool call is denied by Maxx Whip, or when the user asks to delegate the work to other agents.
 ---
 
 # Maxx Whip
 
 The Claude plan is nearly spent, so you direct and an agent writes the code. Every token you read or write costs the plan; the agent's do not. While Maxx Whip is on, Edit, Write, subagents and shell commands other than git, reading, the agents and the check are blocked.
+
+`/codexwhip <task>` and `/agywhip <task>` turn it on for the current session alone, whatever the plan use or the tray's switch, with that agent only: you just direct and review. `/codexwhip off` (or `/agywhip off`) turns it off again.
 
 Two scripts sit in `bin/`, two folders above this skill's base directory (the `[Maxx Whip]` note on each prompt gives their full paths and the agents that are on):
 

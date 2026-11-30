@@ -78,7 +78,9 @@ export function isActive(settings: Settings | undefined, percent: number, hit = 
 }
 
 // "plan at 62%, on pace to hit the limit at 15:40" when the forecast is what turned it on.
-const planText = (percent: number, limitAt?: string) =>
+// forced: the user ran /codexwhip or /agywhip, so it is on for this session whatever the plan use.
+const planText = (percent: number, limitAt?: string, forced?: boolean) =>
+  forced ? `director mode for this session, plan at ${percent}%` :
   limitAt ? `plan at ${percent}%, on pace to hit the limit at ${limitAt}` : `plan at ${percent}%`
 
 const words = (segment: string) => segment.replace(/["']/g, '').trim().split(/\s+/).filter(Boolean)
@@ -141,16 +143,17 @@ function allowedLine(raw: string, agents: string[], runnerDir?: string): boolean
 
 const checkOf = (runner: string) => runner.replace(/whip-run\.sh$/, 'whip-check.sh')
 
-export function denyText(percent: number, runner: string, agents: string[], limitAt?: string): string {
-  return `Maxx Whip is on (${planText(percent, limitAt)}): an agent writes the code, you watch git, run the tests and send it ` +
+export function denyText(percent: number, runner: string, agents: string[], limitAt?: string, forced?: boolean): string {
+  return `Maxx Whip is on (${planText(percent, limitAt, forced)}): an agent writes the code, you watch git, run the tests and send it ` +
     `feedback. Editing, subagents and shell commands other than git, reading, the agents and the check are blocked. ` +
     `Hand it a task: bash "${runner}" <${agents.join('|')}> [--resume] <<'EOF' ... EOF (Bash, run_in_background: true); ` +
     `run tests with: bash "${checkOf(runner)}" "<test command>". The claude-whip skill has the loop.`
 }
 
-export function contextText(percent: number, threshold: number, runner: string, agents: string[], limitAt?: string): string {
-  const why = limitAt ? `at ${percent}% and on pace to hit its limit at ${limitAt}` : `at ${percent}% (threshold ${threshold}%)`
-  return `[Maxx Whip] The Claude plan is ${why}, so this session directs a feedback ` +
+export function contextText(percent: number, threshold: number, runner: string, agents: string[], limitAt?: string, forced?: boolean): string {
+  const why = forced ? `The user put this session in director mode (the plan is at ${percent}%): you only plan and review, so it directs a feedback ` :
+    `The Claude plan is ${limitAt ? `at ${percent}% and on pace to hit its limit at ${limitAt}` : `at ${percent}% (threshold ${threshold}%)`}, so this session directs a feedback `
+  return `[Maxx Whip] ${why}` +
     `loop with an agent: plan and brief -> the agent writes the code -> you check git and run the tests -> you send the ` +
     `agent what failed (--resume keeps its conversation) -> repeat until green, at most 3 rounds, then report. ` +
     `Agents on: ${agents.join(', ')}. Agent: bash "${runner}" <agent> [--resume] <<'EOF' <task or feedback> EOF ` +

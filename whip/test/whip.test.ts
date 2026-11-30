@@ -74,3 +74,43 @@ test('an IT policy that turns it off: nothing is blocked, whatever whip.json say
   const edit = await $.tool.call({ tool: 'Edit', file_path: 'a.ts', old_string: 'a', new_string: 'b' })
   expect(edit.deny).toBeUndefined()
 })
+
+// /codexwhip and /agywhip: director mode for this session, with the tray's switch off and the plan nearly unused.
+function commands(on: Parameters<Parameters<typeof test>[1]>[1]) {
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('command.register', (_, e) => ({ value: { command: (e as { name: string }).name } }))
+}
+
+test('/codexwhip: on for this session whatever the plan use, with codex alone; off turns it off', async ($, on) => {
+  world(on, { [`${DIR}/usage.json`]: usage(10) })
+  commands(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const ran = await $.command.run({ command: 'codexwhip' })
+  expect(String(ran.text)).toMatch(/director mode with codex/)
+  const edit = await $.tool.call({ tool: 'Edit', file_path: 'a.ts', old_string: 'a', new_string: 'b' })
+  expect(String(edit.deny)).toMatch(/director mode for this session, plan at 10%/)
+  expect((await $.tool.call({ tool: 'Bash', command: 'agy -p x' })).deny).toBeDefined()
+  expect((await $.tool.call({ tool: 'Bash', command: 'codex exec x' })).deny).toBeUndefined()
+  const sent = await $.prompt.submit({ text: 'arregla el login' })
+  expect((sent as { context?: string[] }).context?.join('\n') ?? '').toMatch(/\[Maxx Whip\] The user put this session in director mode.*Agents on: codex\./s)
+  await $.command.run({ command: 'codexwhip', args: 'off' })
+  expect((await $.tool.call({ tool: 'Write', file_path: 'a.ts', content: 'x' })).deny).toBeUndefined()
+})
+
+test('/agywhip: agy is the agent', async ($, on) => {
+  world(on, { [`${DIR}/whip.json`]: ON, [`${DIR}/usage.json`]: usage(10) })
+  commands(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.command.run({ command: 'agywhip' })
+  expect((await $.tool.call({ tool: 'Bash', command: 'agy -p x' })).deny).toBeUndefined()
+  expect((await $.tool.call({ tool: 'Bash', command: 'codex exec x' })).deny).toBeDefined()
+  await $.command.run({ command: 'agywhip', args: 'off' })
+})
+
+test('/codexwhip under an IT policy that turns the whip off: refused, nothing blocked', async ($, on) => {
+  world(on, { ['C:/ProgramData/ClaudeMaxxing/policy.json']: '{"disabled":["whip"]}' }, { ProgramData: 'C:\\ProgramData' })
+  commands(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(String((await $.command.run({ command: 'codexwhip' })).text)).toMatch(/company policy/)
+  expect((await $.tool.call({ tool: 'Edit', file_path: 'a.ts', old_string: 'a', new_string: 'b' })).deny).toBeUndefined()
+})
