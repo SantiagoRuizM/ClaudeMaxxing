@@ -17,7 +17,13 @@ $script:RuntimeFiles = @(
     'whip\.claude-plugin\plugin.json', 'whip\hooks\hooks.json', 'whip\hooks\register.ts', 'whip\hooks\rules.ts',
     'whip\skills\claude-whip\SKILL.md', 'whip\bin\whip-run.sh', 'whip\bin\whip-check.sh',
     # PDF: the plugin whose skill has Claude read PDFs as Markdown (PyMuPDF goes in pdf\venv, Install-PdfDependencies).
-    'pdf\.claude-plugin\plugin.json', 'pdf\skills\pdf-markdown\SKILL.md', 'pdf\bin\pdf2md.sh', 'pdf\bin\pdf2md.py'
+    'pdf\.claude-plugin\plugin.json', 'pdf\skills\pdf-markdown\SKILL.md', 'pdf\bin\pdf2md.sh', 'pdf\bin\pdf2md.py',
+    # Extras de Anthropic (lib\anthropic.ps1): the maxx-extras marketplace that claude plugin installs from (its tests stay).
+    'extras\LICENSE', 'extras\.claude-plugin\marketplace.json',
+    'extras\blast-radius\.claude-plugin\plugin.json', 'extras\blast-radius\hooks\hooks.json', 'extras\blast-radius\hooks\blast-radius.mjs',
+    'extras\replay-theater\.claude-plugin\plugin.json', 'extras\replay-theater\hooks\hooks.json', 'extras\replay-theater\hooks\replay-theater.mjs',
+    'extras\token-weather\.claude-plugin\plugin.json', 'extras\token-weather\hooks\hooks.json', 'extras\token-weather\hooks\token-weather.mjs',
+    'extras\prompt-tutorial\.claude-plugin\plugin.json', 'extras\prompt-tutorial\skills\prompt-tutorial\SKILL.md', 'extras\prompt-tutorial\bin\complete.sh'
 )
 # Folders copied whole. Files in them that are no longer in the repo are deleted from the install folder.
 # claudeJudge\.claude: the court skill that lib\judge-worker.ps1 copies next to each trial. harness\: Ambientes

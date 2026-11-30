@@ -49,6 +49,7 @@ $script:HubSections = @(
     # Icon: drawn instead of a Segoe MDL2 glyph (there is no whip among them).
     @{ Id = 'whip'; Label = 'Maxx Whip'; Icon = 'Draw-HubWhipIcon'; Module = 'whip'; Group = 'SESIONES' },
     @{ Id = 'skills'; Label = 'Skills y MCP'; Glyph ='\uea86'; Group = 'SESIONES' },
+    @{ Id = 'anthropic'; Label = 'Extras de Anthropic'; Glyph = '\ue8f1'; Group = 'SESIONES' },
     @{ Id = 'voice'; Label = 'Voz'; Glyph = '\ue767'; Group = 'SESIONES' },
     @{ Id = 'pcs'; Label = 'Otros PCs'; Glyph = '\ue968'; Module = 'bridge'; Group = 'CONEXIONES' },
     @{ Id = 'whisper'; Label = 'Maxx Whisper'; Glyph = '\ue720'; Module = 'whisper'; Group = 'CONEXIONES' },
@@ -189,6 +190,7 @@ function Update-HubCache([switch]$Full) {
     try { $c.Harness = Get-HarnessState } catch { $c.Harness = $null }
     try { $c.SelfHarness = Get-SelfHarnessSettings } catch { $c.SelfHarness = $null }
     try { Update-HubSkills } catch { }
+    try { Update-HubAnthropic } catch { }
     try { $c.Whip = Get-WhipSettings; if ($slow -or -not $c.WhipAgents) { $c.WhipAgents = Get-WhipAgentStates } } catch { }
     try { Update-HubBusiness } catch { }
     if ($slow) {
@@ -1363,6 +1365,7 @@ function Draw-Hub($Form, $G) {
         'stats'   { Draw-HubStatsSection $G $map $hover $x0 $inner }
         'code'    { Draw-HubCodeSection $G $map $hover $x0 $inner }
         'skills'  { Draw-HubSkillsSection $G $map $hover $x0 $inner }
+        'anthropic' { Draw-HubAnthropicSection $G $map $hover $x0 $inner }
         'whip'    { Draw-HubWhipSection $G $map $hover $x0 $inner }
         'pcs'     { Draw-HubPcsSection $G $map $hover $x0 $inner }
         'whisper' { Draw-HubWhisperSection $G $map $hover $x0 $inner }
@@ -3094,6 +3097,10 @@ function Set-HubPreview {
     # Skills y MCP: one package installed, one installing, one not.
     $c.MaxxStatus = [pscustomobject]@{ action = 'pack-install'; plugin = 'mcp-server-dev@claude-plugins-official'; state = 'running'; message = ''; at = $now.ToString('o') }
     $c.Packs = @([pscustomobject]@{ Id = 'skill-creator'; Installed = $true }, [pscustomobject]@{ Id = 'mcp-server-dev'; Installed = $false }, [pscustomobject]@{ Id = 'plugin-dev'; Installed = $false })
+    # Extras de Anthropic: Blast Radius, Token Weather, Telegram (no token yet) and the tutorial on; nothing installing.
+    $c.AddOns = @($script:AnthropicAddOns | ForEach-Object { $on = $_.Id -in 'blast-radius', 'token-weather', 'receipts', 'telegram', 'prompt-tutorial'
+        [pscustomobject]@{ Id = $_.Id; Installed = $on; Enabled = $on; Token = $false } })
+    if ($script:Hub.Section -eq 'anthropic') { $c.MaxxStatus = $null }
     $c.Skills = @(
         [pscustomobject]@{ Name = 'ship'; Description = 'Commit y push de los cambios pendientes en commits l\u00f3gicos, sin PR ni merge.'; Source = 'tuyas' },
         [pscustomobject]@{ Name = 'opciones-diseno'; Description = 'Varias direcciones de dise\u00f1o en un artifact para elegir antes de implementar.'; Source = 'tuyas' },

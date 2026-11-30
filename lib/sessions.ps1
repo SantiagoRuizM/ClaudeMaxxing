@@ -122,12 +122,13 @@ function Format-ClaudeCommand([string]$Run, [string]$SessionId, [string]$PluginD
 }
 
 # Opens a session in $Dir through open-session.ps1 in a hidden console, as the Explorer menu does: on the next free
-# half screen, with $Prompt as its first prompt.
-function Start-ClaudeCodeSession([string]$Dir, [string]$Prompt) {
+# half screen, with $Prompt as its first prompt. $Run replaces the plain `claude` (a channel's session adds --channels).
+function Start-ClaudeCodeSession([string]$Dir, [string]$Prompt, [string]$Run) {
     # A trailing backslash ("C:\") would escape the closing quote.
     if ($Dir.EndsWith('\')) { $Dir += '.' }
     $launch = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "{0}" -Dir "{1}"' -f (Join-Path $TrayRoot 'open-session.ps1'), $Dir
     if ($Prompt) { $launch += ' -Prompt "{0}"' -f $Prompt.Replace('"', '').TrimEnd('\') }
+    if ($Run) { $launch += ' -Run "{0}"' -f $Run.Replace('"', '') }
     Start-Process -FilePath (Join-Path $env:WINDIR 'System32\conhost.exe') -ArgumentList $launch -WorkingDirectory $TrayRoot
 }
 

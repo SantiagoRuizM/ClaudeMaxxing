@@ -4,6 +4,8 @@ ClaudeMaxxing follows [Semantic Versioning](https://semver.org): a new **major**
 
 ## Unreleased
 
+- **Anthropic extras**: a new section with a switch for each of these Claude Code plugins, installed and enabled for your user with `claude plugin` in the background. From anthropics/claude-code-playground, three mods: **Blast Radius** (holds `rm -rf`, `git reset --hard`, force pushes and migrations, in the Bash and PowerShell tools, and shows what they would change before you press Proceed or Cancel; adapted to Windows, where it measures with Git Bash), **Replay Theater** (step through the last turn's edits) and **Token Weather** (the context forecast above the prompt). From Anthropic's marketplace: **Receipts**, **Security guidance**, **Hookify** and the **Telegram** and **Discord** channels (with Paste token and Open session; Bun is installed with winget if missing; off by default in the business edition, module `channels`).
+- **Prompt engineering tutorial**: Anthropic's interactive course (9 lessons and 3 appendices with exercises), downloaded on your PC when you switch it on and taught inside Claude Code: Claude explains each lesson, runs your prompts with Haiku on your plan (no API key) and grades the exercises with the course's own checks.
 - **Skills & MCP catalog**: about 150 more skills, from Anthropic's own plugins (anthropics/claude-plugins-official) and its Knowledge Work plugins for sales, marketing, finance, legal, HR, support, data, design and product (anthropics/knowledge-work-plugins), off until you switch them on.
 
 ## 1.2.0 - 2026-11-22

@@ -547,6 +547,23 @@ The skills are copied as text from these repos, at a pinned commit, by `toolsen
 
 A skill is left out if it ships any script, grants tools (`allowed-tools`), registers hooks, posts or acts on your accounts, needs a paid third-party API, promotes a sponsor or only works with its own plugin. The MCP servers (`catalog\mcp.json`) are the vendors' official ones: documentation with no login (Context7, Microsoft Learn, AWS Knowledge, Cloudflare Docs), services with OAuth (Linear, Notion, Atlassian, Sentry, GitLab, Vercel, Supabase, Stripe, Figma) and three local ones run with `npx` at a pinned version (Playwright, Memory, Sequential Thinking).
 
+### Anthropic extras
+
+**Anthropic extras** in the window has a switch for each of these Claude Code plugins. Switching one on installs it for your user with `claude plugin` (in the background) and enables it; off disables it. New sessions pick the change up.
+
+| Plugin | From | What it does |
+|---|---|---|
+| **Blast Radius** | [claude-code-playground](https://github.com/anthropics/claude-code-playground) (mod) | Holds `rm -rf`, `git reset --hard`, `git clean`, a force push or a migration, in the Bash and PowerShell tools, and shows what it would change (files, commits, pending migrations) with **Proceed** and **Cancel**. ClaudeMaxxing's copy runs on Windows: it measures with Git Bash, not WSL's `bash` |
+| **Replay Theater** | claude-code-playground (mod) | Step through the file edits of the last turn, one diff at a time |
+| **Token Weather** | claude-code-playground (mod) | A line above the prompt with how full the context is and what each turn added |
+| **Receipts** | [claude-plugins-official](https://github.com/anthropics/claude-plugins-official) | `/receipts`: an impact report of your Claude Code use, from your transcripts |
+| **Security guidance** | claude-plugins-official | Warnings when an edit has a known dangerous pattern (`pickle.load`, `innerHTML`, hardcoded secrets...) |
+| **Hookify** | claude-plugins-official | `/hookify`: rules written in Markdown that stop what you don't want Claude to do |
+| **Telegram**, **Discord** | claude-plugins-official (channels) | Write to a session from the chat app, from anywhere. Switching on installs [Bun](https://bun.sh) with `winget` if it is missing. Create a bot (Telegram: @BotFather; Discord: the Developer Portal), copy its token and press **Paste token** (saved in `~/.claude/channels/<app>/.env`, where the plugin reads it, and wiped from the clipboard). **Open session** starts Claude Code with `--channels` in the folder you pick; message the bot, it answers with a code, and `/telegram:access pair <code>` in that session pairs your account. Off by default in the business edition |
+| **Prompt tutorial** | [prompt-eng-interactive-tutorial](https://github.com/anthropics/prompt-eng-interactive-tutorial) | Anthropic's interactive course: 9 lessons and 3 appendices with exercises. Switching on downloads the course (at a pinned commit) to `~/.claude/usage-tray/prompt-tutorial`; **Start** opens a session where Claude teaches it lesson by lesson, runs your prompts with Haiku through `claude -p` (your plan, no API key) and grades each exercise with the course's own check. Your progress is kept in `progress.md` there |
+
+The three mods and the tutorial's plugin are the `maxx-extras` marketplace, read from the install folder (`extras\`), so an update of ClaudeMaxxing updates them; uninstalling removes it. The tutorial's repo has no license, so the course is downloaded on each PC and never copied into this repo.
+
 ## Privacy, risks and permissions
 
 What each module lets in or sends out:
@@ -561,6 +578,7 @@ What each module lets in or sends out:
 | Voice | The Edge voice (the default) sends each spoken summary to Microsoft; ElevenLabs and Gemini send it to them. The Windows voice stays on the PC |
 | FreeLLMAPI | The prompts of the sessions it serves go to free third-party providers, some of which train on them |
 | Skills & MCP catalog | A skill is instructions Claude follows: the catalog's were checked when copied (text only, no scripts, hooks or tool grants) but are third-party. An MCP server you switch on reaches that vendor with your login; the local ones download their npm package the first time |
+| Telegram and Discord channels | What you write to the bot and what the session answers go through Telegram's or Discord's servers. Only the accounts you pair can write to the session; the bot token is plain text in `~/.claude/channels/<app>/.env` |
 | Updates | The tray (personal edition) and the phone app ask GitHub for the latest release on start and every 6 hours. GitHub sees your IP address; nothing else is sent |
 | Keys | The ElevenLabs, Gemini and FreeLLMAPI keys are stored encrypted for your Windows user (DPAPI). The Jev key in `harness\.env` is plain text (Node reads it) |
 
@@ -583,7 +601,7 @@ A JSON file; [`business/policy.example.json`](business/policy.example.json) has 
 | Field | Meaning |
 |---|---|
 | `company` | The name shown in the Business section |
-| `disabled` | Modules turned off: `freellm`, `bridge` (Other PCs), `whisper`, `whip`, `ambientes` (Environments), `judge` (Maxx Judge). Default: all but `judge`, because FreeLLMAPI sends prompts to free third-party providers, Other PCs gives a shell over SSH, Maxx Whisper sends calls to an undocumented service, Maxx Whip hands the code to other companies' agents and Environments reads every Chrome tab. `[]` allows all. A change applies within 5 minutes with the tray running |
+| `disabled` | Modules turned off: `freellm`, `bridge` (Other PCs), `whisper`, `whip`, `ambientes` (Environments), `mobile` (Phone app), `channels` (the Telegram and Discord channels of Anthropic extras), `judge` (Maxx Judge). Default: all but `judge`, because FreeLLMAPI sends prompts to free third-party providers, Other PCs gives a shell over SSH, Maxx Whisper sends calls to an undocumented service, Maxx Whip hands the code to other companies' agents, Environments reads every Chrome tab, the phone app opens a port that writes to the sessions and the channels hand them to Telegram or Discord. `[]` allows all. A change applies within 5 minutes with the tray running |
 | `seatName`, `seatMonthlyUsd` | The seat and what it costs per month, for the return on it |
 | `reportDir` | A folder the team shares (`\\server\share\...`, environment variables allowed) for the reports. Empty: `Documents\ClaudeMaxxing\informes` |
 | `autoReport` | `true` sends the report there every 7 days, without asking |
@@ -613,6 +631,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File test\run-tests.ps1         #
 powershell -NoProfile -ExecutionPolicy Bypass -File voice\test\run-tests.ps1   # voice, no audio
 node --test peek\test\paths.test.mjs                                            # Peek's path finding
 node --test whip\test\rules.test.mjs                                            # Maxx Whip's rules
+claude plugin test extras/blast-radius                                          # Blast Radius on a simulated Windows (Git Bash, PowerShell tool)
 node harness\test.js                                                            # Environments
 powershell -NoProfile -ExecutionPolicy Bypass -File test\bridge-e2e.ps1        # Other PCs on loopback: two fake PCs pair, log in with every ssh client and hold a debate
 powershell -NoProfile -STA -ExecutionPolicy Bypass -File test\bridge-tray-e2e.ps1   # the same through the tray functions
@@ -638,6 +657,6 @@ The two `bridge-*` checks need the installed OpenSSH (or `-SshDir <folder>`) and
 
 ClaudeMaxxing is released under the [MIT License](LICENSE).
 
-Third-party code keeps its own license: the catalog's skills ([anthropics/skills](catalog/skills/anthropic) Apache-2.0, [obra/superpowers](catalog/skills/superpowers/LICENSE), [wshobson/agents](catalog/skills/wshobson/LICENSE) and [affaan-m/ECC](catalog/skills/ecc/LICENSE), MIT), Maxx Judge's [court skill](claudeJudge/.claude/skills/court/LICENSE) (MIT, Alex Chen) and [Peek](peek/LICENSE), derived from midudev's Quick Peek (MIT). PyMuPDF (AGPL-3.0), Win32-OpenSSH, context-mode (Elastic License 2.0) and FreeLLMAPI (MIT) are downloaded on your PC when needed and never bundled.
+Third-party code keeps its own license: the catalog's skills ([anthropics/skills](catalog/skills/anthropic) Apache-2.0, [obra/superpowers](catalog/skills/superpowers/LICENSE), [wshobson/agents](catalog/skills/wshobson/LICENSE) and [affaan-m/ECC](catalog/skills/ecc/LICENSE), MIT; [anthropics/claude-plugins-official](catalog/skills/anthropic-plugins/LICENSE) and [anthropics/knowledge-work-plugins](catalog/skills/anthropic-knowledge/LICENSE), Apache-2.0), the [Anthropic extras](extras/LICENSE) mods from anthropics/claude-code-playground (Apache-2.0; Blast Radius modified for Windows), Maxx Judge's [court skill](claudeJudge/.claude/skills/court/LICENSE) (MIT, Alex Chen) and [Peek](peek/LICENSE), derived from midudev's Quick Peek (MIT). PyMuPDF (AGPL-3.0), Win32-OpenSSH, context-mode (Elastic License 2.0), FreeLLMAPI (MIT), Bun and Anthropic's prompt engineering tutorial (no license) are downloaded on your PC when needed and never bundled.
 
 ClaudeMaxxing is an independent project, not affiliated with or endorsed by Anthropic.

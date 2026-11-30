@@ -24,11 +24,12 @@ $script:ObjectivesMarker = '--- Objetivos de la empresa ---'
 # PCs runs an SSH server that gives a shell as the user, Maxx Whisper sends calls to an undocumented service and
 # Maxx Whip hands the code to other companies' agents (Codex, Gemini...) and Ambientes reads every tab of Chrome and
 # sends their titles to TypeSafe or Anthropic, and Celular opens a port from which a paired phone writes to the
-# sessions. Maxx Judge only spends the user's own plan: on.
+# sessions, and the Telegram and Discord channels (Extras de Anthropic) hand the sessions to those services. Maxx
+# Judge only spends the user's own plan: on.
 function New-DefaultPolicy {
     [pscustomobject][ordered]@{
         company = ''
-        disabled = @('freellm', 'bridge', 'whisper', 'whip', 'ambientes', 'mobile')
+        disabled = @('freellm', 'bridge', 'whisper', 'whip', 'ambientes', 'mobile', 'channels')
         seatName = ''
         seatMonthlyUsd = 0
         reportDir = ''

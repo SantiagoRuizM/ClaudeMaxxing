@@ -928,6 +928,38 @@ try {
     Assert-Equal 0 @(Get-SkillList (Join-Path $skHome 'nothing')).Count 'skills: no ~/.claude, no rows'
 } finally { Remove-Item -LiteralPath $skHome -Recurse -Force -ErrorAction SilentlyContinue }
 
+# --- Extras de Anthropic (lib\anthropic.ps1): states from a fake ~/.claude, the channels' bot token, the marketplace
+. (Join-Path $TrayRoot 'lib\anthropic.ps1')
+$exHome = Join-Path ([IO.Path]::GetTempPath()) ('cmx-extras-{0}' -f [guid]::NewGuid().ToString('N').Substring(0, 8))
+try {
+    Write-SkillFixture "$exHome\plugins\installed_plugins.json" '{ "version": 2, "plugins": { "blast-radius@maxx-extras": [{ "scope": "user" }], "telegram@claude-plugins-official": [{ "scope": "user" }], "hookify@claude-plugins-official": [{ "scope": "user" }] } }'
+    Write-SkillFixture "$exHome\settings.json" '{ "enabledPlugins": { "blast-radius@maxx-extras": true, "telegram@claude-plugins-official": true, "hookify@claude-plugins-official": false, "receipts@claude-plugins-official": true } }'
+    $states = @(Get-AnthropicAddOnStates $exHome)
+    Assert-Equal 'blast-radius, telegram' (($states | Where-Object { $_.Enabled } | ForEach-Object { $_.Id }) -join ', ') 'extras: on means installed and enabled (receipts is enabled but not installed, hookify installed but off)'
+    Assert-Equal $true ((@($states | Where-Object { $_.Id -eq 'hookify' })[0]).Installed) 'extras: an installed plugin switched off still reads as installed'
+
+    $bot = '123456789:AAHfiqksKZ8WmR2zSjiQ7_v4TMAKdiHm9T0'
+    Assert-Equal $true (Test-ChannelTokenFormat 'telegram' $bot) 'channels: a BotFather token is a Telegram token'
+    Assert-Equal $false (Test-ChannelTokenFormat 'telegram' 'hola que tal') 'channels: any clipboard text is not a token'
+    Assert-Equal $true (Test-ChannelTokenFormat 'discord' 'MTIzNDU2Nzg5MDEyMzQ1Njc4OQ.GaBcDe.abcdefghijklmnopqrstuvwxyz0123456789AB') 'channels: a Discord bot token has three dotted parts'
+    Assert-Equal $false (Test-ChannelToken 'telegram' 'TELEGRAM_BOT_TOKEN' "$exHome\channels") 'channels: no .env, no token'
+    Write-SkillFixture "$exHome\channels\telegram\.env" "TELEGRAM_BOT_TOKEN=old`nTELEGRAM_STATE_DIR=C:\x"
+    Save-ChannelToken 'telegram' 'TELEGRAM_BOT_TOKEN' $bot "$exHome\channels"
+    Assert-Equal "TELEGRAM_STATE_DIR=C:\x|TELEGRAM_BOT_TOKEN=$bot" (@([IO.File]::ReadAllLines("$exHome\channels\telegram\.env")) -join '|') 'channels: saving the token replaces its line and keeps the others'
+    Assert-Equal $true ((@(Get-AnthropicAddOnStates $exHome | Where-Object { $_.Id -eq 'telegram' })[0]).Token) 'extras: a channel with its token saved reads so'
+    $refused = $false
+    try { Save-ChannelToken 'discord' 'DISCORD_BOT_TOKEN' 'not-a-token' "$exHome\channels" } catch { $refused = $true }
+    Assert-Equal $true ($refused -and -not (Test-Path "$exHome\channels\discord")) 'channels: a text that is no token is not saved'
+    Assert-Equal $false (Test-PromptTutorialCourse $exHome) 'tutorial: no course downloaded yet'
+} finally { Remove-Item -LiteralPath $exHome -Recurse -Force -ErrorAction SilentlyContinue }
+# Every maxx-extras plugin the window switches is in the marketplace, and every plugin there has a switch.
+$extrasMarket = Read-JsonFile (Join-Path $TrayRoot 'extras\.claude-plugin\marketplace.json')
+Assert-Equal $AnthropicExtrasMarketplace $extrasMarket.name 'extras: the marketplace is maxx-extras'
+Assert-Equal ((@($extrasMarket.plugins | ForEach-Object { $_.name + '@maxx-extras' }) | Sort-Object) -join ',') ((@($script:AnthropicAddOns | Where-Object { $_.Ref -like '*@maxx-extras' } | ForEach-Object { $_.Ref }) | Sort-Object) -join ',') 'extras: the window and the marketplace list the same plugins'
+foreach ($plugin in $extrasMarket.plugins) {
+    Assert-Equal $true (Test-Path (Join-Path $TrayRoot ('extras\' + $plugin.source.TrimStart('.', '/') + '\.claude-plugin\plugin.json'))) "extras: $($plugin.name) has its plugin folder"
+}
+
 # --- Catalogo de Skills y MCP (lib\catalog.ps1): the shipped catalog, and switching on and off in a fake home
 . (Join-Path $TrayRoot 'lib\catalog.ps1')
 $catDir = Join-Path $TrayRoot 'catalog'
@@ -1937,7 +1969,7 @@ foreach ($script in 'install.ps1', 'get.ps1') {
 }
 
 $policy = Merge-BusinessPolicy $null
-Assert-Equal 'ambientes,bridge,freellm,mobile,whip,whisper' ((@($policy.disabled) | Sort-Object) -join ',') 'policy: FreeLLMAPI, Otros PCs, Whisper, Whip, Ambientes and Celular off by default'
+Assert-Equal 'ambientes,bridge,channels,freellm,mobile,whip,whisper' ((@($policy.disabled) | Sort-Object) -join ',') 'policy: FreeLLMAPI, Otros PCs, Whisper, Whip, Ambientes, Celular and the Telegram and Discord channels off by default'
 $policy = Merge-BusinessPolicy ([pscustomobject]@{ disabled = @('whisper'); seatMonthlyUsd = '150'; autoReport = 1; unknown = 'x'; plugins = 'one@kit' })
 Assert-Equal 'whisper' (@($policy.disabled) -join ',') 'policy: a list replaces the default'
 Assert-Equal 150 $policy.seatMonthlyUsd 'policy: the seat price is a number'

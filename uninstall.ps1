@@ -93,6 +93,12 @@ $none = @{ skills = @{}; mcp = @{} }
 $catalogTargets = Get-CatalogTargets
 try { [void](Sync-CatalogSkills $none $catalogTargets (Join-Path $InstallDir 'catalog')); Write-Host 'catalog skills removed' } catch { Write-Host "catalog skills: $($_.Exception.Message)" }
 $claude = Resolve-ClaudePath
+# Extras de Anthropic: the maxx-extras marketplace lived in the install folder; Anthropic's own plugins stay.
+if ($claude) {
+    Clear-ClaudeSessionEnv
+    [void](& $claude plugin marketplace remove maxx-extras 2>&1)
+    Write-Host $(if ($LASTEXITCODE) { 'Extras de Anthropic: no maxx-extras marketplace' } else { 'Extras de Anthropic: maxx-extras marketplace and its plugins removed' })
+}
 if ($claude -and (Get-CatalogApplied).Count) {
     Clear-ClaudeSessionEnv
     $errors = Invoke-CatalogMcpSync { param($a) $o = & $claude @a 2>&1 | Out-String; @{ Ok = ($LASTEXITCODE -eq 0); Output = $o.Trim() } } $none $catalogTargets (Get-CatalogItems (Join-Path $InstallDir 'catalog'))

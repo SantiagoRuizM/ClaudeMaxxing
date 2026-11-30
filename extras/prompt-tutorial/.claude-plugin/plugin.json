@@ -1,0 +1,6 @@
+{
+  "name": "prompt-tutorial",
+  "version": "0.1.0",
+  "description": "Anthropic's interactive prompt engineering tutorial, taught lesson by lesson inside Claude Code on the Claude plan (ClaudeMaxxing downloads the course on each PC).",
+  "license": "MIT"
+}

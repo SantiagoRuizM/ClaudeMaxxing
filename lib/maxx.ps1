@@ -35,7 +35,8 @@ function Get-MaxxStatus {
 }
 
 # Runs lib\maxx-worker.ps1 hidden. Actions: contextmode-on, contextmode-off, pack-install (-Plugin, one of
-# the packages of "Skills y MCP", lib\hubskills.ps1).
+# the packages of "Skills y MCP", lib\hubskills.ps1), plugin-on and plugin-off (-Plugin, an Extra de Anthropic,
+# lib\anthropic.ps1).
 function Start-MaxxJob([string]$Action, [string]$Root = $TrayRoot, [string]$Plugin) {
     Write-JsonFile $MaxxStatusFile ([ordered]@{ action = $Action; plugin = $Plugin; state = 'running'; message = ''; at = (Get-Date).ToString('o') })
     $worker = Join-Path $Root 'lib\maxx-worker.ps1'

@@ -61,6 +61,8 @@ Add-Type -AssemblyName System.Drawing
 . (Join-Path $TrayRoot 'lib\debate.ps1')
 . (Join-Path $TrayRoot 'lib\debateui.ps1')
 . (Join-Path $TrayRoot 'lib\hubskills.ps1')
+. (Join-Path $TrayRoot 'lib\anthropic.ps1')
+. (Join-Path $TrayRoot 'lib\hubanthropic.ps1')
 . (Join-Path $TrayRoot 'lib\catalog.ps1')
 . (Join-Path $TrayRoot 'lib\whip.ps1')
 . (Join-Path $TrayRoot 'lib\hubbusiness.ps1')

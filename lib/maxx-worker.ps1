@@ -1,14 +1,16 @@
 # Background job for "Ahorro de tokens" (lib\maxx.ps1): installs, enables or disables context-mode with the
 # claude CLI, and installs the skill and MCP creation packages of "Skills y MCP" (pack-install -Plugin, from
 # Anthropic's official marketplace) and the team kit of the business edition (team-install: the marketplaces and
-# plugins of the company policy, lib\business.ps1); reports in maxx-status.json. Started hidden from the window.
-param([Parameter(Mandatory = $true)][ValidateSet('contextmode-on', 'contextmode-off', 'pack-install', 'team-install', 'catalog-mcp')][string]$Action,
-    [ValidatePattern('^[a-z0-9-]+@claude-plugins-official$')][string]$Plugin)
+# plugins of the company policy, lib\business.ps1), and switches the "Extras de Anthropic" (plugin-on, plugin-off,
+# lib\anthropic.ps1); reports in maxx-status.json. Started hidden from the window.
+param([Parameter(Mandatory = $true)][ValidateSet('contextmode-on', 'contextmode-off', 'pack-install', 'team-install', 'catalog-mcp', 'plugin-on', 'plugin-off')][string]$Action,
+    [ValidatePattern('^[a-z0-9-]+@(claude-plugins-official|maxx-extras)$')][string]$Plugin)
 
 $TrayRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 . (Join-Path $TrayRoot 'lib\common.ps1')
 . (Join-Path $TrayRoot 'lib\maxx.ps1')
 . (Join-Path $TrayRoot 'lib\catalog.ps1')
+. (Join-Path $TrayRoot 'lib\anthropic.ps1')
 Clear-ClaudeSessionEnv
 
 function Set-Status([string]$State, [string]$Message) {
@@ -63,6 +65,36 @@ try {
         Set-Status 'done' ($Plugin.Split('@')[0] + ' instalado: se usa en las sesiones nuevas.')
         return
     }
+    if ($Action -in 'plugin-on', 'plugin-off') {
+        $addOn = @($script:AnthropicAddOns | Where-Object { $_.Ref -eq $Plugin })[0]
+        if (-not $addOn) { throw "no es un extra: $Plugin" }
+        if ($Action -eq 'plugin-off') {
+            $r = Invoke-Claude @('plugin', 'disable', $Plugin, '--scope', 'user')
+            if (-not $r.Ok -and $r.Output -notmatch 'already|not enabled|not installed') { throw "disable: $($r.Output)" }
+            Set-Status 'done' ($addOn.Label + ' desactivado para las sesiones nuevas.')
+            return
+        }
+        if ($addOn.Channel) {
+            # Read here, not passed in: a channel hands the sessions to a third party's servers.
+            . (Join-Path $TrayRoot 'lib\business.ps1')
+            if (-not (Test-ModuleAllowed (Get-BusinessState) 'channels')) { throw "la pol$([char]0x00ED)tica de la empresa no permite los canales" }
+            if (-not (Test-BunInstalled)) {
+                $out = & winget install --id Oven-sh.Bun -e --silent --accept-source-agreements --accept-package-agreements 2>&1 | Out-String
+                if ($LASTEXITCODE -and -not (Test-BunInstalled)) { throw "no se pudo instalar Bun (winget): $($out.Trim())" }
+            }
+        }
+        if ($addOn.Id -eq 'prompt-tutorial') { Install-PromptTutorialCourse }
+        $isExtra = $Plugin -like "*@$AnthropicExtrasMarketplace"
+        # maxx-extras is read from the install folder itself (no cached copy): install.ps1 updating it is enough.
+        $source = if ($isExtra) { Join-Path $TrayRoot 'extras' } else { 'anthropics/claude-plugins-official' }
+        $r = Invoke-Claude @('plugin', 'marketplace', 'add', $source)
+        if (-not $r.Ok -and $r.Output -notmatch 'already') { throw "marketplace: $($r.Output)" }
+        $r = Invoke-Claude @('plugin', 'install', $Plugin, '--scope', 'user')
+        if (-not $r.Ok -and $r.Output -match 'already') { $r = Invoke-Claude @('plugin', 'enable', $Plugin, '--scope', 'user') }
+        if (-not $r.Ok -and $r.Output -notmatch 'already') { throw "install: $($r.Output)" }
+        Set-Status 'done' ($addOn.Label + ' activado: se usa en las sesiones nuevas.')
+        return
+    }
     $state = Get-ContextModeState
     if ($Action -eq 'contextmode-on') {
         if (-not $state.Installed) {
@@ -85,7 +117,7 @@ try {
 } catch {
     $message = $_.Exception.Message
     if ($message.Length -gt 200) { $message = $message.Substring(0, 200) }
-    $what = if ($Action -eq 'pack-install') { 'instalar ' + $Plugin.Split('@')[0] } elseif ($Action -eq 'team-install') { 'instalar el kit del equipo' } elseif ($Action -eq 'catalog-mcp') { 'aplicar los MCP del cat' + [char]0x00E1 + 'logo' } else { 'cambiar context-mode' }
+    $what = if ($Action -eq 'pack-install') { 'instalar ' + $Plugin.Split('@')[0] } elseif ($Action -eq 'plugin-on') { 'activar ' + $Plugin.Split('@')[0] } elseif ($Action -eq 'plugin-off') { 'desactivar ' + $Plugin.Split('@')[0] } elseif ($Action -eq 'team-install') { 'instalar el kit del equipo' } elseif ($Action -eq 'catalog-mcp') { 'aplicar los MCP del cat' + [char]0x00E1 + 'logo' } else { 'cambiar context-mode' }
     Set-Status 'error' ('No se pudo ' + $what + ': ' + $message)
 } finally {
     $mutex.ReleaseMutex()

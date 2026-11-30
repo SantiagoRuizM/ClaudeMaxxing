@@ -8,7 +8,8 @@
 # With FreeLLMAPI switched on in the ClaudeMaxxing window (lib\freellm.ps1), the session talks to it instead
 # of the Claude plan; if it cannot be reached, the session opens on the plan and says why.
 # -Prompt is the session's first prompt (the ClaudeMaxxing window's "Nueva skill..."); without it, /color.
-# -Run and -StatePath are for testing: run another command, keep a separate session list.
+# -Run is the command in place of `claude` (the ClaudeMaxxing window's Telegram and Discord sessions add --channels;
+# tests run another command); -StatePath, for testing, keeps a separate session list.
 param([string]$Dir, [string]$Run = 'claude', [string]$StatePath, [string]$Prompt)
 
 $TrayRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
