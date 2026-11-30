@@ -16,6 +16,31 @@
                        "description":  "Implement WCAG 2.2 compliant interfaces with mobile accessibility, inclusive design patterns, and assistive technology support. Use when auditing accessibility, implementing ARIA patterns, building for screen readers, or ensuring inclusive user experiences."
                    },
                    {
+                       "name":  "accessibility-review",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Run a WCAG 2.1 AA accessibility audit on a design or page. Trigger with \"audit accessibility\", \"check a11y\", \"is this accessible?\", or when reviewing a design for color contrast, keyboard navigation, touch target size, or screen reader behavior before handoff."
+                   },
+                   {
+                       "name":  "account-context",
+                       "source":  "anthropic-knowledge",
+                       "description":  "360-degree view of an account - CRM data, recent email threads, docs, transcripts, and internal chat chatter, synthesized into one brief. Use when the user asks \"tell me about [account]\" (an existing customer; for a prospect, account-research), \"account context for [name]\", \"what\u0027s going on with ..."
+                   },
+                   {
+                       "name":  "account-plan",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Build or refresh a strategic account plan - current state, goals, stakeholder coverage, opportunity map, risks, and the action plan - written to a doc and key fields synced to the CRM. Use when the user says \"build an account plan for [account]\", \"update the [account] plan\", \"account planning for..."
+                   },
+                   {
+                       "name":  "account-research",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Research a target company and optionally a specific contact - company overview, recent news, likely priorities, and fit against your ICP. Cross-references existing CRM records. Use when the user asks to \"research [company]\", \"look into [company]\", \"prospect research on [company]\", \"look up [perso..."
+                   },
+                   {
+                       "name":  "account-tiering",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Score and tier a list of accounts (or your full book) against ICP fit and engagement signals to prioritize where to spend time. Use when the user asks to \"tier my accounts\", \"prioritize my book\", \"which accounts should I focus on\", or \"score these accounts\"."
+                   },
+                   {
                        "name":  "agent-architecture-audit",
                        "source":  "ecc",
                        "description":  "Full-stack diagnostic for agent and LLM applications. Audits the 12-layer agent stack for wrapper regression, memory pollution, tool discipline failures, hidden repair loops, and rendering corruption. Produces severity-ranked findings with code-first fixes. Essential for developers building agent..."
@@ -76,6 +101,11 @@
                        "description":  "Build production Apache Airflow DAGs with best practices for operators, sensors, testing, and deployment. Use when creating data pipelines, orchestrating workflows, or scheduling batch jobs."
                    },
                    {
+                       "name":  "analyze",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Answer data questions -- from quick lookups to full analyses. Use when looking up a single metric, investigating what\u0027s driving a trend or drop, comparing segments over time, or preparing a formal data report for stakeholders."
+                   },
+                   {
                        "name":  "android-clean-architecture",
                        "source":  "ecc",
                        "description":  "Clean Architecture patterns for Android and Kotlin Multiplatform projects — module structure, dependency rules, UseCases, Repositories, and data layer patterns. Use when structuring modules, layers, or data flow in an Android or KMP project."
@@ -106,6 +136,11 @@
                        "description":  "REST API design patterns including resource naming, status codes, pagination, filtering, error responses, versioning, and rate limiting for production APIs. Use when designing or reviewing REST endpoints, resource names, status codes, pagination, or versioning."
                    },
                    {
+                       "name":  "architecture",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Create or evaluate an architecture decision record (ADR). Use when choosing between technologies (e.g., Kafka vs SQS), documenting a design decision with trade-offs and consequences, reviewing a system design proposal, or designing a new component from requirements and constraints."
+                   },
+                   {
                        "name":  "architecture-decision-records",
                        "source":  "wshobson",
                        "description":  "Write and maintain Architecture Decision Records (ADRs) following best practices for technical decision documentation. Use when documenting significant technical decisions, reviewing past architectural choices, or establishing decision processes."
@@ -129,6 +164,11 @@
                        "name":  "attack-tree-construction",
                        "source":  "wshobson",
                        "description":  "Build comprehensive attack trees to visualize threat paths. Use when mapping attack scenarios, identifying defense gaps, or communicating security risks to stakeholders."
+                   },
+                   {
+                       "name":  "audit-support",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Support SOX 404 compliance with control testing methodology, sample selection, and documentation standards. Use when generating testing workpapers, selecting audit samples, classifying control deficiencies, or preparing for internal or external audits."
                    },
                    {
                        "name":  "auth-implementation-patterns",
@@ -241,9 +281,29 @@
                        "description":  "Brand-first landing page designer — runs a brand-identity interview (colors, typography, shape language), then generates and iterates on a polished landing page via Stitch with deployment-ready HTML. Use when the user asks to create, design, or build a landing page, homepage, or marketing page an..."
                    },
                    {
+                       "name":  "brand-review",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Review content against your brand voice, style guide, and messaging pillars, flagging deviations by severity with specific before/after fixes. Use when checking a draft before it ships, when auditing copy for voice consistency and terminology, or when screening for unsubstantiated claims, missing..."
+                   },
+                   {
                        "name":  "brand-voice",
                        "source":  "ecc",
                        "description":  "Build a source-derived writing style profile from real posts, essays, launch notes, docs, or site copy, then reuse that profile across content, outreach, and social workflows. Use when the user wants voice consistency without generic AI writing tropes."
+                   },
+                   {
+                       "name":  "breakdown-diagnosis",
+                       "source":  "anthropic-plugins",
+                       "description":  "When a machine goes down, reads the sensor window before the failure, the asset\u0027s maintenance history including the free-text close-out notes technicians actually wrote, photos of what they can see, and the manufacturer\u0027s troubleshooting tree — then ranks likely causes, each with its supporting e..."
+                   },
+                   {
+                       "name":  "breakdown-to-next-report",
+                       "source":  "anthropic-plugins",
+                       "description":  "Runs the chain from a machine going down to the diagnosis landing in tomorrow\u0027s production report: reads the sensor window, the maintenance history and its free-text close-out notes, technician photographs and the manufacturer\u0027s manual together, ranks likely causes with the cheapest test that tel..."
+                   },
+                   {
+                       "name":  "brief",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Generate contextual briefings for legal work — daily summary, topic research, or incident response. Use when starting your day and need a scan of legal-relevant items across email, calendar, and contracts, when researching a specific legal question across internal sources, or when a developing si..."
                    },
                    {
                        "name":  "brownfield-retrospective",
@@ -256,9 +316,44 @@
                        "description":  "Run automated post-deploy UI verification with a browser automation MCP (claude-in-chrome, Playwright, or Puppeteer): console-error and Core Web Vitals smoke checks, form and auth-flow interaction tests, screenshot visual regression across three breakpoints, and axe-core accessibility audits endi..."
                    },
                    {
+                       "name":  "build-dashboard",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Build an interactive HTML dashboard with charts, filters, and tables. Use when creating an executive overview with KPI cards, turning query results into a shareable self-contained report, building a team monitoring snapshot, or needing multiple charts with filters in one browser-openable file."
+                   },
+                   {
+                       "name":  "build-mcp-app",
+                       "source":  "anthropic-plugins",
+                       "description":  "This skill should be used when the user wants to build an \"MCP app\", add \"interactive UI\" or \"widgets\" to an MCP server, \"render components in chat\", build \"MCP UI resources\", make a tool that shows a \"form\", \"picker\", \"dashboard\" or \"confirmation dialog\" inline in the conversation, or mentions \"..."
+                   },
+                   {
+                       "name":  "build-mcpb",
+                       "source":  "anthropic-plugins",
+                       "description":  "This skill should be used when the user wants to \"package an MCP server\", \"bundle an MCP\", \"make an MCPB\", \"ship a local MCP server\", \"distribute a local MCP\", discusses \".mcpb files\", mentions bundling a Node or Python runtime with their MCP server, or needs an MCP server that interacts with the..."
+                   },
+                   {
+                       "name":  "build-mcp-server",
+                       "source":  "anthropic-plugins",
+                       "description":  "This skill should be used when the user asks to \"build an MCP server\", \"create an MCP\", \"make an MCP integration\", \"wrap an API for Claude\", \"expose tools to Claude\", \"make an MCP app\", or discusses building something with the Model Context Protocol. It is the entry point for MCP server developme..."
+                   },
+                   {
                        "name":  "bun-runtime",
                        "source":  "ecc",
                        "description":  "Bun as runtime, package manager, bundler, and test runner. When to choose Bun vs Node, migration notes, and Vercel support."
+                   },
+                   {
+                       "name":  "call-prep",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Pre-call brief for an upcoming meeting - attendees, account history, prior call context from transcripts, open opportunity status, and suggested discovery questions. Use when the user asks \"prep me for [meeting/company]\", \"call prep [company]\", \"I\u0027m meeting with [company], prep me\", \"get me ready..."
+                   },
+                   {
+                       "name":  "call-summary",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Turn a call transcript or call notes into a customer follow-up email draft, an internal chat summary, and proposed CRM updates. Use when the user says \"call summary\", \"follow up on my [company] call\", \"summarize my call with [account]\", \"write the recap\", \"process this transcript\", \"process my ca..."
+                   },
+                   {
+                       "name":  "campaign-plan",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Generate a full campaign brief with objectives, audience, messaging, channel strategy, content calendar, and success metrics. Use when planning a product launch, lead-gen push, or awareness campaign, when you need a week-by-week content calendar with dependencies, or when translating a marketing ..."
                    },
                    {
                        "name":  "canary-watch",
@@ -269,6 +364,16 @@
                        "name":  "canvas-design",
                        "source":  "anthropic",
                        "description":  "Create beautiful visual art in .png and .pdf documents using design philosophy. You should use this skill when the user asks to create a poster, piece of art, design, or other static piece. Create original visual designs, never copying existing artists\u0027 work to avoid copyright violations."
+                   },
+                   {
+                       "name":  "capacity-plan",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Plan resource capacity — workload analysis and utilization forecasting. Use when heading into quarterly planning, the team feels overallocated and you need the numbers, deciding whether to hire or deprioritize, or stress-testing whether upcoming projects fit the people you have."
+                   },
+                   {
+                       "name":  "cardputer-buddy",
+                       "source":  "anthropic-plugins",
+                       "description":  "Iterate on the Cardputer-Adv MicroPython app bundle (Claude Buddy, Snake, Hello) after the device is already provisioned via m5-onboard. Use when the user wants to add a new app, push a single changed .py without re-flashing, watch device serial logs, or run a one-shot REPL command. Trigger on \"a..."
                    },
                    {
                        "name":  "carrier-relationship-management",
@@ -286,6 +391,11 @@
                        "description":  "Automate changelog generation from commits, PRs, and releases following Keep a Changelog format. Use when setting up release workflows, generating release notes, or standardizing commit conventions."
                    },
                    {
+                       "name":  "change-request",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Create a change management request with impact analysis and rollback plan. Use when proposing a system or process change that needs approval, preparing a change record for CAB review, documenting risk and rollback steps before a deployment, or planning stakeholder communications for a rollout."
+                   },
+                   {
                        "name":  "checkpoint-promotion",
                        "source":  "wshobson",
                        "description":  "Gate fine-tuned checkpoints with drift budgets, paired comparison, and forgetting checks before promotion. Use after a training run produces a checkpoint, when deciding whether a tuned model ships, or when a promoted model needs re-gating against updated goldens."
@@ -296,6 +406,16 @@
                        "description":  "Cisco IOS and IOS-XE review patterns for show commands, config hierarchy, wildcard masks, ACL placement, interface hygiene, and safe change-window verification. Use when reading, writing, or reviewing Cisco IOS / IOS-XE configuration or planning a change window."
                    },
                    {
+                       "name":  "claude-automation-recommender",
+                       "source":  "anthropic-plugins",
+                       "description":  "Analyze a codebase and recommend Claude Code automations (hooks, subagents, skills, plugins, MCP servers). Use when user asks for automation recommendations, wants to optimize their Claude Code setup, mentions improving Claude Code workflows, asks how to first set up Claude Code for a project, or..."
+                   },
+                   {
+                       "name":  "claude-md-improver",
+                       "source":  "anthropic-plugins",
+                       "description":  "Audit and improve CLAUDE.md files in repositories. Use when user asks to check, audit, update, improve, or fix CLAUDE.md files. Scans for all CLAUDE.md files, evaluates quality against templates, outputs quality report, then makes targeted updates. Also use when the user mentions \"CLAUDE.md maint..."
+                   },
+                   {
                        "name":  "clickhouse-io",
                        "source":  "ecc",
                        "description":  "ClickHouse database patterns, query optimization, analytics, and data engineering best practices for high-performance analytical workloads. Use when writing ClickHouse schemas or queries, or when an analytical query is too slow."
@@ -304,6 +424,21 @@
                        "name":  "click-path-audit",
                        "source":  "ecc",
                        "description":  "Trace every user-facing button/touchpoint through its full state change sequence to find bugs where functions individually work but cancel each other out, produce wrong final state, or leave the UI in an inconsistent state. Use when: systematic debugging found no bugs but users report broken butt..."
+                   },
+                   {
+                       "name":  "climb",
+                       "source":  "anthropic-plugins",
+                       "description":  "Work out where a teammate, the champion, or a team is on the steps of AI adoption, and what to try next. Use when a champion wants to help someone move up a step."
+                   },
+                   {
+                       "name":  "close-management",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Manage the month-end close process with task sequencing, dependencies, and status tracking. Use when planning the close calendar, tracking close progress, identifying blockers, or sequencing close activities by day."
+                   },
+                   {
+                       "name":  "close-plan",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Build the business case and mutual action plan for a deal - the why-buy/why-now story, the ROI framing, and the dated step-by-step path to signature shared with the customer. Use when the user says \"build a close plan for [deal]\", \"mutual action plan for [account]\", \"business case for [opp]\", or ..."
                    },
                    {
                        "name":  "codebase-onboarding",
@@ -326,6 +461,21 @@
                        "description":  "Baseline cross-project coding conventions for naming, readability, immutability, and code-quality review. Use detailed frontend or backend skills for framework-specific patterns. Use when reviewing code quality or naming with no framework-specific skill that applies."
                    },
                    {
+                       "name":  "comp-analysis",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Analyze compensation — benchmarking, band placement, and equity modeling. Trigger with \"what should we pay a [role]\", \"is this offer competitive\", \"model this equity grant\", or when uploading comp data to find outliers and retention risks."
+                   },
+                   {
+                       "name":  "competitive-brief",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Research competitors and generate a positioning and messaging comparison with content gaps, opportunities, and threats. Use when building sales battlecards, when finding positioning gaps and messaging angles competitors haven\u0027t claimed, or when a competitor makes a move and you need to assess the..."
+                   },
+                   {
+                       "name":  "competitive-intelligence",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Competitive analysis two ways - the in-deal play against a named competitor, and win/loss patterns, competitor mentions, and battlecards across the book. Use when the user asks \"competitive intel\", \"research competitors\", \"how do we compare to [competitor]\", \"what\u0027s new with [competitor]\", \"battl..."
+                   },
+                   {
                        "name":  "competitive-landscape",
                        "source":  "wshobson",
                        "description":  "Analyze competition, identify differentiation opportunities, and develop winning market positioning strategies using Porter\u0027s Five Forces, Blue Ocean Strategy, and positioning maps. Use this skill when evaluating competitors, assessing market positioning, identifying sustainable competitive advan..."
@@ -339,6 +489,16 @@
                        "name":  "competitive-report-structure",
                        "source":  "ecc",
                        "description":  "Assemble scored competitor profile cards (from benchmark-methodology) into a decision-grade competitive report with landscape map, competitor tiers, benchmarking matrix, white-space analysis, strategic recommendations, and team alignment trigger questions. Use when presenting competitive findings..."
+                   },
+                   {
+                       "name":  "compliance-check",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Run a compliance check on a proposed action, product feature, or business initiative, surfacing applicable regulations, required approvals, and risk areas. Use when launching a feature that touches personal data, when marketing or product proposes something with regulatory implications, or when y..."
+                   },
+                   {
+                       "name":  "compliance-tracking",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Track compliance requirements and audit readiness. Trigger with \"compliance\", \"audit prep\", \"SOC 2\", \"ISO 27001\", \"GDPR\", \"regulatory requirement\", or when the user needs help tracking, preparing for, or documenting compliance activities."
                    },
                    {
                        "name":  "compose-multiplatform-patterns",
@@ -359,6 +519,11 @@
                        "name":  "connectivity-triage",
                        "source":  "wshobson",
                        "description":  "Use this skill when debugging active macOS connectivity failures, when an API or MCP service times out or disconnects, when DNS resolution is failing or inconsistent, or when video calls or other interactive traffic show packet loss or latency. Isolate local-LAN, DNS, upstream-path, and remote-se..."
+                   },
+                   {
+                       "name":  "content-creation",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Draft marketing content across channels — blog posts, social media, email newsletters, landing pages, press releases, and case studies. Use when writing any marketing content, when you need channel-specific formatting, SEO-optimized copy, headline options, or calls to action."
                    },
                    {
                        "name":  "content-engine",
@@ -431,9 +596,34 @@
                        "description":  "Implement Command Query Responsibility Segregation for scalable architectures. Use when separating read and write models, optimizing query performance, or building event-sourced systems."
                    },
                    {
+                       "name":  "create-an-asset",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Build a customer deck, one-pager or leave-behind from your account data, call notes and approved materials, with no made-up numbers. Use when the user asks for a sales asset, one-pager, deck, leave-behind, \"create an asset for [prospect]\", or \"make something for [account]\"."
+                   },
+                   {
+                       "name":  "create-cowork-plugin",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Guide users through creating a new plugin from scratch in a cowork session. Use when users want to create a plugin, build a plugin, make a new plugin, develop a plugin, scaffold a plugin, start a plugin from scratch, or design a plugin. This skill requires Cowork mode with access to the outputs d..."
+                   },
+                   {
+                       "name":  "create-viz",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Create publication-quality visualizations with Python. Use when turning query results or a DataFrame into a chart, selecting the right chart type for a trend or comparison, generating a plot for a report or presentation, or needing an interactive chart with hover and zoom."
+                   },
+                   {
+                       "name":  "crm-hygiene-check",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Read-only audit of your CRM opportunities for missing fields, stale dates, and stage mismatches - outputs a fix checklist to apply by hand or through update-opportunity. Use when the user asks \"check my CRM hygiene\", \"check my Salesforce or HubSpot data\", \"clean up my CRM\", \"audit my opps\", \"what..."
+                   },
+                   {
                        "name":  "csharp-testing",
                        "source":  "ecc",
                        "description":  "C# and .NET testing patterns with xUnit, FluentAssertions, mocking, integration tests, and test organization best practices. Use when writing or reviewing xUnit tests, mocks, or integration tests in a C# / .NET project."
+                   },
+                   {
+                       "name":  "custom-connector",
+                       "source":  "anthropic-plugins",
+                       "description":  "Gets the plugin talking to a manufacturing system that has no vendor MCP, working down a seven-tier access ladder in order — vendor MCP, community MCP, a scoped API wrapper, a read-only database view, a Zapier bridge, screen automation as a last resort, or a scheduled export contract — and stoppi..."
                    },
                    {
                        "name":  "customer-billing-ops",
@@ -441,9 +631,44 @@
                        "description":  "Operate customer billing workflows such as subscriptions, refunds, churn triage, billing-portal recovery, and plan analysis using connected billing tools like Stripe. Use when the user needs to help a customer, inspect subscription state, or manage revenue-impacting billing operations."
                    },
                    {
+                       "name":  "customer-escalation",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Package an escalation for engineering, product, or leadership with full context. Use when a bug needs engineering attention beyond normal support, multiple customers report the same issue, a customer is threatening to churn, or an issue has sat unresolved past its SLA."
+                   },
+                   {
+                       "name":  "customer-health",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Health check on a customer account and QBR-ready prep - relationship strength, engagement trend, risk signals, value delivered, and the agenda that makes the review worth their time. Use when the user asks \"how healthy is [account]\", \"customer health check\", \"prep the [account] QBR\", \"business re..."
+                   },
+                   {
+                       "name":  "customer-inquiry-intake",
+                       "source":  "anthropic-plugins",
+                       "description":  "Reads a customer RFQ in whatever shape it arrived — a PDF drawing package, a 40-line spreadsheet, a portal export, a phone photo of a marked-up print, or a forwarded thread where the real requirement is four messages down — and pulls specifications, quantities and dates into one consistent intake..."
+                   },
+                   {
+                       "name":  "customer-research",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Multi-source research on a customer question or topic with source attribution. Use when a customer asks something you need to look up, investigating whether a bug has been reported before, checking what was previously told to a specific account, or gathering background before drafting a response."
+                   },
+                   {
+                       "name":  "customer-voice",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Surface what customers are actually saying - direct attributed quotes on a topic across call transcripts and email, across your accounts. Use when the user asks \"what are customers saying about [topic]\", \"pull quotes on [objection/feature/competitor]\", \"voice of customer on [X]\", or \"what\u0027s comin..."
+                   },
+                   {
                        "name":  "customs-trade-compliance",
                        "source":  "ecc",
                        "description":  "Codified customs and trade compliance expertise — HS/HTS tariff classification with GRI rules, commercial invoices and entry documentation, Incoterms 2020, FTA qualification and duty optimization (USMCA, RCEP, FTZs, drawback), denied-party screening, and penalty mitigation across US, EU, UK, and ..."
+                   },
+                   {
+                       "name":  "daily-briefing",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Morning rundown - today\u0027s meetings with account context, opps closing soon with stale flags, waiting customer emails, and the day\u0027s top actions. Use when the user says \"daily briefing\", \"daily brief\", \"morning briefing\", \"what\u0027s my day\", \"what\u0027s on my plate today\", \"prep my day\", \"start my day\", ..."
+                   },
+                   {
+                       "name":  "daily-production-report",
+                       "source":  "anthropic-plugins",
+                       "description":  "Produces the morning production report: output against plan by line, cell and product; OEE with availability, performance and quality shown separately; the downtime log ranked both by minutes and by frequency; scrap and downtime priced in dollars; week-over-week movers; and the exceptions needing..."
                    },
                    {
                        "name":  "dart-flutter-patterns",
@@ -459,6 +684,11 @@
                        "name":  "database-migration",
                        "source":  "wshobson",
                        "description":  "Execute database migrations across ORMs and platforms with zero-downtime strategies, data transformation, and rollback procedures. Use when migrating databases, changing schemas, performing data transformations, or implementing zero-downtime deployment strategies."
+                   },
+                   {
+                       "name":  "data-consolidate",
+                       "source":  "anthropic-plugins",
+                       "description":  "Joins the plant\u0027s scheduled exports and connector data into one working dataset — ERP items (NetSuite or Infor M3), sales orders, production work orders, purchase orders, inventory, routings and closed-job operation actuals; CMMS assets and maintenance work orders; and the MES, historian, quality..."
                    },
                    {
                        "name":  "data-quality-frameworks",
@@ -481,9 +711,39 @@
                        "description":  "Diagnose and accelerate large data movement — ingestion, backfill, export, ETL, warehouse loading, manifest catch-up, and table synchronization — by isolating the true bottleneck, benchmarking variants, and codifying the fastest path with a hard accounting block proving rows and timestamps cohere..."
                    },
                    {
+                       "name":  "data-visualization",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Create effective data visualizations with Python (matplotlib, seaborn, plotly). Use when building charts, choosing the right chart type for a dataset, creating publication-quality figures, or applying design principles like accessibility and color theory."
+                   },
+                   {
                        "name":  "dbt-transformation-patterns",
                        "source":  "wshobson",
                        "description":  "Master dbt (data build tool) for analytics engineering with model organization, testing, documentation, and incremental strategies. Use when building data transformations, creating data models, or implementing analytics engineering best practices."
+                   },
+                   {
+                       "name":  "deal-advance-gap",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Forward-looking gap check on one opportunity - exactly what is missing to advance it to the next stage and to close, with who does what by when. Use when the user asks \"what\u0027s missing to advance [deal]\", \"what do I need to move [opp] forward\", \"why is [deal] stuck\", or \"what\u0027s between [account] a..."
+                   },
+                   {
+                       "name":  "deal-review",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Deep-dive on a single opportunity - signal-adjusted health score, risks, gaps in qualification, and recommended next actions. Use when the user asks \"review the [account] deal\", \"deal review on [opp]\", \"is [opp] going to close\", or \"what\u0027s the risk on [deal]\"."
+                   },
+                   {
+                       "name":  "deal-signals",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Proactive watch over your book - deals gone quiet, close dates slipping into view, champion changes, renewal windows opening, competitor mentions - surfaced as a short alert digest you can act on. Use when the user asks \"what changed in my book\", \"any deals gone quiet\", \"what should I be worried ..."
+                   },
+                   {
+                       "name":  "deal-slip-scenario",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Model what happens to your number if a deal slips, shrinks, or dies - quota impact, coverage ratio change, and the substitute pipeline needed to stay on plan. Use when the user asks \"what if [deal] slips\", \"what happens if [account] pushes to next quarter\", \"can I still hit my number without [dea..."
+                   },
+                   {
+                       "name":  "debug",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Structured debugging session — reproduce, isolate, diagnose, and fix. Trigger with an error message or stack trace, \"this works in staging but not prod\", \"something broke after the deploy\", or when behavior diverges from expected and the cause isn\u0027t obvious."
                    },
                    {
                        "name":  "debugging-strategies",
@@ -506,6 +766,11 @@
                        "description":  "Manage major dependency version upgrades with compatibility analysis, staged rollout, and comprehensive testing. Use when upgrading framework versions, updating major dependencies, or managing breaking changes in libraries."
                    },
                    {
+                       "name":  "deploy-checklist",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Pre-deployment verification checklist. Use when about to ship a release, deploying a change with database migrations or feature flags, verifying CI status and approvals before going to production, or documenting rollback triggers ahead of time."
+                   },
+                   {
                        "name":  "deployment-patterns",
                        "source":  "ecc",
                        "description":  "Deployment workflows, CI/CD pipeline patterns, Docker containerization, health checks, rollback strategies, and production readiness checklists for web applications. Use when setting up CI/CD, containerizing an app, or checking production readiness before a release."
@@ -514,6 +779,21 @@
                        "name":  "deployment-pipeline-design",
                        "source":  "wshobson",
                        "description":  "Design multi-stage CI/CD pipelines with approval gates, security checks, and deployment orchestration. Use this skill when designing zero-downtime deployment pipelines, implementing canary rollout strategies, setting up multi-environment promotion workflows, or debugging failed deployment gates i..."
+                   },
+                   {
+                       "name":  "design-critique",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Get structured design feedback on usability, hierarchy, and consistency. Trigger with \"review this design\", \"critique this mockup\", \"what do you think of this screen?\", or when sharing a Figma link or screenshot for feedback at any stage from exploration to final polish."
+                   },
+                   {
+                       "name":  "design-handoff",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Generate developer handoff specs from a design. Use when a design is ready for engineering and needs a spec sheet covering layout, design tokens, component props, interaction states, responsive breakpoints, edge cases, and animation details."
+                   },
+                   {
+                       "name":  "design-space-explore",
+                       "source":  "anthropic-plugins",
+                       "description":  "Generates a batch of CAD variants directly in Autodesk Fusion by applying changed parameters to an engineer\u0027s existing model, never designing from scratch and never overwriting the base. Checks first whether the parameters the engineer wants to vary actually drive the model\u0027s geometry, and stops ..."
                    },
                    {
                        "name":  "design-system",
@@ -529,6 +809,11 @@
                        "name":  "dev-team",
                        "source":  "ecc",
                        "description":  "Simulate a collaborative dev team session where multiple role-based personas (PM, Architect, Developer, QA) respond to the same problem together in one session. Use when designing a feature, reviewing a proposal, or onboarding a new initiative and you want multi-role perspective without switching..."
+                   },
+                   {
+                       "name":  "digest",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Generate a daily or weekly digest of activity across all connected sources. Use when catching up after time away, starting the day and wanting a summary of mentions and action items, or reviewing a week\u0027s decisions and document updates grouped by project."
                    },
                    {
                        "name":  "discernment-nudge",
@@ -581,6 +866,11 @@
                        "description":  "Docker and Docker Compose patterns for local development, hardened CLI installer harnesses, container security, networking, volumes, and multi-service orchestration. Use when creating or reviewing Dockerfiles and Compose services, testing installers across Linux distributions, or planning accurat..."
                    },
                    {
+                       "name":  "documentation",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Write and maintain technical documentation. Trigger with \"write docs for\", \"document this\", \"create a README\", \"write a runbook\", \"onboarding guide\", or when the user needs help with any form of technical writing — API docs, architecture docs, or operational runbooks."
+                   },
+                   {
                        "name":  "documentation-lookup",
                        "source":  "ecc",
                        "description":  "Use up-to-date library and framework docs via Context7 MCP instead of training data. Activates for setup questions, API references, code examples, or when the user names a framework (e.g. React, Next.js, Prisma)."
@@ -589,6 +879,26 @@
                        "name":  "dotnet-patterns",
                        "source":  "ecc",
                        "description":  "Idiomatic C# and .NET patterns, conventions, dependency injection, async/await, and best practices for building robust, maintainable .NET applications. Use when writing or reviewing C# / .NET code — DI, async, or general conventions."
+                   },
+                   {
+                       "name":  "draft-content",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Draft blog posts, social media, email newsletters, landing pages, press releases, and case studies with channel-specific formatting and SEO recommendations. Use when writing any marketing content, when you need headline or subject line options, or when adapting a message for a specific platform, ..."
+                   },
+                   {
+                       "name":  "draft-offer",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Draft an offer letter with comp details and terms. Use when a candidate is ready for an offer, assembling a total comp package (base, equity, signing bonus), writing the offer letter text itself, or prepping negotiation guidance for the hiring manager."
+                   },
+                   {
+                       "name":  "draft-outreach",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Draft a personalized outreach email or multi-touch sequence to a prospect, create it as an email draft for review, and add the contact to a sequence in your sales engagement tool when asked. Use when the user asks to \"draft outreach to [person/company]\", \"write a cold email to [prospect]\", \"re-en..."
+                   },
+                   {
+                       "name":  "draft-response",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Draft a professional customer-facing response tailored to the situation and relationship. Use when answering a product question, responding to an escalation or outage, delivering bad news like a delay or won\u0027t-fix, declining a feature request, or replying to a billing issue."
                    },
                    {
                        "name":  "dynamic-workflow-mode",
@@ -606,6 +916,11 @@
                        "description":  "Master end-to-end testing with Playwright and Cypress to build reliable test suites that catch bugs, improve confidence, and enable fast deployment. Use when implementing E2E tests, debugging flaky tests, or establishing testing standards."
                    },
                    {
+                       "name":  "email-sequence",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Design and draft multi-email sequences with full copy, timing, branching logic, exit conditions, and performance benchmarks. Use when building onboarding, lead nurture, re-engagement, win-back, or product launch flows, when you need a complete drip campaign with A/B test suggestions, or when mapp..."
+                   },
+                   {
                        "name":  "embedding-strategies",
                        "source":  "wshobson",
                        "description":  "Select and optimize embedding models for semantic search and RAG applications. Use when choosing embedding models, implementing chunking strategies, or optimizing embedding quality for specific domains."
@@ -614,6 +929,11 @@
                        "name":  "employment-contract-templates",
                        "source":  "wshobson",
                        "description":  "Create employment contracts, offer letters, and HR policy documents following legal best practices. Use when drafting employment agreements, creating HR policies, or standardizing employment documentation."
+                   },
+                   {
+                       "name":  "end-of-day",
+                       "source":  "anthropic-knowledge",
+                       "description":  "The closing beat of the day - every call processed or explicitly skipped, the CRM brought current, commitments captured, and tomorrow\u0027s top three teed up. Use when the user says \"end of day\", \"close out my day\", \"process today\u0027s calls\", \"EOD\", or on an evening schedule. Companion bookend to daily..."
                    },
                    {
                        "name":  "energy-procurement",
@@ -666,6 +986,21 @@
                        "description":  "Prevent silent decimal mismatch bugs across EVM chains. Covers runtime decimal lookup, chain-aware caching, bridged-token precision drift, and safe normalization for bots, dashboards, and DeFi tools. Use when handling token amounts across EVM chains, or when a balance, price, or transfer amount i..."
                    },
                    {
+                       "name":  "expansion-whitespace",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Find the expansion whitespace in an account or a book - what they own vs. what they could own, the evidence for each play, and the open opps to create. Use when the user asks \"what\u0027s the whitespace at [account]\", \"where can I expand [account]\", \"upsell opportunities in my book\", or \"which custome..."
+                   },
+                   {
+                       "name":  "explore-data",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Profile and explore a dataset to understand its shape, quality, and patterns. Use when encountering a new table or file, checking null rates and column distributions, spotting data quality issues like duplicates or suspicious values, or deciding which dimensions and metrics to analyze."
+                   },
+                   {
+                       "name":  "faq",
+                       "source":  "anthropic-plugins",
+                       "description":  "Turn repeat questions into a pinned FAQ. Use when a champion keeps answering the same questions."
+                   },
+                   {
                        "name":  "fastapi-patterns",
                        "source":  "ecc",
                        "description":  "FastAPI best practices covering project structure, Pydantic v2 schemas, dependency injection, async handlers, authentication, authorization, transactional service layers, and testing with httpx and pytest. Use when building or reviewing FastAPI apps — Pydantic schemas, dependencies, async handler..."
@@ -686,6 +1021,11 @@
                        "description":  "Evidence-first revenue, pricing, refunds, team-billing, and billing-model truth workflow for ECC. Use when the user wants a sales snapshot, pricing comparison, duplicate-charge diagnosis, or code-backed billing reality instead of generic payments advice."
                    },
                    {
+                       "name":  "financial-statements",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Generate financial statements (income statement, balance sheet, cash flow) with period-over-period comparison and variance analysis. Use when preparing a monthly or quarterly P\u0026L, closing the books and need to flag material variances, comparing actuals to budget, building a financial summary for ..."
+                   },
+                   {
                        "name":  "finetuning-method-selection",
                        "source":  "wshobson",
                        "description":  "Decide whether to fine-tune at all, and route to the right method (SFT, DPO/ORPO/KTO, GRPO/RLVR, continued pretraining) and base model. Use when starting any fine-tuning effort, when unsure whether RAG or prompting would suffice, or when choosing between preference-optimization and reinforcement ..."
@@ -704,6 +1044,11 @@
                        "name":  "flutter-dart-code-review",
                        "source":  "ecc",
                        "description":  "Library-agnostic Flutter/Dart code review checklist covering widget best practices, state management patterns (BLoC, Riverpod, Provider, GetX, MobX, Signals), Dart idioms, performance, accessibility, security, and clean architecture. Use when reviewing Flutter or Dart code, whatever state managem..."
+                   },
+                   {
+                       "name":  "forecast",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Generate the commit / best-case / pipeline narrative for a forecast call or a 1:1 with your manager - what\u0027s closing, what\u0027s at risk, what changed since last time. Use when the user asks \"write my forecast\", \"forecast narrative\", \"prep for forecast call\", \"prep for my quarterly forecast call\", \"w..."
                    },
                    {
                        "name":  "foundation-models-on-device",
@@ -831,9 +1176,19 @@
                        "description":  "Train reasoning and verifiable-task behavior with GRPO and reinforcement learning from verifiable rewards (RLVR). Use when task success is algorithmically checkable (math, code, tool calls, structured output), when designing GRPO reward functions, or when a GRPO run diverges or reward-hacks."
                    },
                    {
+                       "name":  "hackathon",
+                       "source":  "anthropic-plugins",
+                       "description":  "Plan a hackathon, either from a team\u0027s real backlog or as open-ended creative play with Claude Code. Use when a champion wants to run a hack day or a shorter hack session."
+                   },
+                   {
                        "name":  "hads",
                        "source":  "wshobson",
                        "description":  "Use when writing technical documentation that needs to be readable by both humans and AI models, converting existing docs to HADS format, validating a HADS document, or optimizing documentation for token-efficient AI consumption."
+                   },
+                   {
+                       "name":  "handle-objection",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Work through a live objection or competitive threat - what\u0027s really being said, the response that has worked before, and the proof points to use, grounded in your own win/loss history and customer quotes. Use when the user says \"they said we\u0027re too expensive\", \"how do I respond to [objection]\", \"..."
                    },
                    {
                        "name":  "healthcare-cdss-patterns",
@@ -906,9 +1261,24 @@
                        "description":  "Translate and synchronize application JSON locale files using source-key usage, project terminology, and focused validation. Use when adding keys or languages, updating source copy, or reviewing missing and stale translations."
                    },
                    {
+                       "name":  "inbox-sweep",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Batch-process unread customer emails - classify, prioritize, and draft replies. Use when the user asks \"sweep my inbox\", \"what customer emails need a reply\", \"draft replies to my customer emails\", or \"what needs a response\"."
+                   },
+                   {
+                       "name":  "incident-response",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Run an incident response workflow — triage, communicate, and write postmortem. Trigger with \"we have an incident\", \"production is down\", an alert that needs severity assessment, a status update mid-incident, or when writing a blameless postmortem after resolution."
+                   },
+                   {
                        "name":  "incident-runbook-templates",
                        "source":  "wshobson",
                        "description":  "Create structured incident response runbooks with step-by-step procedures, escalation paths, and recovery actions. Use this skill when building a service outage runbook for a payment processing system; creating database incident procedures covering connection pool exhaustion, replication lag, and..."
+                   },
+                   {
+                       "name":  "inspection-to-capa",
+                       "source":  "anthropic-plugins",
+                       "description":  "Runs the quality chain end to end: writes the nonconformance against the requirement it violates, searches history at the moment of writing to say whether this has happened before and whether the last fix held, reads sensor and inspection data on one verified timeline, proposes ranked candidate c..."
                    },
                    {
                        "name":  "intent-driven-development",
@@ -924,6 +1294,11 @@
                        "name":  "internal-comms",
                        "source":  "anthropic",
                        "description":  "A set of resources to help me write all kinds of internal communications, using the formats that my company likes to use. Claude should use this skill whenever asked to write some sort of internal communications (status reports, leadership updates, 3P updates, company newsletters, FAQs, incident ..."
+                   },
+                   {
+                       "name":  "interview-prep",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Create structured interview plans with competency-based questions and scorecards. Trigger with \"interview plan for\", \"interview questions for\", \"how should we interview\", \"scorecard for\", or when the user is preparing to interview candidates."
                    },
                    {
                        "name":  "inventory-demand-planning",
@@ -966,14 +1341,34 @@
                        "description":  "Retrieves Jira tickets, analyzes requirements, updates ticket status, adds comments, or transitions issues via MCP or direct REST API patterns."
                    },
                    {
+                       "name":  "journal-entry",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Prepare journal entries with proper debits, credits, and supporting detail. Use when booking month-end accruals (AP, payroll, prepaid), recording depreciation or amortization, posting revenue recognition or deferred revenue adjustments, or documenting an entry for audit review."
+                   },
+                   {
+                       "name":  "journal-entry-prep",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Prepare journal entries with proper debits, credits, and supporting documentation for month-end close. Use when booking accruals, prepaid amortization, fixed asset depreciation, payroll entries, revenue recognition, or any manual journal entry."
+                   },
+                   {
                        "name":  "jpa-patterns",
                        "source":  "ecc",
                        "description":  "JPA/Hibernate patterns for entity design, relationships, query optimization, transactions, auditing, indexing, pagination, and pooling in Spring Boot. Use when designing JPA entities or relationships, or when a Hibernate query, transaction, or N+1 problem needs fixing."
                    },
                    {
+                       "name":  "kb-article",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Draft a knowledge base article from a resolved issue or common question. Use when a ticket resolution is worth documenting for self-service, the same question keeps coming up, a workaround needs to be published, or a known issue should be communicated to customers."
+                   },
+                   {
                        "name":  "knowledge-ops",
                        "source":  "ecc",
                        "description":  "Knowledge base management, ingestion, sync, and retrieval across multiple storage layers (local files, MCP memory, vector stores, Git repos). Use when the user wants to save, organize, sync, deduplicate, or search across their knowledge systems."
+                   },
+                   {
+                       "name":  "knowledge-synthesis",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Combines search results from multiple sources into coherent, deduplicated answers with source attribution. Handles confidence scoring based on freshness and authority, and summarizes large result sets effectively."
                    },
                    {
                        "name":  "kotlin-coroutines-flows",
@@ -1046,9 +1441,24 @@
                        "description":  "Optimize and verify latency-sensitive systems — realtime dashboards, market data feeds, streaming agents, execution gateways, queues, and caches — by tracking p50/p95/p99 latency, freshness age, and queue depth, mapping hot paths, and running live readbacks. Use when p95 latency, throughput, or d..."
                    },
                    {
+                       "name":  "lead-triage",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Score and route an inbound lead, or rank a backlog of leads, against your ICP and qualification framework, then recommend a priority and next action. Use when the user asks \"triage this lead\", \"triage my leads\", \"rank my lead backlog\", \"is [company] a good lead\", \"qualify [lead]\", or pastes or up..."
+                   },
+                   {
                        "name":  "leanrea",
                        "source":  "ecc",
                        "description":  "Reverse engineers shipped software with bounded local CLI inspection. Covers PE headers, Electron archives, custom binary formats, SQLite databases, and JavaScript bundles while separating observed evidence from inference."
+                   },
+                   {
+                       "name":  "legal-response",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Generate a response to a common legal inquiry using configured templates, with built-in escalation checks for situations that shouldn\u0027t use a templated reply. Use when responding to data subject requests, litigation hold notices, vendor legal questions, NDA requests from business teams, or subpoe..."
+                   },
+                   {
+                       "name":  "legal-risk-assessment",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Assess and classify legal risks using a severity-by-likelihood framework with escalation criteria. Use when evaluating contract risk, assessing deal exposure, classifying issues by severity, or determining whether a matter needs senior counsel or outside legal review."
                    },
                    {
                        "name":  "linkerd-patterns",
@@ -1076,6 +1486,11 @@
                        "description":  "Security patterns for autonomous trading agents with wallet or transaction authority. Covers prompt injection, spend limits, pre-send simulation, circuit breakers, MEV protection, and key handling. Use when an autonomous agent holds wallet or transaction authority and its limits, simulation, or k..."
                    },
                    {
+                       "name":  "log-activity",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Log a call, meeting, or email exchange to the CRM after the fact as a completed activity on the right account, opportunity, and contact - drafted from your description or a transcript, shown with its sources and saved when you ask. Use when the user says \"log this call\", \"log my meeting with [acc..."
+                   },
+                   {
                        "name":  "logistics-exception-management",
                        "source":  "ecc",
                        "description":  "Codified freight-exception handling expertise for shipment delays, damages, losses, shortages, and carrier disputes, with escalation protocols, carrier-specific behaviors by mode, claims procedures, and eat-the-cost vs fight-the-claim judgment frameworks. Use when handling shipping exceptions, fr..."
@@ -1089,6 +1504,11 @@
                        "name":  "lora-qlora-recipes",
                        "source":  "wshobson",
                        "description":  "Configure LoRA and QLoRA supervised fine-tuning with current best-practice hyperparameters. Use when writing or reviewing a LoRA/QLoRA training configuration, choosing rank/alpha/target modules, or deciding between LoRA, QLoRA, and full fine-tuning."
+                   },
+                   {
+                       "name":  "m5-onboard",
+                       "source":  "anthropic-plugins",
+                       "description":  "End-to-end onboarding for a freshly-plugged-in M5Stack ESP32 device (Cardputer, Cardputer-Adv, Core, CoreS3, Stick) — detect on USB, flash UIFlow 2.0 firmware, and install the Claude Buddy MicroPython app bundle. Use whenever the user plugs in or wants to flash/provision/reset an M5Stack or ESP32..."
                    },
                    {
                        "name":  "make-interfaces-feel-better",
@@ -1121,14 +1541,29 @@
                        "description":  "Build MCP servers with Node/TypeScript SDK — tools, resources, prompts, Zod validation, stdio vs Streamable HTTP. Use Context7 or official MCP docs for latest API. Use when building or debugging an MCP server — tools, resources, prompts, validation, or transport choice."
                    },
                    {
+                       "name":  "meeting-briefing",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Prepare structured briefings for meetings with legal relevance and track resulting action items. Use when preparing for contract negotiations, board meetings, compliance reviews, or any meeting where legal context, background research, or action tracking is needed."
+                   },
+                   {
                        "name":  "memory-forensics",
                        "source":  "wshobson",
                        "description":  "Master memory forensics techniques including memory acquisition, process analysis, and artifact extraction using Volatility and related tools. Use when analyzing memory dumps, investigating incidents, or performing malware analysis from RAM captures."
                    },
                    {
+                       "name":  "memory-management",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Two-tier memory system that makes Claude a true workplace collaborator. Decodes shorthand, acronyms, nicknames, and internal language so Claude understands requests like a colleague would. CLAUDE.md for working memory, memory/ directory for the full knowledge base."
+                   },
+                   {
                        "name":  "memory-safety-patterns",
                        "source":  "wshobson",
                        "description":  "Implement memory-safe programming with RAII, ownership, smart pointers, and resource management across Rust, C++, and C. Use when writing safe systems code, managing resources, or preventing memory bugs."
+                   },
+                   {
+                       "name":  "metrics-review",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Review and analyze product metrics with trend analysis and actionable insights. Use when running a weekly, monthly, or quarterly metrics review, investigating a sudden spike or drop, comparing performance against targets, or turning raw numbers into a scorecard with recommended actions."
                    },
                    {
                        "name":  "microservices-patterns",
@@ -1221,6 +1656,11 @@
                        "description":  "MySQL and MariaDB schema, query, indexing, transaction, replication, and connection-pool patterns for production backends. Use when designing MySQL or MariaDB schemas and indexes, or when a query, transaction, or replica lags."
                    },
                    {
+                       "name":  "ncr-writeup",
+                       "source":  "anthropic-plugins",
+                       "description":  "Writes the nonconformance report: what was found and measured, the specific requirement it violates cited to its document and locator, how many parts are actually suspect and why that scope rather than a narrower one, and where every one of them physically is across all five locations. Searches p..."
+                   },
+                   {
                        "name":  "nestjs-patterns",
                        "source":  "ecc",
                        "description":  "NestJS architecture patterns for modules, controllers, providers, DTO validation, guards, interceptors, config, and production-grade TypeScript backends. Use when building or reviewing a NestJS backend — modules, providers, DTO validation, guards, or interceptors."
@@ -1281,6 +1721,16 @@
                        "description":  "Configure and optimize Nx monorepo workspaces. Use when setting up Nx, configuring project boundaries, optimizing build caching, or implementing affected commands."
                    },
                    {
+                       "name":  "office-hours",
+                       "source":  "anthropic-plugins",
+                       "description":  "Set up and run Claude Code office hours, including the calendar event when the champion\u0027s own calendar connector allows it. Use when a champion wants a regular time for teammates to bring problems."
+                   },
+                   {
+                       "name":  "onboarding",
+                       "source":  "anthropic-plugins",
+                       "description":  "Sets the plugin up for one plant on first run. Asks which ERP, CAD, CMMS and document system the plant uses and tests the four supported connectors (Microsoft 365, Oracle NetSuite, Infor M3, Autodesk Fusion), takes a bulk drop of the plant\u0027s own documents so it asks only what they don\u0027t answer, p..."
+                   },
+                   {
                        "name":  "on-call-handoff-patterns",
                        "source":  "wshobson",
                        "description":  "Master on-call shift handoffs with context transfer, escalation procedures, and documentation. Use this skill when transitioning on-call responsibilities between engineers and ensuring the incoming responder has full situational awareness, when writing a shift summary that captures active inciden..."
@@ -1294,6 +1744,11 @@
                        "name":  "opensource-pipeline",
                        "source":  "ecc",
                        "description":  "Open-source pipeline: fork, sanitize, and package private projects for safe public release. Chains 3 agents (forker, sanitizer, packager). Triggers: \u0027/opensource\u0027, \u0027open source this\u0027, \u0027make this public\u0027, \u0027prepare for open source\u0027. Use when a private project must be forked, stripped of secrets, an..."
+                   },
+                   {
+                       "name":  "org-planning",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Headcount planning, org design, and team structure optimization. Trigger with \"org planning\", \"headcount plan\", \"team structure\", \"reorg\", \"who should we hire next\", or when the user is thinking about team size, reporting structure, or organizational design."
                    },
                    {
                        "name":  "parallel-debugging",
@@ -1311,6 +1766,11 @@
                        "description":  "Coordinate parallel feature development with file ownership strategies, conflict avoidance rules, and integration patterns for multi-agent implementation. Use this skill when decomposing a large feature into independent work streams, when two or more agents need to implement different layers of t..."
                    },
                    {
+                       "name":  "patterns",
+                       "source":  "anthropic-plugins",
+                       "description":  "Find patterns worth sharing from recent PRs and repo history, both repeats to fix and good practices worth spreading. Use when a champion wants to know what the team should reuse or learn from."
+                   },
+                   {
                        "name":  "paypal-integration",
                        "source":  "wshobson",
                        "description":  "Integrate PayPal payment processing with support for express checkout, subscriptions, and refund management. Use when implementing PayPal payments, processing online transactions, or building e-commerce checkout flows."
@@ -1319,6 +1779,21 @@
                        "name":  "pci-compliance",
                        "source":  "wshobson",
                        "description":  "Implement PCI DSS compliance requirements for secure handling of payment card data and payment systems. Use when securing payment processing, achieving PCI compliance, or implementing payment card security measures."
+                   },
+                   {
+                       "name":  "people-report",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Generate headcount, attrition, diversity, or org health reports. Use when pulling a headcount snapshot for leadership, analyzing turnover trends by team, preparing diversity representation metrics, or assessing span of control and flight risk across the org."
+                   },
+                   {
+                       "name":  "performance-report",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Build a marketing performance report with key metrics, trend analysis, wins and misses, and prioritized optimization recommendations. Use when wrapping a campaign, when preparing weekly, monthly, or quarterly channel summaries for stakeholders, or when you need data translated into an executive s..."
+                   },
+                   {
+                       "name":  "performance-review",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Structure a performance review with self-assessment, manager template, and calibration prep. Use when review season kicks off and you need a self-assessment template, writing a manager review for a direct report, prepping rating distributions and promotion cases for calibration, or turning vague ..."
                    },
                    {
                        "name":  "perl-patterns",
@@ -1336,9 +1811,29 @@
                        "description":  "Perl testing patterns using Test2::V0, Test::More, prove runner, mocking, coverage with Devel::Cover, and TDD methodology. Use when writing Perl tests with Test2::V0 or Test::More, or measuring coverage."
                    },
                    {
+                       "name":  "pipeline-review",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Stage-by-stage pipeline health check - coverage, aging, conversion, and at-risk deals - from CRM opportunity data. Use when the user asks \"review my pipeline\", \"pipeline health\", \"where\u0027s my pipeline stuck\", \"weekly pipeline review\", \"which deals should I focus on this week\", \"any stale or stuck ..."
+                   },
+                   {
                        "name":  "platform-factory",
                        "source":  "ecc",
                        "description":  "Build deterministic OCI images, SBOM/provenance evidence and hardened container or microVM runs from a compiled executable with the Platform Factory (pf) CLI, and keep its freeze lock in sync with a companion Claude Code hook. Use when a project contains .platform-factory/, when the user runs or ..."
+                   },
+                   {
+                       "name":  "playground",
+                       "source":  "anthropic-plugins",
+                       "description":  "Creates interactive HTML playgrounds — self-contained single-file explorers that let users configure something visually through controls, see a live preview, and copy out a prompt. Use when the user asks to make a playground, explorer, or interactive tool for a topic."
+                   },
+                   {
+                       "name":  "plugin-structure",
+                       "source":  "anthropic-plugins",
+                       "description":  "This skill should be used when the user asks to \"create a plugin\", \"scaffold a plugin\", \"understand plugin structure\", \"organize plugin components\", \"set up plugin.json\", \"use ${CLAUDE_PLUGIN_ROOT}\", \"add commands/agents/skills/hooks\", \"configure auto-discovery\", or needs guidance on plugin direc..."
+                   },
+                   {
+                       "name":  "policy-lookup",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Find and explain company policies in plain language. Trigger with \"what\u0027s our PTO policy\", \"can I work remotely from another country\", \"how do expenses work\", or any plain-language question about benefits, travel, leave, or handbook rules."
                    },
                    {
                        "name":  "postgres-patterns",
@@ -1384,6 +1879,21 @@
                        "name":  "prisma-patterns",
                        "source":  "ecc",
                        "description":  "Prisma ORM patterns for TypeScript backends — schema design, query optimization, transactions, pagination, and critical traps like updateMany returning count not records, $transaction timeouts, migrate dev resetting the DB, @updatedAt skipped on bulk writes, and serverless connection exhaustion. ..."
+                   },
+                   {
+                       "name":  "process-doc",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Document a business process — flowcharts, RACI, and SOPs. Use when formalizing a process that lives in someone\u0027s head, building a RACI to clarify who owns what, writing an SOP for a handoff or audit, or capturing the exceptions and edge cases of how work actually gets done."
+                   },
+                   {
+                       "name":  "process-optimization",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Analyze and improve business processes. Trigger with \"this process is slow\", \"how can we improve\", \"streamline this workflow\", \"too many steps\", \"bottleneck\", or when the user describes an inefficient process they want to fix."
+                   },
+                   {
+                       "name":  "product-brainstorming",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Brainstorm product ideas, explore problem spaces, and challenge assumptions as a thinking partner. Use when exploring a new opportunity, generating solutions to a product problem, stress-testing an idea, or when a PM needs to think out loud with a sharp sparring partner before converging on a dir..."
                    },
                    {
                        "name":  "product-capability",
@@ -1551,6 +2061,11 @@
                        "description":  "Verification loop for Quarkus projects: build, static analysis (Checkstyle, PMD, SpotBugs), tests with JaCoCo coverage, OWASP dependency and container security scans, GraalVM native compilation, health checks, and config validation. Use when verifying a Quarkus service before a PR, after major re..."
                    },
                    {
+                       "name":  "quote-build",
+                       "source":  "anthropic-plugins",
+                       "description":  "Produces the make-to-order quote from the intake form, comparable prior jobs and cost history, with every number traced to where it came from — material at the price actually paid on a named purchase order, machine hours per operation from a labelled ladder (current routing, closed-job actuals, t..."
+                   },
+                   {
                        "name":  "rag-implementation",
                        "source":  "wshobson",
                        "description":  "Build Retrieval-Augmented Generation (RAG) systems for LLM applications with vector databases and semantic search. Use when implementing knowledge-grounded AI, building document Q\u0026A systems, or integrating LLMs with external knowledge bases."
@@ -1611,6 +2126,16 @@
                        "description":  "Use when receiving code review feedback, before implementing suggestions, especially if feedback seems unclear or technically questionable - requires technical rigor and verification, not performative agreement or blind implementation"
                    },
                    {
+                       "name":  "reconciliation",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Reconcile accounts by comparing GL balances to subledgers, bank statements, or third-party data. Use when performing bank reconciliations, GL-to-subledger recs, intercompany reconciliations, or identifying and categorizing reconciling items."
+                   },
+                   {
+                       "name":  "recruiting-pipeline",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Track and manage recruiting pipeline stages. Trigger with \"recruiting update\", \"candidate pipeline\", \"how many candidates\", \"hiring status\", or when the user discusses sourcing, screening, interviewing, or extending offers."
+                   },
+                   {
                        "name":  "recsys-pipeline-architect",
                        "source":  "wshobson",
                        "description":  "Design composable recommendation, ranking, and feed pipelines using the six-stage Source→Hydrator→Filter→Scorer→Selector→SideEffect framework popularized by xAI\u0027s open-sourced X For You algorithm. Use when building any system that picks \"the top K items for a (user, context)\" — content feeds, sea..."
@@ -1631,6 +2156,16 @@
                        "description":  "Decision framework for parsing structured text (quizzes, forms, invoices, receipts, tables) with a hybrid regex-first pipeline — regex extraction handles 95%+ cheaply, a confidence scorer flags low-confidence items, and an LLM validator fixes only the edge cases. Use when choosing between regex a..."
                    },
                    {
+                       "name":  "renewal-radar",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Upcoming renewals with timing, risk, and uplift potential - and the renewal opportunity records to keep them honest. Use when the user asks \"what renewals are coming up\", \"renewal radar\", \"is [account] going to renew\", \"prep the [account] renewal\", or \"which renewals are at risk\"."
+                   },
+                   {
+                       "name":  "rep-context",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Leader\u0027s prep on a single rep before a 1:1 - their pipeline, recent activity, what they\u0027ve been working on per chat and calendar, and where they might need help. Use when the user asks \"prep for my 1:1 with [rep]\" (a rep you manage), \"how is [rep] doing\", or \"what\u0027s [rep] working on\"."
+                   },
+                   {
                        "name":  "repo-scan",
                        "source":  "ecc",
                        "description":  "Bootstrap pointer that installs the external repo-scan skill from a pinned, reviewable commit. Use when repo-scan must be installed before running its cross-stack source-code asset audit; this ECC pointer does not perform the audit itself."
@@ -1646,6 +2181,11 @@
                        "description":  "Evidence-first current-state research workflow for ECC. Use when the user wants fresh facts, comparisons, enrichment, or a recommendation built from current public evidence and any supplied local context."
                    },
                    {
+                       "name":  "research-synthesis",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Synthesize user research into themes, insights, and recommendations. Use when you have interview transcripts, survey results, usability test notes, support tickets, or NPS responses that need to be distilled into patterns, user segments, and prioritized next steps."
+                   },
+                   {
                        "name":  "responsive-design",
                        "source":  "wshobson",
                        "description":  "Implement modern responsive layouts using container queries, fluid typography, CSS Grid, and mobile-first breakpoint strategies. Use when building adaptive interfaces, implementing fluid layouts, or creating component-level responsive behavior."
@@ -1656,9 +2196,49 @@
                        "description":  "Codified expertise for returns authorization, receipt and inspection, disposition decisions, refund processing, fraud detection, and warranty claims management. Informed by returns operations managers with 15+ years experience. Includes grading frameworks, disposition economics, fraud pattern rec..."
                    },
                    {
+                       "name":  "review-contract",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Review a contract against your organization\u0027s negotiation playbook — flag deviations, generate redlines, provide business impact analysis. Use when reviewing vendor or customer agreements, when you need clause-by-clause analysis against standard positions, or when preparing a negotiation strategy..."
+                   },
+                   {
+                       "name":  "rfq-to-quote",
+                       "source":  "anthropic-plugins",
+                       "description":  "Runs the whole RFQ-to-quote chain end to end: reads the inquiry and its drawings, checks it against what the plant can build, drafts the questions back, returns a provisional bid/no-bid, pulls cost history, routings and closed-job actuals, builds an internal estimating model in Fusion where conne..."
+                   },
+                   {
+                       "name":  "risk-assessment",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Identify, assess, and mitigate operational risks. Trigger with \"what are the risks\", \"risk assessment\", \"risk register\", \"what could go wrong\", or when the user is evaluating risks associated with a project, vendor, process, or decision."
+                   },
+                   {
                        "name":  "risk-metrics-calculation",
                        "source":  "wshobson",
                        "description":  "Calculate portfolio risk metrics including VaR, CVaR, Sharpe, Sortino, and drawdown analysis. Use when measuring portfolio risk, implementing risk limits, or building risk monitoring systems."
+                   },
+                   {
+                       "name":  "roadmap-update",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Update, create, or reprioritize your product roadmap. Use when adding a new initiative and deciding what moves to make room, shifting priorities after new information comes in, moving timelines due to a dependency slip, or building a Now/Next/Later view from scratch."
+                   },
+                   {
+                       "name":  "root-cause-capa",
+                       "source":  "anthropic-plugins",
+                       "description":  "Reads sensor history, inspection measurements, maintenance records and prior tickets onto one verified timeline, runs the pattern checks in code rather than by eye — SPC drift, clustering by lot, shift, operator, machine and tool change, correlation with a maintenance event — then proposes ranked..."
+                   },
+                   {
+                       "name":  "route-lead",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Decide who owns an unrouted lead or opportunity and manage the handoff - deterministic routing by the org\u0027s own rules, a routing card the human router accepts or overrides, and drafted handoff notes. Use when the user says \"route this lead\", \"who should own [lead/opp]\", \"work the routing queue\", ..."
+                   },
+                   {
+                       "name":  "routines",
+                       "source":  "anthropic-plugins",
+                       "description":  "Set up recurring champion routines as Claude Code scheduled tasks. Use when a champion wants work like a weekly patterns digest, a stale guidance check, or a monthly lead update to happen without kicking it off by hand."
+                   },
+                   {
+                       "name":  "runbook",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Create or update an operational runbook for a recurring task or procedure. Use when documenting a task that on-call or ops needs to run repeatably, turning tribal knowledge into exact step-by-step commands, adding troubleshooting and rollback steps to an existing procedure, or writing escalation ..."
                    },
                    {
                        "name":  "rust-async-patterns",
@@ -1701,6 +2281,11 @@
                        "description":  "Scans the codebase to generate project-doc.md and AGENTS.md. Use when bootstrapping a new agent-driven repo, refreshing project documentation after architectural changes, or running a delta scan to detect drift. Runs a full scan on first use and a smart delta scan on subsequent runs. Uses underst..."
                    },
                    {
+                       "name":  "schedule-meeting",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Find a time, draft the invite, and book the meeting on Google Calendar or Outlook - then log it to the CRM as an event on the right account and opportunity. Use when the user says \"schedule a follow-up with [contact]\", \"book the demo with [account]\", \"find time with [name] next week\", \"send my Ca..."
+                   },
+                   {
                        "name":  "scientific-db-openalex-database",
                        "source":  "ecc",
                        "description":  "OpenAlex REST API workflows for cross-disciplinary literature search, DOI/PMID lookup, open-access links, citation counts, and reproducible search logs. Use when a task needs scholarly works from every field (not only biomedicine), or needs to resolve a DOI, PMID or OpenAlex ID to full metadata."
@@ -1721,6 +2306,11 @@
                        "description":  "gget CLI and Python workflow for quick genomic database queries, sequence lookup, BLAST-style searches, enrichment checks, and reproducible bioinformatics evidence logs. Use when a task needs quick bioinformatics lookup across genomic reference databases with the gget CLI or Python package."
                    },
                    {
+                       "name":  "scientific-problem-selection",
+                       "source":  "anthropic-knowledge",
+                       "description":  "This skill should be used when scientists need help with research problem selection, project ideation, troubleshooting stuck projects, or strategic scientific decisions. Use this skill when users ask to pitch a new research idea, work through a project problem, evaluate project risks, plan resear..."
+                   },
+                   {
                        "name":  "scientific-thinking-literature-review",
                        "source":  "ecc",
                        "description":  "Systematic literature-review workflow for academic, biomedical, technical, and scientific topics, including search planning, source screening, synthesis, citation checks, and evidence logging. Use when the task is to find, screen, synthesize, and cite a body of academic or technical literature."
@@ -1739,6 +2329,11 @@
                        "name":  "search-first",
                        "source":  "ecc",
                        "description":  "Research-before-coding workflow: search npm/PyPI, MCP servers, skills, and GitHub for existing tools before writing custom code, then adopt, extend, or build. Launches the researcher agent for non-trivial needs. Use when starting a feature, adding a dependency or integration, or about to write a ..."
+                   },
+                   {
+                       "name":  "search-strategy",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Query decomposition and multi-source search orchestration. Breaks natural language questions into targeted searches per source, translates queries into source-specific syntax, ranks results by relevance, and handles ambiguity and fallback strategies."
                    },
                    {
                        "name":  "secrets-management",
@@ -1766,6 +2361,11 @@
                        "description":  "Audit, plan, and implement SEO improvements across technical SEO, on-page optimization, structured data, Core Web Vitals, and content strategy. Use when the user wants better search visibility, SEO remediation, schema markup, sitemap/robots work, or keyword mapping."
                    },
                    {
+                       "name":  "seo-audit",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Run a comprehensive SEO audit — keyword research, on-page analysis, content gaps, technical checks, and competitor comparison. Use when assessing a site\u0027s SEO health, when finding keyword opportunities and content gaps competitors own, or when you need a prioritized action plan split into quick w..."
+                   },
+                   {
                        "name":  "service-mesh-observability",
                        "source":  "wshobson",
                        "description":  "Implement comprehensive observability for service meshes including distributed tracing, metrics, and visualization. Use when setting up mesh monitoring, debugging latency issues, or implementing SLOs for service communication."
@@ -1781,9 +2381,19 @@
                        "description":  "Master ShellCheck static analysis configuration and usage for shell script quality. Use when setting up linting infrastructure, fixing code issues, or ensuring script portability."
                    },
                    {
+                       "name":  "signature-request",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Prepare and route a document for e-signature — run a pre-signature checklist, configure signing order, and send for execution. Use when a contract is finalized and ready to sign, when verifying entity names, exhibits, and signature blocks before sending, or when setting up an envelope with sequen..."
+                   },
+                   {
                        "name":  "similarity-search-patterns",
                        "source":  "wshobson",
                        "description":  "Implement efficient similarity search with vector databases. Use when building semantic search, implementing nearest neighbor queries, or optimizing retrieval performance."
+                   },
+                   {
+                       "name":  "skill-development",
+                       "source":  "anthropic-plugins",
+                       "description":  "This skill should be used when the user wants to \"create a skill\", \"add a skill to plugin\", \"write a new skill\", \"improve skill description\", \"organize skill content\", or needs guidance on skill structure, progressive disclosure, or skill development best practices for Claude Code plugins."
                    },
                    {
                        "name":  "skill-scout",
@@ -1809,6 +2419,16 @@
                        "name":  "solidity-security",
                        "source":  "wshobson",
                        "description":  "Master smart contract security best practices to prevent common vulnerabilities and implement secure Solidity patterns. Use when writing smart contracts, auditing existing contracts, or implementing security measures for blockchain applications."
+                   },
+                   {
+                       "name":  "source-management",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Manages connected MCP sources for enterprise search. Detects available sources, guides users to connect new ones, handles source priority ordering, and manages rate limiting awareness."
+                   },
+                   {
+                       "name":  "sox-testing",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Generate SOX sample selections, testing workpapers, and control assessments. Use when planning quarterly or annual SOX 404 testing, pulling a sample for a control (revenue, P2P, ITGC, close), building a testing workpaper template, or evaluating and classifying a control deficiency."
                    },
                    {
                        "name":  "spark-environment-setup",
@@ -1841,9 +2461,34 @@
                        "description":  "Run the full Spring Boot verification loop — Maven or Gradle build, SpotBugs, PMD, and Checkstyle static analysis, unit and Testcontainers integration tests with JaCoCo coverage, OWASP dependency and secret scans, and diff review — producing a pass/fail readiness report. Use when preparing a Spri..."
                    },
                    {
+                       "name":  "sprint-planning",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Plan a sprint — scope work, estimate capacity, set goals, and draft a sprint plan. Use when kicking off a new sprint, sizing a backlog against team availability (accounting for PTO and meetings), deciding what\u0027s P0 vs. stretch, or handling carryover from the last sprint."
+                   },
+                   {
                        "name":  "sql-optimization-patterns",
                        "source":  "wshobson",
                        "description":  "Master SQL query optimization, indexing strategies, and EXPLAIN analysis to dramatically improve database performance and eliminate slow queries. Use when debugging slow queries, designing database schemas, or optimizing application performance."
+                   },
+                   {
+                       "name":  "sql-queries",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Write correct, performant SQL across all major data warehouse dialects (Snowflake, BigQuery, Databricks, PostgreSQL, etc.). Use when writing queries, optimizing slow SQL, translating between dialects, or building complex analytical queries with CTEs, window functions, or aggregations."
+                   },
+                   {
+                       "name":  "stakeholder-map",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Map the people in a deal or account - roles, influence, sentiment, who\u0027s missing, and your best access path to the people you haven\u0027t reached. Use when the user asks \"who are the players at [account]\", \"who\u0027s my way in\", \"am I single-threaded on [deal]\", \"map the stakeholders\", or \"who else shoul..."
+                   },
+                   {
+                       "name":  "stakeholder-update",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Generate a stakeholder update tailored to audience and cadence. Use when writing a weekly or monthly status for leadership, announcing a launch, escalating a risk or blocker, or translating the same progress into exec-brief, engineering-detail, or customer-facing versions."
+                   },
+                   {
+                       "name":  "standup",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Generate a standup update from recent activity. Use when preparing for daily standup, summarizing yesterday\u0027s commits and PRs and ticket moves, formatting work into yesterday/today/blockers, or structuring a few rough notes into a shareable update."
                    },
                    {
                        "name":  "startup-financial-modeling",
@@ -1854,6 +2499,16 @@
                        "name":  "startup-metrics-framework",
                        "source":  "wshobson",
                        "description":  "Track, calculate, and optimize key performance metrics for SaaS, marketplace, consumer, and B2B startups from seed through Series A, including unit economics, growth efficiency, and cash management. Use this skill when defining a metrics framework, calculating CAC/LTV/burn multiple, benchmarking ..."
+                   },
+                   {
+                       "name":  "statistical-analysis",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Apply statistical methods including descriptive stats, trend analysis, outlier detection, and hypothesis testing. Use when analyzing distributions, testing for significance, detecting anomalies, computing correlations, or interpreting statistical results."
+                   },
+                   {
+                       "name":  "status-report",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Generate a status report with KPIs, risks, and action items. Use when writing a weekly or monthly update for leadership, summarizing project health with green/yellow/red status, surfacing risks and decisions that need stakeholder attention, or turning a pile of project tracker activity into a rea..."
                    },
                    {
                        "name":  "strategic-compact",
@@ -1876,6 +2531,16 @@
                        "description":  "Use when a project keeps its state in Superself (a `\u003c!-- superself:begin` block in AGENTS.md or CLAUDE.md, or `self setup` resolves the directory to a registered project): read `self context` at session start, attach work to a work unit, report with evidence, and record confirmed decisions so the..."
                    },
                    {
+                       "name":  "supplier-escape-to-alternate-source",
+                       "source":  "anthropic-plugins",
+                       "description":  "Runs the cross-area chain from a nonconformance traced to purchased material through to an alternate-source RFQ: writes the NCR and its containment, establishes root cause against the supplier rather than the process, records the corrective action, then builds the sourcing package with a response..."
+                   },
+                   {
+                       "name":  "supplier-quote-request",
+                       "source":  "anthropic-plugins",
+                       "description":  "Builds the RFQ package that goes out to suppliers — drawing and specification at the verified current revision, the demand picture, the quality clause list, commercial terms, and a mandated response format that makes the returned bids comparable by construction. Lists everything missing. Hard sto..."
+                   },
+                   {
                        "name":  "swift-actor-persistence",
                        "source":  "ecc",
                        "description":  "Thread-safe data persistence in Swift using actors — in-memory cache with file-backed storage, eliminating data races by design. Use when persisting data in Swift and a data race or thread-safety problem needs designing out."
@@ -1896,6 +2561,16 @@
                        "description":  "SwiftUI architecture patterns, state management with @Observable, view composition, navigation, performance optimization, and modern iOS/macOS UI best practices. Use when building or reviewing SwiftUI views, @Observable state, navigation, or render performance."
                    },
                    {
+                       "name":  "synthesize-research",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Synthesize user research from interviews, surveys, and feedback into structured insights. Use when you have a pile of interview notes, survey responses, or support tickets to make sense of, need to extract themes and rank findings by frequency and impact, or want to turn raw feedback into roadmap..."
+                   },
+                   {
+                       "name":  "system-design",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Design systems, services, and architectures. Trigger with \"design a system for\", \"how should we architect\", \"system design for\", \"what\u0027s the right architecture for\", or when the user needs help with API design, data modeling, or service boundaries."
+                   },
+                   {
                        "name":  "tailwind-design-system",
                        "source":  "wshobson",
                        "description":  "Build scalable design systems with Tailwind CSS v4, design tokens, component libraries, and responsive patterns. Use when creating component libraries, implementing design systems, or standardizing UI patterns."
@@ -1904,6 +2579,11 @@
                        "name":  "task-coordination-strategies",
                        "source":  "wshobson",
                        "description":  "Decompose complex tasks, design dependency graphs, and coordinate multi-agent work with proper task descriptions and workload balancing. Use this skill when breaking down work for agent teams, managing task dependencies, or monitoring team progress."
+                   },
+                   {
+                       "name":  "task-management",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Simple task management using a shared TASKS.md file. Reference this when the user asks about their tasks, wants to add/complete tasks, or needs help tracking commitments."
                    },
                    {
                        "name":  "taste",
@@ -1941,6 +2621,16 @@
                        "description":  "Design optimal agent team compositions with sizing heuristics, preset configurations, and agent type selection. Use this skill when deciding how many agents to spawn for a task, when choosing between a review team versus a feature team versus a debug team, when selecting the correct subagent_type..."
                    },
                    {
+                       "name":  "team-pipeline",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Leader view - roll up a team\u0027s pipeline by rep and stage, flag at-risk deals, and surface coaching moments. Use when the user asks \"show my team\u0027s pipeline\", \"team forecast\", \"prep for my team\u0027s pipeline review\", or \"where does my team need help\"."
+                   },
+                   {
+                       "name":  "tech-debt",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Identify, categorize, and prioritize technical debt. Trigger with \"tech debt\", \"technical debt audit\", \"what should we refactor\", \"code health\", or when the user asks about code quality, refactoring priorities, or maintenance backlog."
+                   },
+                   {
                        "name":  "temporal-python-testing",
                        "source":  "wshobson",
                        "description":  "Test Temporal workflows with pytest, time-skipping, and mocking strategies. Covers unit testing, integration testing, replay testing, and local development setup. Use when implementing Temporal workflow tests or debugging test failures."
@@ -1966,6 +2656,11 @@
                        "description":  "Use when implementing any feature or bugfix, before writing implementation code"
                    },
                    {
+                       "name":  "testing-strategy",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Design test strategies and test plans. Trigger with \"how should we test\", \"test strategy for\", \"write tests for\", \"test plan\", \"what tests do we need\", or when the user needs help with testing approaches, coverage, or test architecture."
+                   },
+                   {
                        "name":  "theme-factory",
                        "source":  "anthropic",
                        "description":  "Toolkit for styling artifacts with a theme. These artifacts can be slides, docs, reportings, HTML landing pages, etc. There are 10 pre-set themes with colors/fonts that you can apply to any artifact that has been creating, or can generate a new theme on-the-fly."
@@ -1974,6 +2669,11 @@
                        "name":  "threat-mitigation-mapping",
                        "source":  "wshobson",
                        "description":  "Map identified threats to appropriate security controls and mitigations. Use when prioritizing security investments, creating remediation plans, or validating control effectiveness."
+                   },
+                   {
+                       "name":  "ticket-triage",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Triage and prioritize a support ticket or customer issue. Use when a new ticket comes in and needs categorization, assigning P1-P4 priority, deciding which team should handle it, or checking whether it\u0027s a duplicate or known issue before routing."
                    },
                    {
                        "name":  "tinystruct-patterns",
@@ -1994,6 +2694,16 @@
                        "name":  "track-management",
                        "source":  "wshobson",
                        "description":  "Use this skill when creating, managing, or working with Conductor tracks - the logical work units for features, bugs, and refactors. Applies to spec.md, plan.md, and track lifecycle operations."
+                   },
+                   {
+                       "name":  "trade-study-report",
+                       "source":  "anthropic-plugins",
+                       "description":  "Turns a filled-in trade study matrix and its analysis results into a scored comparison and a decision memo, with every score cited to its source. Runs the sensitivity analysis every time — where the winner flips, which criterion the decision actually rests on, whether an option never wins under a..."
+                   },
+                   {
+                       "name":  "triage-nda",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Rapidly triage an incoming NDA and classify it as GREEN (standard approval), YELLOW (counsel review), or RED (full legal review). Use when a new NDA arrives from sales or business development, when screening for embedded non-solicits, non-competes, or missing carveouts, or when deciding whether a..."
                    },
                    {
                        "name":  "turborepo-caching",
@@ -2041,6 +2751,16 @@
                        "description":  "Master Unity ECS (Entity Component System) with DOTS, Jobs, and Burst for high-performance game development. Use when building data-oriented games, optimizing performance, or working with large entity counts."
                    },
                    {
+                       "name":  "update-opportunity",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Guided updates to an opportunity - push the stage, move the close date, set next steps, fix amount or forecast category. Shows the before/after, writes what you ask for or accept, and verifies with a record link. Use when the user says \"push [deal] to [stage]\", \"move the close date on [opp]\", \"up..."
+                   },
+                   {
+                       "name":  "user-research",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Plan, conduct, and synthesize user research. Trigger with \"user research plan\", \"interview guide\", \"usability test\", \"survey design\", \"research questions\", or when the user needs help with any aspect of understanding their users through research."
+                   },
+                   {
                        "name":  "using-git-worktrees",
                        "source":  "superpowers",
                        "description":  "Use when starting feature work that needs isolation from current workspace or before executing implementation plans - ensures an isolated workspace exists via native tools or git worktree fallback"
@@ -2051,9 +2771,34 @@
                        "description":  "Master the uv package manager for fast Python dependency management, virtual environments, and modern Python project workflows. Use when setting up Python projects, managing dependencies, or optimizing Python development workflows with uv."
                    },
                    {
+                       "name":  "ux-copy",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Write or review UX copy — microcopy, error messages, empty states, CTAs. Trigger with \"write copy for\", \"what should this button say?\", \"review this error message\", or when naming a CTA, wording a confirmation dialog, filling an empty state, or writing onboarding text."
+                   },
+                   {
+                       "name":  "validate-data",
+                       "source":  "anthropic-knowledge",
+                       "description":  "QA an analysis before sharing -- methodology, accuracy, and bias checks. Use when reviewing an analysis before a stakeholder presentation, spot-checking calculations and aggregation logic, verifying a SQL query\u0027s results look right, or assessing whether conclusions are actually supported by the d..."
+                   },
+                   {
+                       "name":  "variance-analysis",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Decompose financial variances into drivers with narrative explanations and waterfall analysis. Use when analyzing budget vs. actual, period-over-period changes, revenue or expense variances, or preparing variance commentary for leadership."
+                   },
+                   {
                        "name":  "vector-index-tuning",
                        "source":  "wshobson",
                        "description":  "Optimize vector index performance for latency, recall, and memory. Use when tuning HNSW parameters, selecting quantization strategies, or scaling vector search infrastructure."
+                   },
+                   {
+                       "name":  "vendor-check",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Check the status of existing agreements with a vendor across all connected systems — CLM, CRM, email, and document storage — with gap analysis and upcoming deadlines. Use when onboarding or renewing a vendor, when you need a consolidated view of what\u0027s signed and what\u0027s missing (MSA, DPA, SOW), o..."
+                   },
+                   {
+                       "name":  "vendor-review",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Evaluate a vendor — cost analysis, risk assessment, and recommendation. Use when reviewing a new vendor proposal, deciding whether to renew or replace a contract, comparing two vendors side-by-side, or building a TCO breakdown and negotiation points before procurement sign-off."
                    },
                    {
                        "name":  "verification-before-completion",
@@ -2064,6 +2809,11 @@
                        "name":  "verification-loop",
                        "source":  "ecc",
                        "description":  "Run a six-phase verification of a Claude Code session\u0027s work — build, type check, lint, tests with coverage, security grep, and diff review — then produce a PASS/FAIL verification report. Use when verifying work after completing a feature or refactor, before creating a PR, or when quality gates m..."
+                   },
+                   {
+                       "name":  "view-pdf",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Interactive PDF viewer. Use when the user wants to open, show, or view a PDF and collaborate on it visually — annotate, highlight, stamp, fill form fields, place signature/initials, or review markup together. Not for summarization or text extraction (use native Read instead)."
                    },
                    {
                        "name":  "visa-doc-translate",
@@ -2116,9 +2866,19 @@
                        "description":  "Passive, non-destructive web perimeter security auditing mapped to OWASP Top 10:2025 surface leads, CDN Unkeyed Header Web Cache Poisoning (X-Forwarded-Host), supply chain manifest exposure, git object dumping prevention (/.git/HEAD), cryptographic headers, and AI crawler boundary governance (llm..."
                    },
                    {
+                       "name":  "weekly-wrap",
+                       "source":  "anthropic-knowledge",
+                       "description":  "End-of-week summary for a rep or leader - what closed, what moved, what slipped, and what\u0027s on deck Monday. Optionally drafts a chat post to the team channel. Use when the user says \"weekly wrap\", \"week in review\", \"what happened this week\", or \"Friday summary\"."
+                   },
+                   {
                        "name":  "windows-desktop-e2e",
                        "source":  "ecc",
                        "description":  "E2E testing for Windows native desktop apps (WPF, WinForms, Win32/MFC, Qt) using pywinauto and Windows UI Automation. Use when writing E2E tests for a Windows native desktop app with pywinauto or UI Automation."
+                   },
+                   {
+                       "name":  "win-loss-review",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Analyze recently closed opportunities to find patterns in what wins and what loses - stage of loss, common objections from transcripts, deal characteristics. Leader-focused. Use when the user asks \"win loss review\", \"why are we losing deals\", \"what\u0027s working\", or \"analyze closed opps\"."
                    },
                    {
                        "name":  "workflow-orchestration-patterns",
@@ -2134,6 +2894,16 @@
                        "name":  "workspace-surface-audit",
                        "source":  "ecc",
                        "description":  "Audit the active repo, MCP servers, plugins, connectors, env surfaces, and harness setup, then recommend the highest-value ECC-native skills, hooks, agents, and operator workflows. Use when the user wants help setting up Claude Code or understanding what capabilities are actually available in the..."
+                   },
+                   {
+                       "name":  "write-query",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Write optimized SQL for your dialect with best practices. Use when translating a natural-language data need into SQL, building a multi-CTE query with joins and aggregations, optimizing a query against a large partitioned table, or getting dialect-specific syntax for Snowflake, BigQuery, Postgres,..."
+                   },
+                   {
+                       "name":  "write-spec",
+                       "source":  "anthropic-knowledge",
+                       "description":  "Write a feature spec or PRD from a problem statement or feature idea. Use when turning a vague idea or user request into a structured document, scoping a feature with goals and non-goals, defining success metrics and acceptance criteria, or breaking a big ask into a phased spec."
                    },
                    {
                        "name":  "writing-plans",

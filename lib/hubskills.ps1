@@ -177,7 +177,8 @@ function Update-HubSkills([switch]$Force) {
 # ---------------------------------------------------------------- one list: yours and the catalog's
 
 $script:SkillSources = [ordered]@{ all = 'Todas'; on = (Ux 'Activadas aqu\u00ed'); installed = 'Instaladas'; anthropic = 'Anthropic'
-    superpowers = 'Superpowers'; wshobson = 'wshobson/agents'; ecc = 'ECC' }
+    superpowers = 'Superpowers'; wshobson = 'wshobson/agents'; ecc = 'ECC'; 'anthropic-plugins' = 'Anthropic (plugins)'
+    'anthropic-knowledge' = 'Anthropic (Knowledge Work)' }
 $script:McpSources = [ordered]@{ all = 'Todos'; on = (Ux 'Activados aqu\u00ed'); installed = 'Instalados'; mcp = (Ux 'Cat\u00e1logo') }
 $script:SkillsPageRows = 5
 

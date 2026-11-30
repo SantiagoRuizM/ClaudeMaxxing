@@ -4,6 +4,8 @@ ClaudeMaxxing follows [Semantic Versioning](https://semver.org): a new **major**
 
 ## Unreleased
 
+- **Skills & MCP catalog**: about 150 more skills, from Anthropic's own plugins (anthropics/claude-plugins-official) and its Knowledge Work plugins for sales, marketing, finance, legal, HR, support, data, design and product (anthropics/knowledge-work-plugins), off until you switch them on.
+
 ## 1.2.0 - 2026-11-22
 
 - **Call a session from the phone**: each session's page has a call button. With the phone locked and headphones on you talk, Claude checks it and says its proposal, two taps accept it, three answer, and it speaks again when it finishes or asks something. It writes through the same inbox as the chat, so permission prompts stay on the PC.

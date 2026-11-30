@@ -243,7 +243,8 @@ This removes everything listed below, including the menu entry, its certificate 
 | **[Other PCs](#other-pcs)** | Pair PCs on the same network to open terminals or Claude Code on each other, or let both Claudes debate a decision. Off until you turn it on. |
 | **[Maxx Whisper](#maxx-whisper)** | A live copilot for calls: it transcribes, spots questions and suggests what to say. |
 | **[Phone app](#phone-app)** | The ClaudeMaxxing panel on your Android phone: pair it with a QR, swipe through the sessions open on your PC and write to them. Off until you turn it on. |
-| **[Skills & MCP](#skills--mcp-catalog)** | Every skill and MCP server, yours and a catalog of about 430 skills and 16 servers, in one searchable list with a switch each, always or per environment (an environment can load exactly its own list), and Anthropic's official packages to create your own. |
+| **[Skills & MCP](#skills--mcp-catalog)** | Every skill and MCP server, yours and a catalog of about 580 skills and 16 servers, in one searchable list with a switch each, always or per environment (an environment can load exactly its own list), and Anthropic's official packages to create your own. |
+| **[Anthropic extras](#anthropic-extras)** | A switch each for plugins from Anthropic's repos: Blast Radius, Replay Theater and Token Weather (mods), Receipts, security-guidance and Hookify, the Telegram and Discord channels, and Anthropic's interactive prompt engineering tutorial, taught inside Claude Code on your plan. |
 | **[Context saving](#context-saving) and [free models](#free-models-with-freellmapi)** | Optional add-ons that make the plan last longer. |
 
 There are two editions, picked at install: **personal** (the default, everything above) and **[business](#business-edition)** (`-Business`): the same tools under a company policy, plus a Business section with the seat report, team reports, the company's goals and the team kit.
@@ -541,6 +542,8 @@ The skills are copied as text from these repos, at a pinned commit, by `toolsen
 | [obra/superpowers](https://github.com/obra/superpowers) | MIT | The skills with no scripts (test-driven-development, writing-plans...), without its SessionStart hook |
 | [wshobson/agents](https://github.com/wshobson/agents) | MIT | About 170 skills: languages, infrastructure, security, data, LLM apps |
 | [affaan-m/ECC](https://github.com/affaan-m/ECC) | MIT | About 240 skills. Not the ECC plugin itself, whose 28 hooks run on every tool call |
+| [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official) | Apache-2.0 | About 30 skills of Anthropic's own plugins (manufacturing, MCP and plugin building, CLAUDE.md upkeep, champion kit...); not the third-party `external_plugins` |
+| [anthropics/knowledge-work-plugins](https://github.com/anthropics/knowledge-work-plugins) | Apache-2.0 | About 120 skills for sales, marketing, finance, legal, HR, support, data, design and product work; not the `partner-built` ones |
 
 A skill is left out if it ships any script, grants tools (`allowed-tools`), registers hooks, posts or acts on your accounts, needs a paid third-party API, promotes a sponsor or only works with its own plugin. The MCP servers (`catalog\mcp.json`) are the vendors' official ones: documentation with no login (Context7, Microsoft Learn, AWS Knowledge, Cloudflare Docs), services with OAuth (Linear, Notion, Atlassian, Sentry, GitLab, Vercel, Supabase, Stripe, Figma) and three local ones run with `npx` at a pinned version (Playwright, Memory, Sequential Thinking).
 

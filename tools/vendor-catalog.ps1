@@ -23,7 +23,17 @@ $sources = @(
         ExcludePlugins = @('protect-mcp', 'review-agent-governance', 'block-no-verify', 'hermes-tweet', 'social-publishing', 'signed-audit-trails')
         Exclude = @{} },
     @{ Id = 'ecc'; Repo = 'affaan-m/ECC'; Commit = '4adeee6732a12d1540f49a4d50a38ce8c97f9a53'; License = 'MIT'
-        Roots = @('skills'); Notices = @('LICENSE'); Exclude = @{} }
+        Roots = @('skills'); Notices = @('LICENSE'); Exclude = @{} },
+    # Anthropic's plugin repos, last so the names the catalog already had keep their source. Only Anthropic's own
+    # plugins: external_plugins and partner-built are third parties' (other licenses).
+    @{ Id = 'anthropic-plugins'; Repo = 'anthropics/claude-plugins-official'; Commit = '6985b2d88dc08b4a0d202f5f0301f02e360b9cb1'; License = 'Apache-2.0'
+        Roots = @('plugins\*\skills'); Notices = @('LICENSE')
+        Exclude = @{ 'example-skill' = 'a demo of the skill format'; 'install-cli' = 'writes the claude-security command, needs its plugin'
+            'command-development' = 'its body has an example front matter that grants tools' } },
+    @{ Id = 'anthropic-knowledge'; Repo = 'anthropics/knowledge-work-plugins'; Commit = '5e504ae11498f2b8daa30d86b7dab97b2ecd8092'; License = 'Apache-2.0'
+        Roots = @('*\skills'); Notices = @('LICENSE')
+        Exclude = @{ 'start' = 'onboarding of the bio-research plugin'; 'update' = 'needs the TASKS.md memory of the productivity plugin'
+            'setup' = 'first run of its plugin and its connectors'; 'search' = 'needs the connectors of enterprise-search' } }
 )
 $ecc = @{
     'needs the ECC plugin, its hooks or its tools' = 'configure-ecc ecc-guide ecc-recipes ecc-tools-cost-audit gateguard hookify-rules plan-canvas council devfleet dmux-workflows nanoclaw-repl orch-add-feature orch-build-mvp orch-change-feature orch-fix-defect orch-pipeline orch-refine-code plan-orchestrate skill-host-compat hermes-imports deepseek-harness-setup ralphinho-rfc-pipeline unified-memory agent-sort email-ops messages-ops terminal-ops plankton-code-quality team-builder token-card'
