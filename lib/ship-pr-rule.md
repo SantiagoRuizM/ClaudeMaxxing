@@ -5,4 +5,3 @@
   3. Revisa el PR con `/code-review` y arregla lo que encuentre: como mucho tres rondas.
   4. Al terminar, da el enlace del PR y lo que falta (checks en rojo, comentarios sin responder).
 - No lo abras si la rama tiene el PR abierto de otra persona, si el repo es un fork o si hay sin commitear un archivo con nombre de secreto (`.env`, `*.pem`, `*.key`, `credentials*`): dilo y espera.
-- Nunca hagas merge, ni apruebes, ni cierres el PR: eso lo hace el usuario.

@@ -1019,7 +1019,8 @@ function Get-MobileCodeItems {
     MCaption 'CLAUDE SHIP' (Tx 'commit, PR y revisi\u00f3n en GitHub')
     MSwitch 'ship-all' (L 'Claude Ship en las sesiones (/ship y /steward)') (Tx 'Para planes Team y Enterprise con GitHub. Se aplica en las sesiones nuevas.') ([bool]$s.Enabled) ([scriptblock]::Create("Set-HubShip all `$$(-not $s.Enabled)"))
     MSwitch 'ship-ship' '/ship' (Tx 'Commitea, sube la rama, abre el PR a tu nombre y lo revisa con /code-review.') ([bool]$s.Ship) ([scriptblock]::Create("Set-HubShip ship `$$(-not $s.Ship)")) ([bool]$s.Enabled)
-    MSwitch 'ship-prs' (L 'PRs con las convenciones de Claude Ship') (Tx 'Claude abre el PR como /ship cuando se lo pidas; el merge sigue siendo tuyo. Va en tu CLAUDE.md.') ([bool]$s.Prs) ([scriptblock]::Create("Set-HubShip prs `$$(-not $s.Prs)"))
+    MSwitch 'ship-prs' (L 'PRs con las convenciones de Claude Ship') (Tx 'Claude abre el PR como /ship cuando se lo pidas. Va en tu CLAUDE.md.') ([bool]$s.Prs) ([scriptblock]::Create("Set-HubShip prs `$$(-not $s.Prs)"))
+    MSwitch 'ship-merge' (Tx 'Claude tambi\u00e9n hace merge') (Tx 'Solo cuando se lo pidas, con los checks en verde y sin saltarse la protecci\u00f3n de la rama.') ([bool]$s.Merge) ([scriptblock]::Create("Set-HubShip merge `$$(-not $s.Merge)")) ([bool]$s.Prs)
     MSwitch 'ship-steward' '/steward' (Tx 'Vigila tu PR: checks, conflictos y comentarios. En Windows sin WSL no arranca.') ([bool]$s.Steward) ([scriptblock]::Create("Set-HubShip steward `$$(-not $s.Steward)")) ([bool]$s.Enabled)
 }
 

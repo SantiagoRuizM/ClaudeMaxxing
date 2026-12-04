@@ -539,6 +539,7 @@ The **Context saving (context-mode)** switch in the Claude Code section installs
 - **Claude Ship in sessions**: `CLAUDE_CODE_DISABLE_SHIP=1` in `env` when off, which turns off both commands. While the built-in `/ship` is on, a skill of yours named `ship` is not loaded, and the card says so.
 - **/ship** and **/steward**: one of them off with `"off"` in `skillOverrides` (`ship-local` is the skill behind `/ship`).
 - **PRs with Claude Ship's conventions**: a marked block at the end of your `~/.claude/CLAUDE.md` (the rule in `lib/ship-pr-rule.md`) that lets Claude open a PR when you ask for one: with the built-in `/ship` if Claude Code has it, else the same steps with `git` and `gh` (a new branch off the default one, commit, push, `gh pr create` as you against the repo's base branch, `/code-review`), so Pro and Max plans follow the same conventions. Merging, approving and closing stay yours. Off removes only the block, and so does uninstalling.
+- **Claude merges too** (needs the one above): swaps the no-merge line of that block for the rule in `lib/ship-merge-rule.md`: Claude merges with `gh pr merge` only when you ask, with the required checks green, no changes requested and never past branch protection (no `--admin`), using the repo's merge method. It never merges locally into shared branches, merges other people's PRs, or approves and closes PRs.
 - **Organization settings** opens claude.ai's admin page, where Code Review, PR Steward and Claude Approvals are set up.
 
 The phone app shows the same switches.

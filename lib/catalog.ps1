@@ -288,29 +288,35 @@ function Get-ClaudeShipState([string]$SettingsPath = $ClaudeSettingsFile, [strin
         # A skill of yours named ship is not loaded while the built-in /ship is on.
         Own = Test-Path -LiteralPath (Join-Path $SkillsDir 'ship\SKILL.md')
         Prs = Test-ClaudeShipPrRule $MemoryPath
+        Merge = Test-ClaudeShipPrRule $MemoryPath $ShipMergeMark
     }
 }
 
 # PRs the Claude Ship way, in every session and project: a marked block in the user's ~/.claude/CLAUDE.md with the
-# rule in lib\ship-pr-rule.md (/ship when Claude Code has it, else the same steps with git and gh; the merge stays the
-# user's). Plans without the built-in /ship (Pro, Max) get the same conventions. Off removes only the block.
+# rule in lib\ship-pr-rule.md (/ship when Claude Code has it, else the same steps with git and gh). Plans without the
+# built-in /ship (Pro, Max) get the same conventions. The merge stays the user's unless -Merge puts the rule in
+# lib\ship-merge-rule.md (when asked, checks green, never past branch protection) in its place. Off removes only the block.
 $ClaudeMemoryFile = Join-Path $env:USERPROFILE '.claude\CLAUDE.md'
 $ShipPrBegin = '<!-- >>> ClaudeMaxxing: PRs con Claude Ship (ClaudeMaxxing > Claude Code) -->'
 $ShipPrEnd = '<!-- <<< ClaudeMaxxing: PRs con Claude Ship -->'
+$ShipMergeMark = '<!-- ClaudeMaxxing: merge con Claude Ship -->'
+$ShipNoMergeLine = '- Nunca hagas merge, ni apruebes, ni cierres el PR: eso lo hace el usuario.'
 $ShipPrRuleFile = Join-Path $PSScriptRoot 'ship-pr-rule.md'
+$ShipMergeRuleFile = Join-Path $PSScriptRoot 'ship-merge-rule.md'
 
-function Test-ClaudeShipPrRule([string]$Path = $ClaudeMemoryFile) {
-    (Test-Path -LiteralPath $Path) -and [IO.File]::ReadAllText($Path).Contains($ShipPrBegin)
+function Test-ClaudeShipPrRule([string]$Path = $ClaudeMemoryFile, [string]$Mark = $ShipPrBegin) {
+    (Test-Path -LiteralPath $Path) -and [IO.File]::ReadAllText($Path).Contains($Mark)
 }
 
-function Set-ClaudeShipPrRule([bool]$On, [string]$Path = $ClaudeMemoryFile, [string]$RuleFile = $ShipPrRuleFile) {
+function Set-ClaudeShipPrRule([bool]$On, [string]$Path = $ClaudeMemoryFile, [string]$RuleFile = $ShipPrRuleFile, [bool]$Merge = $false, [string]$MergeFile = $ShipMergeRuleFile) {
     $utf8 = New-Object Text.UTF8Encoding $false
     $text = if (Test-Path -LiteralPath $Path) { [IO.File]::ReadAllText($Path, $utf8) } else { '' }
     $nl = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
     $new = [regex]::Replace($text, '(\r?\n)*' + [regex]::Escape($ShipPrBegin) + '[\s\S]*?' + [regex]::Escape($ShipPrEnd) + '\r?\n?', '')
     if ($new -ne $text -and $new.Trim()) { $new = $new.TrimEnd() + $nl }
     if ($On) {
-        $rule = ([IO.File]::ReadAllText($RuleFile, $utf8).Trim() -replace '\r?\n', $nl)
+        $mergeText = if ($Merge) { $ShipMergeMark + "`n" + [IO.File]::ReadAllText($MergeFile, $utf8).Trim() } else { $ShipNoMergeLine }
+        $rule = ([IO.File]::ReadAllText($RuleFile, $utf8).Trim() + "`n" + $mergeText) -replace '\r?\n', $nl
         $new = $(if ($new.Trim()) { $new.TrimEnd() + $nl + $nl } else { '' }) + $ShipPrBegin + $nl + $rule + $nl + $ShipPrEnd + $nl
     }
     if ($new -ne $text) { Write-SettingsText $Path $new }
