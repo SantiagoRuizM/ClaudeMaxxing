@@ -654,7 +654,7 @@ function Invoke-BridgeTick {
 # ---------------------------------------------------------------- drawing helpers
 
 function Draw-Wrapped($G, [string]$Text, $Font, $Color, [int]$X, [int]$Y, [int]$W, [int]$H) {
-    $flags = [System.Windows.Forms.TextFormatFlags]'WordBreak, NoPadding, EndEllipsis, NoPrefix'
+    $flags = [System.Windows.Forms.TextFormatFlags]'WordBreak, NoPadding, EndEllipsis, NoPrefix, PreserveGraphicsClipping'
     [System.Windows.Forms.TextRenderer]::DrawText($G, (L $Text), $Font, (New-Rect $X $Y $W $H), $Color, $flags)
 }
 

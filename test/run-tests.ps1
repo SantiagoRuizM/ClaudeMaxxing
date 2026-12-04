@@ -1134,6 +1134,18 @@ try {
     Assert-Equal "{`n  `"model`": `"opus`"`n}" ([IO.File]::ReadAllText("$catHome\settings.json")) 'skill off: back on leaves the file as it was'
     Assert-Equal $null (Set-JsonKeyText '{ "a": [1, 2 }' 'b' 'x') 'json text: a result that would not parse is refused'
 
+    # Claude Ship: the env switch keeps the other variables; ship-local and steward go through skillOverrides.
+    Write-SkillFixture "$catHome\settings.json" "{`n  `"env`": { `"A`": `"1`" },`n  `"model`": `"opus`"`n}"
+    Assert-Equal 'True|True|True|False' ((Get-ClaudeShipState "$catHome\settings.json" "$catHome\noskills").PSObject.Properties.Value -join '|') 'ship: all on by default'
+    Set-ClaudeShipEnabled $false "$catHome\settings.json"
+    Set-CatalogSkillOff 'steward' $true "$catHome\settings.json"
+    $ship = Get-ClaudeShipState "$catHome\settings.json" "$catHome\noskills"
+    Assert-Equal 'False|True|False|1|opus' ("{0}|{1}|{2}|{3}|{4}" -f $ship.Enabled, $ship.Ship, $ship.Steward, (Read-JsonFile "$catHome\settings.json").env.A, (Read-JsonFile "$catHome\settings.json").model) 'ship: off writes CLAUDE_CODE_DISABLE_SHIP and keeps the rest'
+    Set-ClaudeShipEnabled $true "$catHome\settings.json"
+    Assert-Equal 'A' (@((Read-JsonFile "$catHome\settings.json").env.PSObject.Properties.Name) -join ',') 'ship: on removes only its variable'
+    Write-SkillFixture "$catHome\claude.json" '{ "numStartups": 3, "lastReleaseNotesSeen": "2.1.319" }'
+    Assert-Equal 'True|False' ("{0}|{1}" -f ((Get-ClaudeCodeVersion "$catHome\claude.json") -lt $ShipMinVersion), [bool](Get-ClaudeCodeVersion "$catHome\missing.json")) 'ship: the Claude Code version from .claude.json, none when missing'
+
     # Siempre: a server of yours off goes to the stash (with its env and headers) and is removed; on, added back.
     Write-SkillFixture "$catHome\claude.json" '{ "mcpServers": { "aws": { "type": "stdio", "command": "uvx", "args": ["aws-mcp"], "env": { "AWS_PROFILE": "dev" } }, "api": { "type": "http", "url": "https://api.example.com/mcp", "headers": { "Authorization": "Bearer x" } } } }'
     Save-CatalogStash 'aws' "$catHome\claude.json" "$catHome\stash.json" "$catHome\applied.json"

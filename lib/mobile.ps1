@@ -1014,6 +1014,12 @@ function Get-MobileCodeItems {
     $eggs = [ordered]@{}
     foreach ($edge in $EggDockEdges) { $eggs[$edge] = $script:EggDockLabels[$edge] }
     MChoice 'code-eggs' (Tx 'Posici\u00f3n del icono') $eggs (Get-EggDock).Edge 'Step-HubEggDock'
+    $s = $c.Ship
+    if (-not $s) { return }
+    MCaption 'CLAUDE SHIP' (Tx 'commit, PR y revisi\u00f3n en GitHub')
+    MSwitch 'ship-all' (L 'Claude Ship en las sesiones (/ship y /steward)') (Tx 'Para planes Team y Enterprise con GitHub. Se aplica en las sesiones nuevas.') ([bool]$s.Enabled) ([scriptblock]::Create("Set-HubShip all `$$(-not $s.Enabled)"))
+    MSwitch 'ship-ship' '/ship' (Tx 'Commitea, sube la rama, abre el PR a tu nombre y lo revisa con /code-review.') ([bool]$s.Ship) ([scriptblock]::Create("Set-HubShip ship `$$(-not $s.Ship)")) ([bool]$s.Enabled)
+    MSwitch 'ship-steward' '/steward' (Tx 'Vigila tu PR: checks, conflictos y comentarios. En Windows sin WSL no arranca.') ([bool]$s.Steward) ([scriptblock]::Create("Set-HubShip steward `$$(-not $s.Steward)")) ([bool]$s.Enabled)
 }
 
 function Get-MobileWhipItems {

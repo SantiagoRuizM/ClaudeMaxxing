@@ -200,8 +200,9 @@ function Update-HubCache([switch]$Full) {
         try {
             # Read again only when it or the plan changed; while Claude Code is writing it, the last one read stays.
             $stamp = "$([IO.File]::GetLastWriteTimeUtc($ClaudeJsonFile).Ticks)|$($script:Plan)"
-            if ($stamp -ne $c.AccountStamp) { $c.Account = Get-AccountInfo $ClaudeJsonFile $script:Plan; $c.AccountStamp = $stamp }
+            if ($stamp -ne $c.AccountStamp) { $c.Account = Get-AccountInfo $ClaudeJsonFile $script:Plan; $c.ClaudeVersion = Get-ClaudeCodeVersion $ClaudeJsonFile; $c.AccountStamp = $stamp }
         } catch { }
+        try { $c.Ship = Get-ClaudeShipState } catch { $c.Ship = $null }
         $c.Calls = Get-WhisperCalls 5
         $c.VoiceSessions = Get-HubVoiceSessions
         $c.MenuInstalled = [bool](Get-ItemProperty -LiteralPath $MenuKey -Name Launcher -ErrorAction SilentlyContinue)
@@ -769,6 +770,9 @@ function Show-HubDialog([string]$Section = 'home', [string]$RenderPath) {
     # "code-help": Claude Code with its guide to file and image previews open.
     $codeHelp = $false
     if ($Section -eq 'code-help') { $codeHelp = $true; $Section = 'code' }
+    # code-ship: Claude Code scrolled to its end, where Claude Ship is.
+    $codeScroll = 0
+    if ($Section -eq 'code-ship') { $codeScroll = 10000; $Section = 'code' }
     # "skills-mcp": Skills y MCP on its MCP tab.
     $skillsTab = $null
     if ($Section -eq 'skills-mcp') { $skillsTab = 'mcp'; $Section = 'skills' }
@@ -817,7 +821,7 @@ function Show-HubDialog([string]$Section = 'home', [string]$RenderPath) {
     $script:Hub = @{ Section = $(if ($Section) { $Section } else { 'home' }); Cache = @{}
         SlowAt = [datetime]::MinValue; Message = ''; MessageAt = [datetime]::MinValue; Preview = [bool]$RenderPath; Timer = $null; Error = ''
         StatsTab = $statsTab; StatsRange = $statsRange; StatsError = ''; PlanPreview = $planPreview; EnvsPreview = $envsPreview
-        W = (Px $HubWidth); H = (Px $HubHeight); Zoom = $zoom; FullScale = 1.0; Normal = $null; CodeHelp = $codeHelp; Visits = $null; SkillsTab = $skillsTab; EnvsTab = $envsTab }
+        W = (Px $HubWidth); H = (Px $HubHeight); Zoom = $zoom; FullScale = 1.0; Normal = $null; CodeHelp = $codeHelp; CodeScroll = $codeScroll; CodeBottom = $codeScroll; Visits = $null; SkillsTab = $skillsTab; EnvsTab = $envsTab }
     Update-HubMarks
     if ($fullPreview) {
         $screen = New-Rect 0 0 1920 1080
@@ -840,6 +844,7 @@ function Show-HubDialog([string]$Section = 'home', [string]$RenderPath) {
     })
     # Skills y MCP: typing goes to its search box.
     $dlg.Add_KeyPress({ param($sender, $e) if (Send-HubSkillsKey $e.KeyChar) { $e.Handled = $true } })
+    $dlg.Add_MouseWheel({ param($sender, $e) $scaled = Enter-HubScale; try { Step-HubScroll $e.Delta } finally { Exit-HubScale $scaled } })
     # Drag the window by the header or the brand area (not in full screen).
     $dlg.Add_MouseDown({
         param($sender, $e)
@@ -1366,7 +1371,7 @@ function Draw-Hub($Form, $G) {
         'music'   { Draw-HubMusicSection $G $map $hover $x0 $inner }
         'usage'   { Draw-HubUsageSection $G $map $hover $x0 $inner }
         'stats'   { Draw-HubStatsSection $G $map $hover $x0 $inner }
-        'code'    { Draw-HubCodeSection $G $map $hover $x0 $inner }
+        'code'    { Draw-HubScrolled $G $map $x0 { Draw-HubCodeSection $G $map $hover $x0 $inner } }
         'skills'  { Draw-HubSkillsSection $G $map $hover $x0 $inner }
         'anthropic' { Draw-HubAnthropicSection $G $map $hover $x0 $inner }
         'whip'    { Draw-HubWhipSection $G $map $hover $x0 $inner }
@@ -2207,6 +2212,44 @@ function Draw-HubScreenMap($G, [System.Drawing.Rectangle]$Area, $Sessions) {
     }
 }
 
+# A section taller than the window (it moves its rows by -Hub.CodeScroll and leaves its full height in Hub.CodeBottom):
+# drawn clipped under the header, without the areas the header hides, and with a thin bar when it scrolls.
+function Draw-HubScrolled($G, $Map, [int]$X0, [scriptblock]$Draw) {
+    $top = Px 57
+    $hub = $script:Hub
+    $first = $Map.Items.Count
+    $area = New-Rect $X0 $top ($hub.W - $X0) ($hub.H - $top)
+    $G.SetClip($area)
+    try {
+        & $Draw
+        # Its height is known once drawn: past the end (the window grew, a row left), drawn again at the end.
+        $max = [Math]::Max(0, [int]$hub.CodeBottom + (Px 16) - $hub.H)
+        if ([int]$hub.CodeScroll -gt $max) {
+            $hub.CodeScroll = $max
+            while ($Map.Items.Count -gt $first) { $Map.Items.RemoveAt($Map.Items.Count - 1) }
+            $back = New-Object System.Drawing.SolidBrush($script:Palette.Back)
+            $G.FillRectangle($back, $area)
+            $back.Dispose()
+            & $Draw
+        }
+    } finally { $G.ResetClip() }
+    for ($i = $Map.Items.Count - 1; $i -ge $first; $i--) { if ($Map.Items[$i].Rect.Y -lt $top) { $Map.Items.RemoveAt($i) } }
+    if ($max -le 0) { return }
+    $track = $hub.H - $top - (Px 8)
+    $thumb = [Math]::Max((Px 30), [int]($track * $hub.H / ($hub.H + $max)))
+    $at = $top + (Px 4) + [int](($track - $thumb) * [int]$hub.CodeScroll / $max)
+    Fill-Round $G (New-Rect ($hub.W - (Px 8)) $at (Px 4) $thumb) (Px 2) $script:Palette.Border
+}
+
+# The wheel over a scrolled section (Draw-HubScrolled).
+function Step-HubScroll([int]$Delta) {
+    $hub = $script:Hub
+    if ($hub.Section -ne 'code') { return }
+    $max = [Math]::Max(0, [int]$hub.CodeBottom + (Px 16) - $hub.H)
+    $next = [Math]::Max(0, [Math]::Min($max, [int]$hub.CodeScroll - [int]($Delta / 120 * (Px 60))))
+    if ($next -ne [int]$hub.CodeScroll) { $hub.CodeScroll = $next; if ($script:HubDialog) { $script:HubDialog.Invalidate() } }
+}
+
 function Draw-HubCodeSection($G, $Map, $Hover, [int]$X0, [int]$Inner) {
     $P = $script:Palette
     $F = $script:Fonts
@@ -2217,9 +2260,11 @@ function Draw-HubCodeSection($G, $Map, $Hover, [int]$X0, [int]$Inner) {
     $limit = $c.SessionLimit -ne $false
     $sessions = @($c.CodeSessions)
     $live = @($sessions | Where-Object { $_.Live }).Count
+    # Taller than the window: the wheel scrolls it (Hub.CodeScroll); every row hangs from the two anchors moved by $dy.
+    $dy = -[int]$script:Hub.CodeScroll
 
     # Your screens, in the order sessions fill them, and the one button to open the next.
-    $card = New-Rect $X0 (Px 72) $Inner (Px 166)
+    $card = New-Rect $X0 ((Px 72) + $dy) $Inner (Px 166)
     Draw-HubCard $G $card
     $tx = $card.X + (Px 16)
     $tw = $card.Width - (Px 32)
@@ -2249,10 +2294,11 @@ function Draw-HubCodeSection($G, $Map, $Hover, [int]$X0, [int]$Inner) {
     $lw = (Measure-TextWidth $linkText $F.Small) + (Px 4)
     $link = New-Rect ($X0 + $Inner - $lw) $y $lw (Px 18)
     Draw-Text $G $linkText $F.Small $(if ($Hover -eq 'code-help') { $P.AccentHover } else { $P.Accent }) $link.X $link.Y $link.Width $link.Height 'Right'
-    Add-Hit $Map 'code-help' $link { $script:Hub.CodeHelp = -not $script:Hub.CodeHelp; $script:HubDialog.Invalidate() }
+    Add-Hit $Map 'code-help' $link { $script:Hub.CodeHelp = -not $script:Hub.CodeHelp; $script:Hub.CodeScroll = 0; $script:HubDialog.Invalidate() }
     if ($help) {
         Draw-Text $G (Tx 'ARCHIVOS E IM\u00c1GENES EN LAS RESPUESTAS') $F.Caps $P.Muted $X0 $y ($Inner - $lw - (Px 10)) (Px 18)
         Draw-HubPeekHelp $G $X0 ($y + (Px 26)) $Inner
+        $script:Hub.CodeBottom = 0
         return
     } else {
         Draw-Text $G ('SESIONES' + $(if ($sessions.Count -gt 2) { (Tx '  \u00b7  +{0} m\u00e1s') -f ($sessions.Count - 2) } else { '' })) $F.Caps $P.Muted $X0 $y ($Inner - $lw - (Px 10)) (Px 18)
@@ -2297,7 +2343,7 @@ function Draw-HubCodeSection($G, $Map, $Hover, [int]$X0, [int]$Inner) {
     }
 
     # Settings of the sessions: one row each, what it does and its control.
-    $y = [Math]::Max($y, (Px 384))
+    $y = [Math]::Max($y, (Px 384) + $dy)
     Draw-HubCaption $G 'AJUSTES DE LAS SESIONES' $X0 $y $Inner ''
     $scard = New-Rect $X0 ($y + (Px 22)) $Inner (Px 140)
     Draw-HubCard $G $scard
@@ -2322,6 +2368,49 @@ function Draw-HubCodeSection($G, $Map, $Hover, [int]$X0, [int]$Inner) {
     $fy = $scard.Bottom + (Px 6)
     if (Test-HubModule 'freellm') { Draw-HubFreeLlmCard $G $Map $Hover (New-Rect $X0 $fy $Inner (Px 84)) }
     else { Draw-HubPolicyNote $G (New-Rect $X0 $fy $Inner (Px 84)) 'Modelos gratis con FreeLLMAPI' (Tx 'Apagado por la pol\u00edtica de la empresa: las sesiones usan solo el plan de Claude, sin enviar prompts a proveedores de terceros.') }
+    $shipY = $fy + (Px 98)
+    Draw-HubShipCard $G $Map $Hover $X0 $shipY $Inner
+    $script:Hub.CodeBottom = $shipY + (Px 204) - $dy
+}
+
+# Claude Ship (lib\catalog.ps1): /ship and /steward on or off for every session of this user, and the link to the
+# organization's settings: a caption and a card, 204 px in all.
+function Draw-HubShipCard($G, $Map, $Hover, [int]$X0, [int]$Y, [int]$Inner) {
+    $P = $script:Palette
+    $F = $script:Fonts
+    $c = $script:Hub.Cache
+    $s = $c.Ship
+    Draw-HubCaption $G 'CLAUDE SHIP' $X0 $Y $Inner (Tx 'commit, PR y revisi\u00f3n en GitHub')
+    $card = New-Rect $X0 ($Y + (Px 22)) $Inner (Px 182)
+    Draw-HubCard $G $card
+    if (-not $s) { return }
+    $rowX = $card.X + (Px 6)
+    $rowW = $card.Width - (Px 12)
+    $old = $c.ClaudeVersion -and $c.ClaudeVersion -lt $ShipMinVersion
+    $sub = if ($old) { (Tx 'Necesita Claude Code {0} o posterior (tienes {1}): actual\u00edzalo con claude update.') -f $ShipMinVersion, $c.ClaudeVersion }
+        elseif ($s.Own -and $s.Enabled) { Tx 'Tu skill ship (commit y push) no se carga mientras este est\u00e9 encendido.' }
+        else { Tx 'Para planes Team y Enterprise con GitHub. Se aplica en las sesiones nuevas.' }
+    Draw-HubToggleRow $G $Map $Hover 'ship-all' (New-Rect $rowX ($card.Y + (Px 6)) $rowW (Px 42)) 'Claude Ship en las sesiones (/ship y /steward)' $sub ([bool]$s.Enabled) ([scriptblock]::Create("Set-HubShip all `$$(-not $s.Enabled)"))
+    Draw-HubToggleRow $G $Map $Hover 'ship-ship' (New-Rect $rowX ($card.Y + (Px 52)) $rowW (Px 42)) '/ship' (Tx 'Commitea, sube la rama, abre el PR a tu nombre y lo revisa con /code-review.') ([bool]$s.Ship) ([scriptblock]::Create("Set-HubShip ship `$$(-not $s.Ship)")) ([bool]$s.Enabled)
+    Draw-HubToggleRow $G $Map $Hover 'ship-steward' (New-Rect $rowX ($card.Y + (Px 98)) $rowW (Px 42)) '/steward' (Tx 'Vigila tu PR: checks, conflictos y comentarios. En Windows sin WSL no arranca.') ([bool]$s.Steward) ([scriptblock]::Create("Set-HubShip steward `$$(-not $s.Steward)")) ([bool]$s.Enabled)
+    $label = Tx 'Ajustes de la organizaci\u00f3n'
+    $bw = (Get-PillWidth $label) + (Px 12)
+    Draw-Text $G (Tx 'Code Review, PR Steward y Approvals se configuran en claude.ai.') $F.Small $P.Muted ($card.X + (Px 16)) ($card.Y + (Px 148)) ($card.Width - $bw - (Px 40)) (Px 26)
+    Draw-PillButton $G $Map $Hover 'ship-admin' (New-Rect ($card.Right - (Px 16) - $bw) ($card.Y + (Px 146)) $bw (Px 28)) $label { Start-Process $ShipAdminUrl }
+}
+
+function Set-HubShip([string]$What, [bool]$On) {
+    if ($script:Hub.Preview) { return }
+    try {
+        switch ($What) {
+            'all'     { Set-ClaudeShipEnabled $On }
+            'ship'    { Set-CatalogSkillOff 'ship-local' (-not $On) }
+            'steward' { Set-CatalogSkillOff 'steward' (-not $On) }
+        }
+    } catch { Set-HubMessage ((L 'No se pudo guardar: ') + $_.Exception.Message) -Failed; return }
+    $script:Hub.Cache.Ship = Get-ClaudeShipState
+    Set-HubMessage 'Listo: se aplica en las sesiones que abras desde ahora.'
+    if ($script:HubDialog) { $script:HubDialog.Invalidate() }
 }
 
 
@@ -3108,6 +3197,8 @@ function Set-HubPreview {
     $c.Activity = [pscustomobject]@{ Open = 36000; Busy = 22000 }
     $c.ContextMode = [pscustomobject]@{ Installed = $true; Enabled = $true }
     $c.MaxxStatus = $null
+    $c.Ship = [pscustomobject]@{ Enabled = $true; Ship = $true; Steward = $false; Own = $true }
+    $c.ClaudeVersion = [version]'2.1.340'
     # Skills y MCP: one package installed, one installing, one not.
     $c.MaxxStatus = [pscustomobject]@{ action = 'pack-install'; plugin = 'mcp-server-dev@claude-plugins-official'; state = 'running'; message = ''; at = $now.ToString('o') }
     $c.Packs = @([pscustomobject]@{ Id = 'skill-creator'; Installed = $true }, [pscustomobject]@{ Id = 'mcp-server-dev'; Installed = $false }, [pscustomobject]@{ Id = 'plugin-dev'; Installed = $false })

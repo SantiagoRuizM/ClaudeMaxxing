@@ -213,6 +213,7 @@ This removes everything listed below, including the menu entry, its certificate 
 | `~/.claude/statusline-command.sh` | A block that saves `rate_limits` to `~/.claude/usage-tray/usage.json` and each session's model, effort, folder, context, prompt cache, cost and start to `~/.claude/usage-tray/status` (for the phone; a backup is kept). It also leaves `$tray_cache_tokens`, `$tray_cache_ttl` and `$tray_cache_until` (epoch seconds) for your own script to show when the prompt cache expires; the block itself prints nothing |
 | `~/.claude/settings.json` (`env`) | `CLAUDE_CODE_PLUGIN_DIRS` lists the installed plugins (Peek, the theme, Maxx Whip, PDF), so every Claude Code session loads them, and `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1` turns on plugin mods (early access in Claude Code). The rest of the file is left as it was, and a backup is kept the first time (`settings.json.bak-claudemaxxing`). Uninstalling removes the folders from the list and leaves the switch, which other plugins' mods may need |
 | `~/.claude/settings.json` (`theme`) | Switched to the matching ClaudeMaxxing theme (`custom:maxx-theme:light` or `dark`), unless you use a custom theme of your own. Uninstalling gives back the exact theme you had |
+| `~/.claude/settings.json` | Only if you use the [Claude Ship](#claude-ship) switches: `CLAUDE_CODE_DISABLE_SHIP` in `env`, and `ship-local` or `steward` in `skillOverrides`. Turning them back on removes those entries |
 | `~/.claude/settings.json`, `~/.claude/plugins` | Only if you turn on **Context saving (context-mode)**: Claude Code installs and enables that plugin for your user (`enabledPlugins`, `extraKnownMarketplaces`), so it applies to every session. Turning the switch off disables it; uninstalling ClaudeMaxxing leaves it installed (`claude plugin uninstall context-mode@context-mode`) |
 | `%LOCALAPPDATA%\ClaudeMaxxing\ssh` | Other PCs, once turned on: the portable OpenSSH (`sshd`, `ssh`, `sftp`...) |
 | Windows Defender Firewall | Other PCs, once turned on: two inbound rules in the `ClaudeMaxxing` group, TCP 41022 for that `sshd.exe` and UDP 41021 for PowerShell, **Private networks only, from the local subnet only** |
@@ -272,7 +273,7 @@ One window with every tool. It opens like a session, on the first half, quarter 
 | | **Usage & schedule** | Both limits, the [automatic schedule](#automatic-schedule), the scheduled sessions (automatic ones marked AUTO), **Schedule session...** and **Weekly plan...**. |
 | | **Statistics** | See [Statistics](#statistics). |
 | Focus | **Environments** | See [Environments](#environments). |
-| Sessions | **Claude Code** | The sessions opened from the menu (color, name, role, voice and slot), **Show** to bring one to the front, **New session...** in a folder you pick, **Per screen**, the screen order, whether the menu entry is installed, a link that explains Peek, and the [context-mode](#context-saving) and [FreeLLMAPI](#free-models-with-freellmapi) cards. |
+| Sessions | **Claude Code** | The sessions opened from the menu (color, name, role, voice and slot), **Show** to bring one to the front, **New session...** in a folder you pick, **Per screen**, the screen order, whether the menu entry is installed, a link that explains Peek, the [context-mode](#context-saving) and [FreeLLMAPI](#free-models-with-freellmapi) cards and [Claude Ship](#claude-ship). It scrolls with the mouse wheel. |
 | | **Maxx Whip** | See [Maxx Whip](#maxx-whip). |
 | | **Skills & MCP** | One list of skills and one of MCP servers, with a switch each: the ones Claude Code loads (yours, your plugins', claude.ai's, your projects') and the [catalog's](#skills--mcp-catalog), with a search box. It also installs Anthropic's official packages to create them (skill-creator, mcp-server-dev, plugin-dev), each with a button that opens a Claude Code session that starts using it. |
 | | **Voice** | Voice on or off for every session, the global hotkeys, **Test voice**, **Repeat the last one** and **Stop audio**, and the sessions that spoke in the last 12 hours, each with its own switch. |
@@ -530,6 +531,16 @@ The ClaudeMaxxing app for Android shows the panel of the ClaudeMaxxing window an
 ### Context saving
 
 The **Context saving (context-mode)** switch in the Claude Code section installs or turns on [context-mode](https://github.com/mksglu/context-mode) (Elastic License 2.0) as a Claude Code plugin, from its own marketplace. It keeps big tool outputs (logs, web pages, JSON) out of the context window and keeps the session's memory across compactions, so the plan lasts longer. It applies to new sessions. Its optional statusline is not installed, because the statusline is what feeds the usage tray.
+
+### Claude Ship
+
+[Claude Ship](https://code.claude.com/docs/en/claude-ship) is Anthropic's suite for GitHub pull requests (Team and Enterprise plans, Claude Code 2.1.331 or later). In a session, `/ship` commits, pushes the branch, opens the PR as you and reviews it with `/code-review`; `/steward` watches your PR (checks, conflicts, comments), but it does not start on native Windows. The **Claude Ship** card at the end of the Claude Code section switches what this PC owns, in `~/.claude/settings.json`, for new sessions:
+
+- **Claude Ship in sessions**: `CLAUDE_CODE_DISABLE_SHIP=1` in `env` when off, which turns off both commands. While the built-in `/ship` is on, a skill of yours named `ship` is not loaded, and the card says so.
+- **/ship** and **/steward**: one of them off with `"off"` in `skillOverrides` (`ship-local` is the skill behind `/ship`).
+- **Organization settings** opens claude.ai's admin page, where Code Review, PR Steward and Claude Approvals are set up.
+
+The phone app shows the same switches.
 
 ### Free models with FreeLLMAPI
 

@@ -1482,6 +1482,16 @@
     "Música por foco encendida": "Focus music is on",
     "En pausa por una llamada: ": "Paused for a call: ",
     "Música por foco apagada": "Focus music is off",
-    "Solo cuentan las sesiones abiertas desde el menú del Explorador.": "Only sessions opened from the Explorer menu count."
+    "Solo cuentan las sesiones abiertas desde el menú del Explorador.": "Only sessions opened from the Explorer menu count.",
+    "commit, PR y revisión en GitHub": "commit, PR and review on GitHub",
+    "Claude Ship en las sesiones (/ship y /steward)": "Claude Ship in sessions (/ship and /steward)",
+    "Necesita Claude Code {0} o posterior (tienes {1}): actualízalo con claude update.": "Needs Claude Code {0} or later (you have {1}): update it with claude update.",
+    "Tu skill ship (commit y push) no se carga mientras este esté encendido.": "Your own ship skill (commit and push) is not loaded while this is on.",
+    "Para planes Team y Enterprise con GitHub. Se aplica en las sesiones nuevas.": "For Team and Enterprise plans on GitHub. Applies to new sessions.",
+    "Commitea, sube la rama, abre el PR a tu nombre y lo revisa con /code-review.": "Commits, pushes the branch, opens the PR as you and reviews it with /code-review.",
+    "Vigila tu PR: checks, conflictos y comentarios. En Windows sin WSL no arranca.": "Watches your PR: checks, conflicts and comments. Does not start on Windows without WSL.",
+    "Ajustes de la organización": "Organization settings",
+    "Code Review, PR Steward y Approvals se configuran en claude.ai.": "Code Review, PR Steward and Approvals are set up on claude.ai.",
+    "Listo: se aplica en las sesiones que abras desde ahora.": "Done: it applies to the sessions you open from now on."
   }
 }

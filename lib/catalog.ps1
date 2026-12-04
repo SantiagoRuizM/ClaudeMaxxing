@@ -269,6 +269,47 @@ function Set-CatalogSkillOff([string]$Key, [bool]$Off, [string]$SettingsPath = $
     if ($new -ne $text) { Write-SettingsText $SettingsPath $new }
 }
 
+# ---------------------------------------------------------------- Claude Ship
+# Anthropic's /ship (commit, push, PR and /code-review) and /steward (a watch on the PR): Claude Code 2.1.331 or
+# later, Team and Enterprise on GitHub. What this PC owns lives in ~/.claude/settings.json: env
+# CLAUDE_CODE_DISABLE_SHIP=1 turns both off, skillOverrides "off" on ship-local (the skill behind /ship) or steward
+# one of them. Code Review, PR Steward and Approvals are set in claude.ai's admin console ($ShipAdminUrl).
+$ShipEnvVar = 'CLAUDE_CODE_DISABLE_SHIP'
+$ShipMinVersion = [version]'2.1.331'
+$ShipAdminUrl = 'https://claude.ai/admin-settings/claude-ship'
+
+function Get-ClaudeShipState([string]$SettingsPath = $ClaudeSettingsFile, [string]$SkillsDir = (Join-Path $env:USERPROFILE '.claude\skills')) {
+    $saved = Read-JsonFile $SettingsPath
+    $off = Get-CatalogSkillOff $SettingsPath
+    [pscustomobject]@{
+        Enabled = -not ($saved -and $saved.env -and "$($saved.env.$ShipEnvVar)" -eq '1')
+        Ship = $off -notcontains 'ship-local'
+        Steward = $off -notcontains 'steward'
+        # A skill of yours named ship is not loaded while the built-in /ship is on.
+        Own = Test-Path -LiteralPath (Join-Path $SkillsDir 'ship\SKILL.md')
+    }
+}
+
+# The version Claude Code last ran here, from ~/.claude.json (no claude process to start).
+function Get-ClaudeCodeVersion([string]$ClaudeJson = (Join-Path $env:USERPROFILE '.claude.json')) {
+    try {
+        $m = [regex]::Match([IO.File]::ReadAllText($ClaudeJson), '"lastReleaseNotesSeen"\s*:\s*"(\d+\.\d+\.\d+)"')
+        if ($m.Success) { return [version]$m.Groups[1].Value }
+    } catch { }
+    $null
+}
+
+function Set-ClaudeShipEnabled([bool]$On, [string]$SettingsPath = $ClaudeSettingsFile) {
+    $text = if (Test-Path -LiteralPath $SettingsPath) { [IO.File]::ReadAllText($SettingsPath) } else { '{}' }
+    try { $saved = $text | ConvertFrom-Json } catch { throw "$SettingsPath is not valid JSON" }
+    $map = [ordered]@{}
+    if ($saved -and $saved.env -is [pscustomobject]) { foreach ($p in $saved.env.PSObject.Properties) { if ($p.Name -ne $ShipEnvVar) { $map[$p.Name] = $p.Value } } }
+    if (-not $On) { $map[$ShipEnvVar] = '1' }
+    $new = Set-JsonKeyText $text 'env' $(if ($map.Count) { $map })
+    if ($null -eq $new) { throw "could not edit $SettingsPath" }
+    if ($new -ne $text) { Write-SettingsText $SettingsPath $new }
+}
+
 # One of your user-scope MCP servers switched off in Siempre: its config is kept in the stash and it counts as added
 # by ClaudeMaxxing, so the next catalog-mcp run removes it (claude mcp remove -s user) and can add it back later.
 function Save-CatalogStash([string]$Name, [string]$ClaudeJson = (Join-Path $env:USERPROFILE '.claude.json'), [string]$StashPath = $CatalogStashFile, [string]$AppliedPath = $CatalogAppliedFile) {
