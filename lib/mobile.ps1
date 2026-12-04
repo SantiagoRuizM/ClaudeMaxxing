@@ -751,12 +751,26 @@ function Format-MobileInboxLines([string]$Token, [string]$Text) {
     , @($auth, $message)
 }
 
+# The Claude Code commands the phone may run: the inbox would deliver them as a peer's message, so they are typed into
+# the session's console (voice\ctl.ps1 type). None that opens a menu: nobody could answer it from the phone.
+$MobileCommandPattern = '^/(goal|clear)(\s|$)'
+
+function Send-MobileCommand([string]$SessionId, [int]$ProcId, [string]$Text) {
+    $proc = if ($ProcId) { Get-Process -Id $ProcId -ErrorAction SilentlyContinue }
+    if (-not $proc -or $proc.ProcessName -notlike 'claude*') { return New-MobileAnswer 409 @{ error = (Tx 'Esa sesi\u00f3n no acepta comandos: \u00e1brela de nuevo desde el men\u00fa.') } }
+    $line = ($Text -replace '\s+', ' ').Trim()
+    Invoke-VoiceCtl ('type {0} {1}' -f $ProcId, [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($line)))
+    Write-MobileLog "command to ${SessionId}: $(($line -split ' ')[0])"
+    New-MobileAnswer 200 @{ ok = $true }
+}
+
 function Send-MobilePrompt([string]$SessionId, [string]$Text) {
     if (-not (Test-MobileSessionId $SessionId)) { return New-MobileAnswer 400 @{ error = 'bad session' } }
     $Text = $Text.Trim()
     if (-not $Text -or $Text.Length -gt 8000) { return New-MobileAnswer 400 @{ error = 'empty or too long' } }
     $inbox = Read-JsonFile (Join-Path $MobileInboxDir "$SessionId.json")
     if (-not $inbox -or -not $inbox.socket -or -not $inbox.token) { return New-MobileAnswer 409 @{ error = (Tx 'Esa sesi\u00f3n no recibe mensajes: \u00e1brela de nuevo desde el men\u00fa.') } }
+    if ($Text -match $MobileCommandPattern) { return Send-MobileCommand $SessionId ([int]$inbox.pid) $Text }
     $lines = Format-MobileInboxLines ([string]$inbox.token) ("$MobilePromptMark " + $Text)
     try { [ClaudeTray.MobileGate]::SendToInbox([string]$inbox.socket, $lines[0], $lines[1]) }
     catch { Write-MobileLog "prompt to ${SessionId}: $($_.Exception.Message)"; return New-MobileAnswer 409 @{ error = (Tx 'La sesi\u00f3n no responde: puede que se haya cerrado.') } }
@@ -1113,6 +1127,10 @@ function Get-MobilePowerItems {
         MText (Tx 'Negro en todas las pantallas y el brillo al m\u00ednimo; las sesiones, la red y los servidores siguen. En el PC, Esc la quita.') 'muted'
         MButton 'dark-on' (L 'Oscurecer la pantalla') { Start-MobileDarkScreen; Set-HubMessage (L 'Pantalla oscura: el PC sigue trabajando. Esc en el PC la quita.') } -OnPc
     }
+    MCaption 'SONIDO'
+    Initialize-MobileNative
+    $muted = [ClaudeTray.MobileAudio]::Muted
+    MSwitch 'pc-mute' (L 'Silenciar el PC') (Tx 'Todo el sonido del PC, tambi\u00e9n las voces de las sesiones') $muted ([scriptblock]::Create("[ClaudeTray.MobileAudio]::Muted = `$$(-not $muted)"))
     MCaption 'APAGAR'
     $at = $script:Mobile.ShutdownAt
     if ($at -and $at -gt (Get-Date)) {

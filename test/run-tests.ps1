@@ -2345,6 +2345,9 @@ try {
     Assert-Equal 409 (Save-MobileUpload $sid 'a b.png' 'hola' ([byte[]](1, 2, 3))).Status 'mobile: a closed session answers that it does not respond'
     Assert-Equal 3 @(Get-ChildItem -LiteralPath (Join-Path $mobileRoot "uploads\$sid") -Filter '*-a_b.png')[0].Length 'mobile: the upload is kept on disk with its bytes'
 
+    Assert-Equal 'True|True|False|False' ("{0}|{1}|{2}|{3}" -f ('/clear' -match $MobileCommandPattern), ('/goal tests pass' -match $MobileCommandPattern), ('/goals' -match $MobileCommandPattern), ('/model' -match $MobileCommandPattern)) 'mobile: only /goal and /clear are typed as commands'
+    Assert-Equal 'acepta comandos' ([regex]::Match([string](Send-MobilePrompt $sid '/goal x').Body.error, 'acepta comandos').Value) 'mobile: a command to a session without its claude process is refused'
+
     $inbox = Format-MobileInboxLines 'tok' 'hola "mundo"'
     Assert-Equal 'auth|tok' ("{0}|{1}" -f ($inbox[0] | ConvertFrom-Json).type, ($inbox[0] | ConvertFrom-Json).token) 'mobile: the inbox auth line'
     Assert-Equal 'user|user|hola "mundo"' ("{0}|{1}|{2}" -f ($inbox[1] | ConvertFrom-Json).type, ($inbox[1] | ConvertFrom-Json).message.role, ($inbox[1] | ConvertFrom-Json).message.content) 'mobile: the inbox message line'

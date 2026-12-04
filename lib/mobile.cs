@@ -49,6 +49,60 @@ namespace ClaudeTray
         public static void KeepAwake(bool on) { SetThreadExecutionState(on ? 0x80000003u : 0x80000000u); }
     }
 
+    // The PC's sound on or off from the phone (Energia): the mute of the default output, as its key on the keyboard.
+    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
+    class MobileDeviceEnumerator { }
+
+    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMobileDeviceEnumerator
+    {
+        int NotUsed_EnumAudioEndpoints();
+        [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IMobileDevice device);
+    }
+
+    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMobileDevice
+    {
+        [PreserveSig] int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object iface);
+    }
+
+    [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMobileEndpointVolume
+    {
+        int NotUsed_RegisterControlChangeNotify();
+        int NotUsed_UnregisterControlChangeNotify();
+        int NotUsed_GetChannelCount();
+        int NotUsed_SetMasterVolumeLevel();
+        int NotUsed_SetMasterVolumeLevelScalar();
+        int NotUsed_GetMasterVolumeLevel();
+        int NotUsed_GetMasterVolumeLevelScalar();
+        int NotUsed_SetChannelVolumeLevel();
+        int NotUsed_SetChannelVolumeLevelScalar();
+        int NotUsed_GetChannelVolumeLevel();
+        int NotUsed_GetChannelVolumeLevelScalar();
+        [PreserveSig] int SetMute(bool mute, ref Guid eventContext);
+        [PreserveSig] int GetMute(out bool mute);
+    }
+
+    public static class MobileAudio
+    {
+        static IMobileEndpointVolume Endpoint()
+        {
+            IMobileDevice device;
+            if (((IMobileDeviceEnumerator)new MobileDeviceEnumerator()).GetDefaultAudioEndpoint(0 /* eRender */, 1 /* eMultimedia */, out device) != 0) return null;
+            Guid iid = typeof(IMobileEndpointVolume).GUID;
+            object volume;
+            return device.Activate(ref iid, 23 /* CLSCTX_ALL */, IntPtr.Zero, out volume) == 0 ? (IMobileEndpointVolume)volume : null;
+        }
+
+        // False with no output device too: there is nothing to unmute then.
+        public static bool Muted
+        {
+            get { var e = Endpoint(); bool mute; return e != null && e.GetMute(out mute) == 0 && mute; }
+            set { var e = Endpoint(); if (e == null) throw new InvalidOperationException("no sound output"); Guid none = Guid.Empty; Marshal.ThrowExceptionForHR(e.SetMute(value, ref none)); }
+        }
+    }
+
     public static class MobileGate
     {
         const int MaxHeaderBytes = 16 * 1024;

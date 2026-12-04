@@ -12,10 +12,12 @@
 #   .\ctl.ps1 session <id> [on|off|parar|repetir [n]|repetir-todo [n]|voz <nombre>|sonido [n]|todo-on|todo-off]
 #                                    lo usa el comando /voz
 #   .\ctl.ps1 probe on|off|report    sonda de eventos de hooks (para investigar /btw)
+#   .\ctl.ps1 type <pid> <base64>    teclea el texto (UTF-8 en base64) y Enter en la consola de ese claude:
+#                                    los /goal y /clear de la app del celular (lib\mobile.ps1)
 param(
     [Parameter(Position = 0)]
     [ValidateSet('status', 'test', 'say', 'stop', 'mute', 'unmute', 'repeat', 'history', 'sessions', 'voices',
-                 'chimes', 'hotkeys', 'session', 'probe')]
+                 'chimes', 'hotkeys', 'session', 'probe', 'type')]
     [string]$Command = 'status',
     [Parameter(Position = 1, ValueFromRemainingArguments = $true)]
     [string[]]$Rest
@@ -143,6 +145,12 @@ switch ($Command) {
     }
     'hotkeys'  { Set-Hotkeys ($Rest -and $Rest[0] -eq 'on') }
     'chimes'   { Show-Chimes $(if ($Rest) { $Rest[0] }) }
+    'type'     {
+        Import-Native
+        $text = $Utf8.GetString([Convert]::FromBase64String("$($Rest[1])"))
+        # Nothing to stdout: Type leaves this process without a console.
+        if (-not [ClaudeVoice.Title]::Type([int]$Rest[0], $text)) { Write-Log "type: could not write to the console of $($Rest[0])" }
+    }
 
     'session' {
         $sid = if ($Rest.Count -gt 0) { $Rest[0] } else { '' }

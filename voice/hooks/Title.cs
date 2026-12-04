@@ -37,6 +37,56 @@ namespace ClaudeVoice
             finally { FreeConsole(); }
         }
 
+        [StructLayout(LayoutKind.Explicit, CharSet = CharSet.Unicode)]
+        struct KeyInput  // INPUT_RECORD holding a KEY_EVENT_RECORD
+        {
+            [FieldOffset(0)] public ushort EventType;
+            [FieldOffset(4)] public int KeyDown;
+            [FieldOffset(8)] public ushort RepeatCount;
+            [FieldOffset(10)] public ushort VirtualKeyCode;
+            [FieldOffset(12)] public ushort VirtualScanCode;
+            [FieldOffset(14)] public char Char;
+            [FieldOffset(16)] public uint ControlKeyState;
+        }
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool WriteConsoleInputW(IntPtr handle, KeyInput[] records, int length, out int written);
+
+        static bool WriteKeys(IntPtr handle, string text, ushort virtualKey)
+        {
+            var records = new System.Collections.Generic.List<KeyInput>();
+            foreach (char c in text)
+            {
+                for (int down = 1; down >= 0; down--)
+                    records.Add(new KeyInput { EventType = 1, KeyDown = down, RepeatCount = 1, VirtualKeyCode = virtualKey, Char = c });
+            }
+            int written;
+            return WriteConsoleInputW(handle, records.ToArray(), records.Count, out written) && written == records.Count;
+        }
+
+        // Types $text and Enter into the console of process $pid (the session's claude), as its keyboard would: the
+        // phone's /goal and /clear, which Claude Code's inbox would only deliver as a peer's message.
+        public static bool Type(int pid, string text)
+        {
+            StringBuilder clean = new StringBuilder();
+            foreach (char c in text ?? "") { if (!char.IsControl(c)) clean.Append(c); }
+            FreeConsole();
+            if (!AttachConsole(pid)) return false;
+            try
+            {
+                IntPtr handle = CreateFile("CONIN$", 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+                if (handle == new IntPtr(-1)) return false;
+                try
+                {
+                    if (!WriteKeys(handle, clean.ToString(), 0)) return false;
+                    // Enter on its own read: in the same one as the text, Claude Code takes it as a pasted newline.
+                    System.Threading.Thread.Sleep(500);
+                    return WriteKeys(handle, "\r", 0x0D);
+                }
+                finally { CloseHandle(handle); }
+            }
+            finally { FreeConsole(); }
+        }
+
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         struct ProcessEntry
         {
