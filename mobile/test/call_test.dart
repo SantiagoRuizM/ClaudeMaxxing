@@ -91,6 +91,20 @@ void main() {
     expect(icon(), 'ic_stat_egg');
   });
 
+  test('answering a ring reads what the session just said, not the hello', () async {
+    await call.hangUp();
+    api.items = [
+      {'role': 'assistant', 'text': '🔊 Viejo.'},
+      {'role': 'user', 'text': 'sigue'},
+      {'role': 'assistant', 'text': 'Hecho.\n🔊 ¿Lo subo?'},
+    ];
+    expect(await call.start(api, 's', 'Sofía', answering: true), isTrue);
+    await event('ready');
+    expect(call.said, '¿Lo subo?');
+    await said();
+    expect(call.phase, CallPhase.listening, reason: 'a question opens the microphone');
+  });
+
   test('callReply: the last spoken line, whether proposal or question', () {
     expect(callReply('sigo trabajando'), isNull);
     expect(callReply('🔊 una\ntexto\n**🔊 Listo, `todo` pasa.**')!.text, 'Listo, todo pasa.');

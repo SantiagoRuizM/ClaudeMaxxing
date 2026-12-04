@@ -56,6 +56,7 @@ class Call extends ChangeNotifier {
   bool _readingReply = false;
   bool _proposalHeard = false;
   bool _offline = false;
+  bool _answering = false; // a ring answered: its first answer's last 🔊 line is read instead of the hello
   DateTime _since = DateTime.now();
   String _lastText = '';
   String? _unsent;
@@ -75,13 +76,14 @@ class Call extends ChangeNotifier {
         CallPhase.ready => canAccept ? S.callDecide : working ? S.callWorking : S.callReady,
       };
 
-  /// False when Android didn't give the microphone.
-  Future<bool> start(Api api, String id, String sessionName) async {
+  /// False when Android didn't give the microphone. Answering a ring starts by reading what the session just said.
+  Future<bool> start(Api api, String id, String sessionName, {bool answering = false}) async {
     if (active) return true;
     final generation = ++_generation;
     _api = api;
     session = id;
     name = sessionName;
+    _answering = answering;
     said = heard = _lastText = '';
     headset = working = failed = false;
     _polling = _noted = _listenNext = _endNext = _readingReply = _proposalHeard = _offline = false;
@@ -146,7 +148,11 @@ class Call extends ChangeNotifier {
     switch (call.method) {
       case 'ready':
         if (phase != CallPhase.starting) return;
-        _say(S.callHello(name), listen: true);
+        if (_answering) {
+          _set(CallPhase.ready);
+        } else {
+          _say(S.callHello(name), listen: true);
+        }
         // The transcript's end now: only what comes after it is read aloud.
         unawaited(poll());
         _timer = Timer.periodic(_pollEvery, (_) => poll());
@@ -297,6 +303,16 @@ class Call extends ChangeNotifier {
       // A send may have set it meanwhile: this answer is then older than that.
       if (_offset != before) return;
       _offset = (answer['offset'] as num?)?.toInt() ?? before;
+      if (before < 0 && _answering) {
+        _answering = false;
+        final items = (answer['items'] as List? ?? []).cast<Map>().where((i) => i['role'] == 'assistant');
+        final reply = items.isEmpty ? null : callReply('${items.last['text']}');
+        if (reply == null) {
+          _say(S.callHello(name), listen: true);
+        } else {
+          _read(reply);
+        }
+      }
       // The first answer and a rewritten transcript bring old messages: those are not read aloud.
       if (before >= 0 && !(answer['reset'] == true && before > 0)) {
         for (final item in (answer['items'] as List? ?? []).cast<Map>()) {

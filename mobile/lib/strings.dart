@@ -91,6 +91,16 @@ class S {
   static String get updateLater => t('Después', 'Later');
   static String get updateDownload => t('Descargar', 'Download');
   static String get updateFailed => t('No se pudo abrir la descarga.', 'Could not open the download.');
+  static String get ringOn => t('Te llamo cuando un agente hable', "I'll call you when an agent speaks");
+  static String get ringOff => t('Llamarme cuando un agente hable', 'Call me when an agent speaks');
+  static String get ringOnHelp => t('Cuando un agente termine y hable en el PC, el celular sonará como una llamada. Contesta y te lee lo que dijo.',
+      'When an agent finishes and speaks on the PC, the phone rings like a call. Answer and it reads you what it said.');
+  static String get ringOffHelp => t('Ya no te llamo cuando un agente hable.', "I won't call you when an agent speaks anymore.");
+  static String get ringChannel => t('Llamadas de los agentes', "Agents' calls");
+  static String get ringText => t('Terminó y habló en el PC', 'Finished and spoke on the PC');
+  static String ringTitle(String name) => t('$name te llama', '$name is calling');
+  static String get answer => t('Contestar', 'Answer');
+  static String get decline => t('Rechazar', 'Decline');
   static String get callTitle => t('Llamada', 'Call');
   static String get callSession => t('Llamar a esta sesión', 'Call this session');
   static String get backToCall => t('Volver a la llamada', 'Back to the call');

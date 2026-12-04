@@ -17,6 +17,7 @@ import 'eggs.dart';
 import 'items.dart';
 import 'logic.dart';
 import 'notify.dart';
+import 'store.dart';
 import 'strings.dart';
 import 'voices.dart';
 
@@ -38,12 +39,17 @@ class _HomePagerState extends State<HomePager> {
   String _error = '';
   int _page = 0;
   Timer? _timer;
+  bool _ring = false; // call me when an agent speaks
 
   List<Map<String, dynamic>> get _sessions => (_state?['sessions'] as List? ?? []).cast<Map<String, dynamic>>();
 
   @override
   void initState() {
     super.initState();
+    unawaited(readSetting(_ringKey).then((v) {
+      if (mounted) setState(() => _ring = v == 'true');
+    }));
+    SessionNotification.instance.onAnswer = _answer;
     SessionNotification.instance.update(_api, []);
     VoiceStore.instance.open(widget.pc);
     _refresh();
@@ -67,9 +73,42 @@ class _HomePagerState extends State<HomePager> {
   @override
   void dispose() {
     _timer?.cancel();
+    if (SessionNotification.instance.onAnswer == _answer) SessionNotification.instance.onAnswer = null;
     SessionNotification.instance.stop();
     _pages.dispose();
     super.dispose();
+  }
+
+  static const _ringKey = 'ringOnSpeech';
+
+  Future<void> _toggleRing() async {
+    final on = !_ring;
+    setState(() => _ring = on);
+    await writeSetting(_ringKey, '$on');
+    if (on) await SessionNotification.instance.requestPermission();
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(on ? S.ringOnHelp : S.ringOffHelp)));
+  }
+
+  /// A ring answered: the call with that session starts by reading what it said.
+  Future<void> _answer(String id) async {
+    // The call's microphone only starts with the app on screen, and the tap is still bringing it there.
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      final resumed = Completer<void>();
+      final listener = AppLifecycleListener(onResume: resumed.complete);
+      await resumed.future.timeout(const Duration(seconds: 10), onTimeout: () {});
+      listener.dispose();
+    }
+    final session = _sessions.where((s) => '${s['id']}' == id).firstOrNull;
+    if (!mounted || session == null) return;
+    final call = Call.instance;
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final color = hexColor('${session['color']}') ?? Theme.of(context).colorScheme.primary;
+    if (!call.active && !await call.start(_api, id, '${session['name']}', answering: true)) {
+      messenger.showSnackBar(SnackBar(content: Text(S.callFailed)));
+      return;
+    }
+    if (mounted) await navigator.push(MaterialPageRoute<void>(builder: (_) => CallPage(color: color)));
   }
 
   Future<void> _refresh({bool force = false}) async {
@@ -80,6 +119,15 @@ class _HomePagerState extends State<HomePager> {
       final before = _sessions.map((s) => '${s['id']}').toList();
       final after = (state['sessions'] as List? ?? []).map((s) => '${(s as Map)['id']}').toList();
       final page = pageAfterChange(before, after, _page);
+      if (_ring && _state != null && !Call.instance.active) {
+        final was = {for (final s in _sessions) '${s['id']}': '${s['state']}'};
+        for (final s in (state['sessions'] as List? ?? []).cast<Map>()) {
+          // shortcut: seen by the 3-second poll, so a line spoken in under 3 s may not ring; push from the PC if that bites.
+          if (s['state'] == 'speaking' && was['${s['id']}'] != 'speaking' && s['canWrite'] == true) {
+            unawaited(SessionNotification.instance.ring('${s['id']}', '${s['name']}'));
+          }
+        }
+      }
       // A PC from before the symbols only has the egg.
       EggCache.use(api.pc.pin, '${state['symbol'] ?? 'egg'}');
       setState(() {
@@ -138,6 +186,12 @@ class _HomePagerState extends State<HomePager> {
           ],
         ]),
         actions: [
+          IconButton(
+            tooltip: _ring ? S.ringOn : S.ringOff,
+            onPressed: _toggleRing,
+            icon: Icon(_ring ? Icons.ring_volume : Icons.ring_volume_outlined),
+            color: _ring ? theme.colorScheme.primary : null,
+          ),
           IconButton(
             tooltip: S.voiceNotes,
             icon: const Icon(Icons.headphones_outlined),

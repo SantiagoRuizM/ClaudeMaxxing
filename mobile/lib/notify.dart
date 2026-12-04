@@ -45,9 +45,12 @@ class SessionNotification {
   Future<bool> _initialize() async {
     if (!Platform.isAndroid) return false;
     try {
-      await _plugin.initialize(const InitializationSettings(
-        android: AndroidInitializationSettings('ic_launcher_monochrome'),
-      ));
+      await _plugin.initialize(
+        const InitializationSettings(
+          android: AndroidInitializationSettings('ic_launcher_monochrome'),
+        ),
+        onDidReceiveNotificationResponse: _responded,
+      );
       if (await notificationsPermissionRequested()) {
         return await _android?.areNotificationsEnabled() == true;
       }
@@ -57,6 +60,50 @@ class SessionNotification {
     } catch (error) {
       debugPrint('Notification initialization failed: $error');
       return false;
+    }
+  }
+
+  static const _ringId = 3; // 2 is the call's (CallService.kt)
+  static const _decline = 'decline';
+
+  /// The session whose ring was answered (its button or the notification itself).
+  void Function(String session)? onAnswer;
+
+  void _responded(NotificationResponse response) {
+    final session = response.payload;
+    if (response.id == _ringId && response.actionId != _decline && session != null) onAnswer?.call(session);
+  }
+
+  /// Rings like a phone call because a session spoke on the PC; answering opens the app and the call.
+  Future<void> ring(String session, String name) async {
+    if (!Platform.isAndroid || !await requestPermission()) return;
+    try {
+      await _plugin.show(
+        _ringId,
+        S.ringTitle(name),
+        S.ringText,
+        NotificationDetails(
+          android: AndroidNotificationDetails(
+            'agent_ring',
+            S.ringChannel,
+            icon: statusIcon(_symbol),
+            importance: Importance.max,
+            priority: Priority.max,
+            category: AndroidNotificationCategory.call,
+            sound: const UriAndroidNotificationSound('content://settings/system/ringtone'),
+            audioAttributesUsage: AudioAttributesUsage.notificationRingtone,
+            additionalFlags: Int32List.fromList([4]), // FLAG_INSISTENT: rings until answered or timed out
+            timeoutAfter: 30000,
+            actions: [
+              AndroidNotificationAction('answer', S.answer, showsUserInterface: true),
+              AndroidNotificationAction(_decline, S.decline),
+            ],
+          ),
+        ),
+        payload: session,
+      );
+    } catch (error) {
+      debugPrint('Ring failed: $error');
     }
   }
 
