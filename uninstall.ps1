@@ -88,6 +88,7 @@ Write-Host "Peek: $(Uninstall-PeekSettings (Join-Path $env:USERPROFILE '.claude\
 Write-Host "Theme: $(Uninstall-ThemeSettings (Join-Path $env:USERPROFILE '.claude\settings.json') (Join-Path $InstallDir 'theme'))"
 Write-Host "Maxx Whip: $(Uninstall-PeekSettings (Join-Path $env:USERPROFILE '.claude\settings.json') (Join-Path $InstallDir 'whip'))"
 Write-Host "PDF: $(Uninstall-PeekSettings (Join-Path $env:USERPROFILE '.claude\settings.json') (Join-Path $InstallDir 'pdf'))"
+try { Set-ClaudeShipPrRule $false; Write-Host 'Claude Ship: PR rule removed from ~/.claude/CLAUDE.md' } catch { Write-Host "Claude Ship: $($_.Exception.Message)" }
 # The catalog: the skill copies it made (marked) and the MCP servers it added (catalog-applied.json); yours stay.
 $none = @{ skills = @{}; mcp = @{} }
 $catalogTargets = Get-CatalogTargets

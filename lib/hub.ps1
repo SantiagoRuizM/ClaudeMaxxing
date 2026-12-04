@@ -2370,18 +2370,18 @@ function Draw-HubCodeSection($G, $Map, $Hover, [int]$X0, [int]$Inner) {
     else { Draw-HubPolicyNote $G (New-Rect $X0 $fy $Inner (Px 84)) 'Modelos gratis con FreeLLMAPI' (Tx 'Apagado por la pol\u00edtica de la empresa: las sesiones usan solo el plan de Claude, sin enviar prompts a proveedores de terceros.') }
     $shipY = $fy + (Px 98)
     Draw-HubShipCard $G $Map $Hover $X0 $shipY $Inner
-    $script:Hub.CodeBottom = $shipY + (Px 204) - $dy
+    $script:Hub.CodeBottom = $shipY + (Px 250) - $dy
 }
 
 # Claude Ship (lib\catalog.ps1): /ship and /steward on or off for every session of this user, and the link to the
-# organization's settings: a caption and a card, 204 px in all.
+# organization's settings: a caption and a card, 250 px in all.
 function Draw-HubShipCard($G, $Map, $Hover, [int]$X0, [int]$Y, [int]$Inner) {
     $P = $script:Palette
     $F = $script:Fonts
     $c = $script:Hub.Cache
     $s = $c.Ship
     Draw-HubCaption $G 'CLAUDE SHIP' $X0 $Y $Inner (Tx 'commit, PR y revisi\u00f3n en GitHub')
-    $card = New-Rect $X0 ($Y + (Px 22)) $Inner (Px 182)
+    $card = New-Rect $X0 ($Y + (Px 22)) $Inner (Px 228)
     Draw-HubCard $G $card
     if (-not $s) { return }
     $rowX = $card.X + (Px 6)
@@ -2393,10 +2393,12 @@ function Draw-HubShipCard($G, $Map, $Hover, [int]$X0, [int]$Y, [int]$Inner) {
     Draw-HubToggleRow $G $Map $Hover 'ship-all' (New-Rect $rowX ($card.Y + (Px 6)) $rowW (Px 42)) 'Claude Ship en las sesiones (/ship y /steward)' $sub ([bool]$s.Enabled) ([scriptblock]::Create("Set-HubShip all `$$(-not $s.Enabled)"))
     Draw-HubToggleRow $G $Map $Hover 'ship-ship' (New-Rect $rowX ($card.Y + (Px 52)) $rowW (Px 42)) '/ship' (Tx 'Commitea, sube la rama, abre el PR a tu nombre y lo revisa con /code-review.') ([bool]$s.Ship) ([scriptblock]::Create("Set-HubShip ship `$$(-not $s.Ship)")) ([bool]$s.Enabled)
     Draw-HubToggleRow $G $Map $Hover 'ship-steward' (New-Rect $rowX ($card.Y + (Px 98)) $rowW (Px 42)) '/steward' (Tx 'Vigila tu PR: checks, conflictos y comentarios. En Windows sin WSL no arranca.') ([bool]$s.Steward) ([scriptblock]::Create("Set-HubShip steward `$$(-not $s.Steward)")) ([bool]$s.Enabled)
+    # Not tied to the switch above: without the built-in /ship (Pro, Max), the rule has Claude follow the same steps.
+    Draw-HubToggleRow $G $Map $Hover 'ship-prs' (New-Rect $rowX ($card.Y + (Px 144)) $rowW (Px 42)) 'PRs con las convenciones de Claude Ship' (Tx 'Claude abre el PR como /ship cuando se lo pidas; el merge sigue siendo tuyo. Va en tu CLAUDE.md.') ([bool]$s.Prs) ([scriptblock]::Create("Set-HubShip prs `$$(-not $s.Prs)"))
     $label = Tx 'Ajustes de la organizaci\u00f3n'
     $bw = (Get-PillWidth $label) + (Px 12)
-    Draw-Text $G (Tx 'Code Review, PR Steward y Approvals se configuran en claude.ai.') $F.Small $P.Muted ($card.X + (Px 16)) ($card.Y + (Px 148)) ($card.Width - $bw - (Px 40)) (Px 26)
-    Draw-PillButton $G $Map $Hover 'ship-admin' (New-Rect ($card.Right - (Px 16) - $bw) ($card.Y + (Px 146)) $bw (Px 28)) $label { Start-Process $ShipAdminUrl }
+    Draw-Text $G (Tx 'Code Review, PR Steward y Approvals se configuran en claude.ai.') $F.Small $P.Muted ($card.X + (Px 16)) ($card.Y + (Px 194)) ($card.Width - $bw - (Px 40)) (Px 26)
+    Draw-PillButton $G $Map $Hover 'ship-admin' (New-Rect ($card.Right - (Px 16) - $bw) ($card.Y + (Px 192)) $bw (Px 28)) $label { Start-Process $ShipAdminUrl }
 }
 
 function Set-HubShip([string]$What, [bool]$On) {
@@ -2406,6 +2408,7 @@ function Set-HubShip([string]$What, [bool]$On) {
             'all'     { Set-ClaudeShipEnabled $On }
             'ship'    { Set-CatalogSkillOff 'ship-local' (-not $On) }
             'steward' { Set-CatalogSkillOff 'steward' (-not $On) }
+            'prs'     { Set-ClaudeShipPrRule $On }
         }
     } catch { Set-HubMessage ((L 'No se pudo guardar: ') + $_.Exception.Message) -Failed; return }
     $script:Hub.Cache.Ship = Get-ClaudeShipState
@@ -3197,7 +3200,7 @@ function Set-HubPreview {
     $c.Activity = [pscustomobject]@{ Open = 36000; Busy = 22000 }
     $c.ContextMode = [pscustomobject]@{ Installed = $true; Enabled = $true }
     $c.MaxxStatus = $null
-    $c.Ship = [pscustomobject]@{ Enabled = $true; Ship = $true; Steward = $false; Own = $true }
+    $c.Ship = [pscustomobject]@{ Enabled = $true; Ship = $true; Steward = $false; Own = $true; Prs = $true }
     $c.ClaudeVersion = [version]'2.1.340'
     # Skills y MCP: one package installed, one installing, one not.
     $c.MaxxStatus = [pscustomobject]@{ action = 'pack-install'; plugin = 'mcp-server-dev@claude-plugins-official'; state = 'running'; message = ''; at = $now.ToString('o') }

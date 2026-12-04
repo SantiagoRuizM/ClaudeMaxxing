@@ -278,7 +278,7 @@ $ShipEnvVar = 'CLAUDE_CODE_DISABLE_SHIP'
 $ShipMinVersion = [version]'2.1.331'
 $ShipAdminUrl = 'https://claude.ai/admin-settings/claude-ship'
 
-function Get-ClaudeShipState([string]$SettingsPath = $ClaudeSettingsFile, [string]$SkillsDir = (Join-Path $env:USERPROFILE '.claude\skills')) {
+function Get-ClaudeShipState([string]$SettingsPath = $ClaudeSettingsFile, [string]$SkillsDir = (Join-Path $env:USERPROFILE '.claude\skills'), [string]$MemoryPath = $ClaudeMemoryFile) {
     $saved = Read-JsonFile $SettingsPath
     $off = Get-CatalogSkillOff $SettingsPath
     [pscustomobject]@{
@@ -287,7 +287,33 @@ function Get-ClaudeShipState([string]$SettingsPath = $ClaudeSettingsFile, [strin
         Steward = $off -notcontains 'steward'
         # A skill of yours named ship is not loaded while the built-in /ship is on.
         Own = Test-Path -LiteralPath (Join-Path $SkillsDir 'ship\SKILL.md')
+        Prs = Test-ClaudeShipPrRule $MemoryPath
     }
+}
+
+# PRs the Claude Ship way, in every session and project: a marked block in the user's ~/.claude/CLAUDE.md with the
+# rule in lib\ship-pr-rule.md (/ship when Claude Code has it, else the same steps with git and gh; the merge stays the
+# user's). Plans without the built-in /ship (Pro, Max) get the same conventions. Off removes only the block.
+$ClaudeMemoryFile = Join-Path $env:USERPROFILE '.claude\CLAUDE.md'
+$ShipPrBegin = '<!-- >>> ClaudeMaxxing: PRs con Claude Ship (ClaudeMaxxing > Claude Code) -->'
+$ShipPrEnd = '<!-- <<< ClaudeMaxxing: PRs con Claude Ship -->'
+$ShipPrRuleFile = Join-Path $PSScriptRoot 'ship-pr-rule.md'
+
+function Test-ClaudeShipPrRule([string]$Path = $ClaudeMemoryFile) {
+    (Test-Path -LiteralPath $Path) -and [IO.File]::ReadAllText($Path).Contains($ShipPrBegin)
+}
+
+function Set-ClaudeShipPrRule([bool]$On, [string]$Path = $ClaudeMemoryFile, [string]$RuleFile = $ShipPrRuleFile) {
+    $utf8 = New-Object Text.UTF8Encoding $false
+    $text = if (Test-Path -LiteralPath $Path) { [IO.File]::ReadAllText($Path, $utf8) } else { '' }
+    $nl = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $new = [regex]::Replace($text, '(\r?\n)*' + [regex]::Escape($ShipPrBegin) + '[\s\S]*?' + [regex]::Escape($ShipPrEnd) + '\r?\n?', '')
+    if ($new -ne $text -and $new.Trim()) { $new = $new.TrimEnd() + $nl }
+    if ($On) {
+        $rule = ([IO.File]::ReadAllText($RuleFile, $utf8).Trim() -replace '\r?\n', $nl)
+        $new = $(if ($new.Trim()) { $new.TrimEnd() + $nl + $nl } else { '' }) + $ShipPrBegin + $nl + $rule + $nl + $ShipPrEnd + $nl
+    }
+    if ($new -ne $text) { Write-SettingsText $Path $new }
 }
 
 # The version Claude Code last ran here, from ~/.claude.json (no claude process to start).

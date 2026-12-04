@@ -1492,6 +1492,8 @@
     "Vigila tu PR: checks, conflictos y comentarios. En Windows sin WSL no arranca.": "Watches your PR: checks, conflicts and comments. Does not start on Windows without WSL.",
     "Ajustes de la organización": "Organization settings",
     "Code Review, PR Steward y Approvals se configuran en claude.ai.": "Code Review, PR Steward and Approvals are set up on claude.ai.",
-    "Listo: se aplica en las sesiones que abras desde ahora.": "Done: it applies to the sessions you open from now on."
+    "Listo: se aplica en las sesiones que abras desde ahora.": "Done: it applies to the sessions you open from now on.",
+    "PRs con las convenciones de Claude Ship": "PRs with Claude Ship's conventions",
+    "Claude abre el PR como /ship cuando se lo pidas; el merge sigue siendo tuyo. Va en tu CLAUDE.md.": "Claude opens the PR like /ship when you ask; merging stays yours. Written in your CLAUDE.md."
   }
 }

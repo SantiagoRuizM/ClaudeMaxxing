@@ -1136,7 +1136,16 @@ try {
 
     # Claude Ship: the env switch keeps the other variables; ship-local and steward go through skillOverrides.
     Write-SkillFixture "$catHome\settings.json" "{`n  `"env`": { `"A`": `"1`" },`n  `"model`": `"opus`"`n}"
-    Assert-Equal 'True|True|True|False' ((Get-ClaudeShipState "$catHome\settings.json" "$catHome\noskills").PSObject.Properties.Value -join '|') 'ship: all on by default'
+    Assert-Equal 'True|True|True|False|False' ((Get-ClaudeShipState "$catHome\settings.json" "$catHome\noskills" "$catHome\nomemory.md").PSObject.Properties.Value -join '|') 'ship: all on by default, no PR rule'
+    # The PR rule: a marked block at the end of CLAUDE.md, the rest kept; off leaves the file as it was.
+    $memory = "# Mine`r`n`r`n- one rule`r`n"
+    [IO.File]::WriteAllText("$catHome\CLAUDE.md", $memory)
+    Set-ClaudeShipPrRule $true "$catHome\CLAUDE.md"
+    Set-ClaudeShipPrRule $true "$catHome\CLAUDE.md"
+    $withRule = [IO.File]::ReadAllText("$catHome\CLAUDE.md")
+    Assert-Equal 'True|1|True|True' ("{0}|{1}|{2}|{3}" -f $withRule.StartsWith("# Mine`r`n`r`n- one rule`r`n`r`n$ShipPrBegin"), ([regex]::Matches($withRule, [regex]::Escape($ShipPrBegin))).Count, $withRule.Contains('Nunca hagas merge'), (Test-ClaudeShipPrRule "$catHome\CLAUDE.md")) 'ship: the PR rule goes once at the end, in the file''s line endings'
+    Set-ClaudeShipPrRule $false "$catHome\CLAUDE.md"
+    Assert-Equal $memory ([IO.File]::ReadAllText("$catHome\CLAUDE.md")) 'ship: off removes only the PR rule'
     Set-ClaudeShipEnabled $false "$catHome\settings.json"
     Set-CatalogSkillOff 'steward' $true "$catHome\settings.json"
     $ship = Get-ClaudeShipState "$catHome\settings.json" "$catHome\noskills"
