@@ -15,7 +15,7 @@ try {
     if ($inboxPipe -and $env:CLAUDE_CODE_MESSAGING_TOKEN -and "$($evt.session_id)" -match '^[0-9a-fA-F-]{36}$') {
         $inboxDir = Join-Path $env:USERPROFILE '.claude\usage-tray\mobile\inbox'
         if (-not (Test-Path -LiteralPath $inboxDir)) { New-Item -ItemType Directory -Force -Path $inboxDir | Out-Null }
-        # And claude's process: the phone's /goal and /clear are typed into its console (ctl.ps1 type).
+        # And claude's process: the phone's messages are typed into its console (ctl.ps1 type).
         $claudePid = 0
         try { Import-Native; $claudePid = [ClaudeVoice.Title]::FindAncestor($PID, 'claude', 6) } catch { }
         $inboxJson = ConvertTo-Json -InputObject ([ordered]@{ socket = $inboxPipe; token = $env:CLAUDE_CODE_MESSAGING_TOKEN; pid = $claudePid }) -Compress

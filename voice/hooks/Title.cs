@@ -64,7 +64,7 @@ namespace ClaudeVoice
         }
 
         // Types $text and Enter into the console of process $pid (the session's claude), as its keyboard would: the
-        // phone's /goal and /clear, which Claude Code's inbox would only deliver as a peer's message.
+        // phone's messages, which Claude Code's inbox would only deliver as a peer's message.
         public static bool Type(int pid, string text)
         {
             StringBuilder clean = new StringBuilder();

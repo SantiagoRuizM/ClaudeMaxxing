@@ -7,9 +7,9 @@
 # buttons, meters), already translated, so the app only draws them. An item's action is one of the scriptblocks
 # this file registered while describing the section: the phone sends its id, never code.
 #
-# Writing to a session goes through Claude Code's cross-session inbox, a named pipe per session: the voice plugin's
-# SessionStart hook (voice\hooks\on-start.ps1) leaves its path and token in mobile\inbox\<session id>.json.
-# The session sees the text as a message from another session: it can steer the work, never approve a permission.
+# Writing to a session: the voice plugin's SessionStart hook (voice\hooks\on-start.ps1) leaves claude's pid and its
+# cross-session inbox (pipe and token) in mobile\inbox\<session id>.json. The text is typed into claude's console, as
+# the user's prompt; the inbox, where the session sees it as another session's message, only when there is no pid.
 #
 # Each paired phone keeps a random token; only its SHA-256 is stored (mobile\devices.json). Revoking deletes it.
 
@@ -751,16 +751,25 @@ function Format-MobileInboxLines([string]$Token, [string]$Text) {
     , @($auth, $message)
 }
 
-# The Claude Code commands the phone may run: the inbox would deliver them as a peer's message, so they are typed into
-# the session's console (voice\ctl.ps1 type). None that opens a menu: nobody could answer it from the phone.
+# The Claude Code commands the phone may run. None that opens a menu: nobody could answer it from the phone.
 $MobileCommandPattern = '^/(goal|clear)(\s|$)'
 
-function Send-MobileCommand([string]$SessionId, [int]$ProcId, [string]$Text) {
-    $proc = if ($ProcId) { Get-Process -Id $ProcId -ErrorAction SilentlyContinue }
-    if (-not $proc -or $proc.ProcessName -notlike 'claude*') { return New-MobileAnswer 409 @{ error = (Tx 'Esa sesi\u00f3n no acepta comandos: \u00e1brela de nuevo desde el men\u00fa.') } }
+# The phone's text is typed into the session's console (voice\ctl.ps1 type), so it arrives as the user's own prompt:
+# through the inbox Claude Code wraps it as another session's message, and Claude won't take the user's decisions
+# from it. One line: Enter would send the rest. Never while a menu waits (a permission, a question): its Enter would
+# answer it, so the text goes through the inbox then.
+# A menu waits while the mark of voice\hooks\on-permission.ps1 is newer than the transcript it names (answering writes).
+function Test-MobileMenuOpen([string]$SessionId) {
+    $mark = Get-Item -LiteralPath (Join-Path $MobileInboxDir "$SessionId.menu") -ErrorAction SilentlyContinue
+    if (-not $mark) { return $false }
+    $transcript = Get-Item -LiteralPath ([IO.File]::ReadAllText($mark.FullName).Trim()) -ErrorAction SilentlyContinue
+    -not $transcript -or $transcript.LastWriteTimeUtc -le $mark.LastWriteTimeUtc
+}
+
+function Send-MobileTyped([string]$SessionId, [int]$ProcId, [string]$Text) {
     $line = ($Text -replace '\s+', ' ').Trim()
     Invoke-VoiceCtl ('type {0} {1}' -f $ProcId, [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($line)))
-    Write-MobileLog "command to ${SessionId}: $(($line -split ' ')[0])"
+    Write-MobileLog "typed to ${SessionId}: $(if ($line -match $MobileCommandPattern) { ($line -split ' ')[0] } else { "$($line.Length) chars" })"
     New-MobileAnswer 200 @{ ok = $true }
 }
 
@@ -770,7 +779,13 @@ function Send-MobilePrompt([string]$SessionId, [string]$Text) {
     if (-not $Text -or $Text.Length -gt 8000) { return New-MobileAnswer 400 @{ error = 'empty or too long' } }
     $inbox = Read-JsonFile (Join-Path $MobileInboxDir "$SessionId.json")
     if (-not $inbox -or -not $inbox.socket -or -not $inbox.token) { return New-MobileAnswer 409 @{ error = (Tx 'Esa sesi\u00f3n no recibe mensajes: \u00e1brela de nuevo desde el men\u00fa.') } }
-    if ($Text -match $MobileCommandPattern) { return Send-MobileCommand $SessionId ([int]$inbox.pid) $Text }
+    $proc = if ($inbox.pid) { Get-Process -Id ([int]$inbox.pid) -ErrorAction SilentlyContinue }
+    $typed = $proc -and $proc.ProcessName -like 'claude*' -and -not (Test-MobileMenuOpen $SessionId)
+    $command = $Text -match $MobileCommandPattern
+    if ($command -and -not $typed) { return New-MobileAnswer 409 @{ error = (Tx 'Esa sesi\u00f3n no acepta comandos: \u00e1brela de nuevo desde el men\u00fa.') } }
+    # Other slash commands could open a menu on the PC: those still go through the inbox, as text.
+    if ($typed -and ($command -or -not $Text.StartsWith('/'))) { return Send-MobileTyped $SessionId ([int]$inbox.pid) $Text }
+    # A session opened before its hook saved claude's pid: only the inbox, with its wrapper.
     $lines = Format-MobileInboxLines ([string]$inbox.token) ("$MobilePromptMark " + $Text)
     try { [ClaudeTray.MobileGate]::SendToInbox([string]$inbox.socket, $lines[0], $lines[1]) }
     catch { Write-MobileLog "prompt to ${SessionId}: $($_.Exception.Message)"; return New-MobileAnswer 409 @{ error = (Tx 'La sesi\u00f3n no responde: puede que se haya cerrado.') } }

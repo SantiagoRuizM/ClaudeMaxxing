@@ -25,6 +25,19 @@
         ]
       }
     ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt|elicitation_dialog",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 10,
+            "command": "powershell.exe",
+            "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${CLAUDE_PLUGIN_ROOT}/../hooks/on-permission.ps1"]
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [

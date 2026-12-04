@@ -2347,6 +2347,13 @@ try {
 
     Assert-Equal 'True|True|False|False' ("{0}|{1}|{2}|{3}" -f ('/clear' -match $MobileCommandPattern), ('/goal tests pass' -match $MobileCommandPattern), ('/goals' -match $MobileCommandPattern), ('/model' -match $MobileCommandPattern)) 'mobile: only /goal and /clear are typed as commands'
     Assert-Equal 'acepta comandos' ([regex]::Match([string](Send-MobilePrompt $sid '/goal x').Body.error, 'acepta comandos').Value) 'mobile: a command to a session without its claude process is refused'
+    $menuTranscript = Join-Path $mobileRoot 'menu.jsonl'
+    [IO.File]::WriteAllText($menuTranscript, '{}')
+    [IO.File]::WriteAllText((Join-Path $MobileInboxDir "$sid.menu"), $menuTranscript)
+    (Get-Item -LiteralPath $menuTranscript).LastWriteTimeUtc = (Get-Date).ToUniversalTime().AddMinutes(-1)
+    $menuOpen = Test-MobileMenuOpen $sid
+    (Get-Item -LiteralPath $menuTranscript).LastWriteTimeUtc = (Get-Date).ToUniversalTime().AddMinutes(1)
+    Assert-Equal 'False|True|False' ("{0}|{1}|{2}" -f (Test-MobileMenuOpen ([guid]::NewGuid().ToString())), $menuOpen, (Test-MobileMenuOpen $sid)) 'mobile: a menu waits while its mark is newer than the transcript, so the phone text is not typed into it'
 
     $inbox = Format-MobileInboxLines 'tok' 'hola "mundo"'
     Assert-Equal 'auth|tok' ("{0}|{1}" -f ($inbox[0] | ConvertFrom-Json).type, ($inbox[0] | ConvertFrom-Json).token) 'mobile: the inbox auth line'
