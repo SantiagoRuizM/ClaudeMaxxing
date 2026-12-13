@@ -2204,6 +2204,8 @@ try {
     Assert-Equal 'lib|feat/ambientes' $(($sub = Get-MobileGitPlace (Join-Path $repo 'lib')).folder + '|' + $sub.branch) 'mobile status: a subfolder shows itself, as the statusline does, with the branch found above it'
     $place = Get-MobileGitPlace ((Join-Path $repo '.claude\worktrees\whip-umbral') -replace '\\', '/')
     Assert-Equal 'ClaudeMaxxing|fix/whip-threshold|whip-umbral' ('{0}|{1}|{2}' -f $place.folder, $place.branch, $place.worktree) 'mobile status: in a worktree, the repo folder, its branch and the worktree'
+    $rootPlace = & { $ErrorActionPreference = 'Stop'; try { (Get-MobileGitPlace 'C:\').branch } catch { "error: $_" } }
+    Assert-Equal $true ($rootPlace -notlike 'error*') "mobile status: a session opened in C:\ does not break the panel ($rootPlace)"
     Assert-Equal '1h12m|12m|0m' (((Format-MobileElapsed 0 4320), (Format-MobileElapsed 0 720), (Format-MobileElapsed 100 50)) -join '|') 'mobile status: elapsed like the statusline'
     $MobileStatusDir = Join-Path $mobileRoot 'status'
     New-Item -ItemType Directory -Force -Path $MobileStatusDir | Out-Null

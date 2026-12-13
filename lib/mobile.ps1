@@ -451,7 +451,8 @@ function Get-MobileGitPlace([string]$Dir) {
             $place.branch = if ($ref -match '^ref: refs/heads/(.+)$') { $Matches[1] } else { $ref.Substring(0, [Math]::Min(7, $ref.Length)) }
             break
         }
-        $parent = Split-Path -Parent $d
+        # A drive root ('C:', a session opened in C:\) has no parent: PS 5.1's Split-Path throws there.
+        $parent = try { Split-Path -Parent $d } catch { '' }
         if (-not $parent -or $parent -eq $d) { break }
         $d = $parent
     }
