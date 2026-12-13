@@ -1175,6 +1175,14 @@ try {
 } finally { Remove-Item -LiteralPath $catHome -Recurse -Force -ErrorAction SilentlyContinue }
 Assert-Equal 'claude --session-id 1111 "Usa la skill skill-creator: crea una skill"' (Format-ClaudeCommand 'claude' '1111' '' 'green' '' 'Usa la skill "skill-creator": crea una skill') 'claude command: a first prompt takes the place of /color, without its double quotes'
 Assert-Equal 'claude "uno\; dos"' (Format-ClaudeCommand 'claude' '' '' '' '' 'uno; dos') 'claude command: a ; in the prompt is escaped for wt'
+Assert-Equal 'claude --session-id 1111 --worktree sofia-1111 "/color red"' (Format-ClaudeCommand 'claude' '1111' '' 'red' '' '' 'sofia-1111') 'claude command: a second session in the same repository opens in its own worktree'
+$savedLimitFile = $SessionLimitFile
+$SessionLimitFile = Join-Path ([IO.Path]::GetTempPath()) ('cmx-limit-' + [guid]::NewGuid() + '.json')
+try {
+    $before = Test-SessionWorktrees
+    Set-SessionsPerScreen 4; Set-SessionWorktrees $true; Set-SessionLimit $false
+    Assert-Equal 'False|True|4|False' ('{0}|{1}|{2}|{3}' -f $before, (Test-SessionWorktrees), (Get-SessionsPerScreen), (Test-SessionLimit)) 'sessions: worktrees are off by default, and each switch keeps the others'
+} finally { Remove-Item -LiteralPath $SessionLimitFile -Force -ErrorAction SilentlyContinue; $SessionLimitFile = $savedLimitFile }
 
 # --- Captura a Claude Code (lib\snip.ps1)
 . (Join-Path $TrayRoot 'lib\snip.ps1')

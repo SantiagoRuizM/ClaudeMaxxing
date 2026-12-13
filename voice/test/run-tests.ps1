@@ -350,15 +350,56 @@ Check 'otras sesiones: nada si es la unica' ((Get-OtherSessionsNote 'bbbb-2' 'C:
 # Tras /clear: id nuevo sin origin todavia; la ventana es la sesion 1111... que abrio el menu, y no se lista a si misma.
 $menuId = '11111111-2222-3333-4444-555555555555'
 Write-JsonFile (Join-Path $tray 'sessions.json') @(
-    [pscustomobject]@{ sessionId = $menuId; dir = 'C:\p\Uno'; name = 'Ana' },
+    [pscustomobject]@{ sessionId = $menuId; dir = 'C:\p\Dos'; name = 'Ana' },
     [pscustomobject]@{ sessionId = 'bbbb-2'; dir = 'C:\p\Dos'; name = 'Beto' })
 Write-JsonFile (Join-Path $tray 'eggs.json') ([pscustomobject]@{ $menuId = 'idle'; 'bbbb-2' = 'idle' })
 $fakeClaude = Start-Process cmd -ArgumentList '/c', "ping -n 20 127.0.0.1 >nul & rem --session-id $menuId" -WindowStyle Hidden -PassThru
-try { $note = Get-OtherSessionsNote 'tras-clear-1' 'C:\p\Uno' $tray $fakeClaude.Id }
+try { $note = Get-OtherSessionsNote 'tras-clear-1' 'C:\p\Dos' $tray $fakeClaude.Id }
 finally { Stop-Process -Id $fakeClaude.Id -Force -ErrorAction SilentlyContinue }
 Check 'otras sesiones: tras /clear no se lista a si misma' ($note -match 'Beto' -and $note -notmatch 'Ana') $note
 Write-JsonFile (Join-Path $tray 'eggs.json') ([pscustomobject]@{ 'aaaa-1' = 'idle' })
 Check 'otras sesiones: vacio sin otras vivas' ((Get-OtherSessionsNote 'aaaa-1' 'C:\x' $tray 999999) -eq '') ''
+
+'Mismo repositorio: aviso, worktrees y mensajes'
+# Two repositories, one with a linked worktree as Claude Code makes them (.claude\worktrees\<name>, .git is a file).
+$repoA = Join-Path $env:TEMP 'repos\Alfa'
+$repoB = Join-Path $env:TEMP 'repos\Beta'
+$wt = Join-Path $repoA '.claude\worktrees\gabo-1a2b'
+New-Item -ItemType Directory -Force -Path (Join-Path $repoA '.git\worktrees\gabo-1a2b'), (Join-Path $repoA 'src'), $wt, (Join-Path $repoB '.git') | Out-Null
+[IO.File]::WriteAllText((Join-Path $wt '.git'), ('gitdir: ' + ((Join-Path $repoA '.git\worktrees\gabo-1a2b') -replace '\\', '/') + "`n"))
+Check 'repo: una subcarpeta es su repositorio' ((Get-RepoRoot (Join-Path $repoA 'src\')) -eq $repoA) (Get-RepoRoot (Join-Path $repoA 'src'))
+Check 'repo: un worktree es el repositorio principal' ((Get-RepoRoot ($wt -replace '\\', '/')) -eq $repoA) (Get-RepoRoot $wt)
+Check 'repo: fuera de un repositorio, la carpeta' ((Get-RepoRoot 'C:\p\Nada\') -eq 'C:\p\Nada') (Get-RepoRoot 'C:\p\Nada\')
+$rootRepo = & { $ErrorActionPreference = 'Stop'; try { Get-RepoRoot 'C:\' } catch { "error: $_" } }
+Check 'repo: una sesion en C:\ no rompe el hook (la raiz no tiene padre)' ($rootRepo -eq 'C:') $rootRepo
+Write-JsonFile (Join-Path $tray 'sessions.json') @(
+    [pscustomobject]@{ sessionId = 'aaaa-1'; dir = $repoA; name = 'Ana' },
+    [pscustomobject]@{ sessionId = 'bbbb-2'; dir = $repoA; name = 'Beto' },
+    [pscustomobject]@{ sessionId = 'cccc-3'; dir = $repoB; name = 'Caro' })
+Write-JsonFile (Join-Path $tray 'eggs.json') ([pscustomobject]@{ 'aaaa-1' = 'idle'; 'bbbb-2' = 'idle'; 'cccc-3' = 'idle' })
+$note = Get-OtherSessionsNote 'aaaa-1' $wt $tray 999999
+Check 'otras sesiones: desde un worktree lista las de su repositorio y no las de otro' ($note -match 'Beto' -and $note -notmatch 'Caro') $note
+
+# Claude Code's registry of live sessions (~/.claude/sessions), in a fake profile: this process stands for each one.
+$realProfile = $env:USERPROFILE
+$env:USERPROFILE = Join-Path $env:TEMP 'perfil'
+$reg = Join-Path $env:USERPROFILE '.claude\sessions'
+New-Item -ItemType Directory -Force -Path $reg | Out-Null
+Write-JsonFile (Join-Path $reg '1.json') ([pscustomobject]@{ pid = $PID; cwd = $wt; name = 'Gabo - disenador' })
+Write-JsonFile (Join-Path $reg '2.json') ([pscustomobject]@{ pid = $PID; cwd = $repoB; name = 'Isa - asistente' })
+Write-JsonFile (Join-Path $reg '3.json') ([pscustomobject]@{ pid = 999999; cwd = $repoA; name = 'Isa - asistente' })
+try {
+    Check 'registro: solo las sesiones vivas' (@(Get-LiveClaudeSessions).Count -eq 2) (@(Get-LiveClaudeSessions).Count)
+    $msgHook = "$PSScriptRoot\..\hooks\on-message.ps1"
+    $send = { param($To) "$((ConvertTo-Json -Compress @{ cwd = $repoA; tool_name = 'SendMessage'; tool_input = @{ to = $To; message = 'hola' } }) | powershell.exe -NoProfile -ExecutionPolicy Bypass -File $msgHook)" }
+    $raw = & $send 'Isa - asistente [3fa9c1]'
+    $j = if ($raw) { $raw | ConvertFrom-Json }
+    Check 'mensaje: a otro repositorio se niega (con [ref])' ($j.hookSpecificOutput.permissionDecision -eq 'deny' -and $j.hookSpecificOutput.permissionDecisionReason -match 'otro repositorio') $raw
+    $raw = & $send 'Gabo - disenador'
+    Check 'mensaje: a su worktree del mismo repositorio pasa' ([string]::IsNullOrEmpty($raw)) $raw
+    $raw = & $send 'researcher'
+    Check 'mensaje: a un subagente (no es una sesion) pasa' ([string]::IsNullOrEmpty($raw)) $raw
+} finally { $env:USERPROFILE = $realProfile }
 
 Remove-Item $tmp -Recurse -Force
 Remove-Item $env:TEMP -Recurse -Force -ErrorAction SilentlyContinue

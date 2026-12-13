@@ -386,9 +386,41 @@ function Get-PlanLimitNotice([datetime]$Now = (Get-Date),
     'Se acab' + [char]0x00F3 + " el plan de Claude. Vuelve $when."
 }
 
-# Context for a session's first prompt: the other menu sessions still open (sessions.json from open-session.ps1,
-# kept to the ones the tray shows as live in eggs.json), with their name, role and folder, so this one knows who
-# else is working and leaves their changes alone. Empty when there are none or the tray is not running.
+# The repository a folder belongs to: the folder holding .git, walking up. A linked worktree (.git is a file with
+# "gitdir: <repo>/.git/worktrees/<name>") gives the main repository, so its worktrees count as the same one. Outside a
+# repository, the folder itself. Sessions see and message each other, and get their own worktree, only within one.
+function Get-RepoRoot([string]$Dir) {
+    $start = ($Dir -replace '/', '\').TrimEnd('\')
+    $d = $start
+    while ($d) {
+        $git = Join-Path $d '.git'
+        if (Test-Path -LiteralPath $git -PathType Container) { return $d }
+        if (Test-Path -LiteralPath $git -PathType Leaf) {
+            $gitdir = (([IO.File]::ReadAllLines($git, $Utf8) | Select-Object -First 1) -replace '^gitdir:\s*', '').Trim() -replace '/', '\'
+            $m = [regex]::Match($gitdir, '^(.+)\\\.git\\worktrees\\[^\\]+$')
+            if ($m.Success) { return $m.Groups[1].Value }
+            return $d
+        }
+        # A drive root ('C:', a session opened in C:\) or a UNC root has no parent: PS 5.1's Split-Path throws there.
+        $d = try { Split-Path -Parent $d } catch { '' }
+    }
+    $start
+}
+
+# Every Claude Code session running on this PC, from the menu or not: Claude Code's own registry
+# (~/.claude/sessions/<pid>.json) with the name other sessions message it by and its folder (cwd).
+# shortcut: a file whose pid was reused by another process counts as live; check procStart if that ever matters.
+function Get-LiveClaudeSessions([string]$Dir = (Join-Path $env:USERPROFILE '.claude\sessions')) {
+    foreach ($f in @(Get-ChildItem -LiteralPath $Dir -Filter '*.json' -File -ErrorAction SilentlyContinue)) {
+        $s = Read-JsonFile $f.FullName
+        if ($s -and $s.pid -and $s.cwd -and (Get-Process -Id ([int]$s.pid) -ErrorAction SilentlyContinue)) { $s }
+    }
+}
+
+# Context for a session's first prompt: the other menu sessions still open in its repository (sessions.json from
+# open-session.ps1, kept to the ones the tray shows as live in eggs.json), with their name, role and folder, so this
+# one knows who else is working and leaves their changes alone. Sessions of other repositories are not listed.
+# Empty when there are none or the tray is not running.
 function Get-OtherSessionsNote([string]$SessionId, [string]$Cwd,
         [string]$TrayDir = (Join-Path $env:USERPROFILE '.claude\usage-tray'), [int]$ParentId = $PID) {
     # eggs.json outlives a tray that was killed: it only counts while the tray in tray.pid is running.
@@ -406,18 +438,20 @@ function Get-OtherSessionsNote([string]$SessionId, [string]$Cwd,
     $ownOrigin = Read-JsonFile (Get-SessionFile 'origin' $SessionId)
     # Assigned first: PowerShell 5.1's ConvertFrom-Json sends a JSON array down the pipeline as one object.
     $all = Read-JsonFile (Join-Path $TrayDir 'sessions.json')
+    $ownRepo = Get-RepoRoot $Cwd
     $lines = foreach ($s in @($all)) {
         if (-not $s -or -not $s.sessionId) { continue }
         $key = Get-SessionKey $s.sessionId
         if ($liveKeys -notcontains $s.sessionId -or $key -eq $own -or ($ownOrigin -and $key -eq "$($ownOrigin.origin)")) { continue }
+        if ((Get-RepoRoot "$($s.dir)") -ne $ownRepo) { continue }
         $info = Read-JsonFile (Get-SessionFile 'name' $s.sessionId)
         $who = if ($info -and $info.title) { "$($info.title)" } else { "$($s.name)" }
         $same = if ($Cwd -and "$($s.dir)".TrimEnd('\') -eq $Cwd.TrimEnd('\')) { ', tu misma carpeta' } else { '' }
         '- {0}: {1}{2}' -f $who, $s.dir, $same
     }
     if (-not @($lines).Count) { return '' }
-    "Otras sesiones de Claude Code abiertas en este PC (nombre: carpeta):`n" + (@($lines) -join "`n") +
-        "`nLas que trabajan en tu carpeta pueden tener cambios sin commitear: no los toques ni los commitees. No las saludes ni les escribas salvo que el usuario lo pida."
+    "Otras sesiones de Claude Code abiertas en tu mismo repositorio (nombre: carpeta):`n" + (@($lines) -join "`n") +
+        "`nLas que trabajan en tu carpeta pueden tener cambios sin commitear: no los toques ni los commitees. No las saludes ni les escribas salvo que el usuario lo pida. A las sesiones de otros repositorios no puedes escribirles."
 }
 
 # Borra estado de sesiones viejas para que %TEMP% no crezca sin limite.

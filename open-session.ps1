@@ -55,6 +55,24 @@ function Register-VoiceSession([string]$SessionId, [string]$ColorName) {
     }
 }
 
+# Only with the switch on (Test-SessionWorktrees). With another Claude Code session already live in $Dir's repository (Get-RepoRoot, Get-LiveClaudeSessions in
+# voice\hooks\common.ps1), this one gets its own worktree so their changes never mix: Claude Code makes it in
+# .claude\worktrees\<name> on a new branch, and the work comes back through a PR. Empty outside a repository.
+function Get-SessionWorktree([string]$Dir, [string]$Name, [string]$SessionId) {
+    $voiceLib = Join-Path $TrayRoot 'voice\hooks\common.ps1'
+    if (-not (Test-Path -LiteralPath $voiceLib)) { return '' }
+    & {
+        . $voiceLib
+        $repo = Get-RepoRoot $Dir
+        if (-not (Test-Path -LiteralPath (Join-Path $repo '.git'))) { return '' }
+        if (-not @(Get-LiveClaudeSessions | Where-Object { (Get-RepoRoot "$($_.cwd)") -eq $repo }).Count) { return '' }
+        # "Sofia-1a2b" from "Sofia" with its accent: FormD splits the accent off and the filter drops it.
+        $slug = ("$Name".Normalize([Text.NormalizationForm]::FormD) -replace '[^A-Za-z0-9]', '').ToLowerInvariant()
+        if (-not $slug) { $slug = 'sesion' }
+        '{0}-{1}' -f $slug, $SessionId.Substring(0, 4)
+    }
+}
+
 function Wait-NewWindow([long[]]$Before, [int]$TimeoutMs) {
     $deadline = (Get-Date).AddMilliseconds($TimeoutMs)
     while ((Get-Date) -lt $deadline) {
@@ -97,13 +115,15 @@ try {
     }
     $pluginDir = Join-Path $TrayRoot 'voice\plugin'
     if (-not (Test-Path -LiteralPath (Join-Path $pluginDir '.claude-plugin\plugin.json'))) { $pluginDir = '' }
-    $command = Format-ClaudeCommand $Run $sessionId $pluginDir $color.Name '' $Prompt
+    $worktree = ''
+    if (Test-SessionWorktrees) { try { $worktree = Get-SessionWorktree $Dir "$($identity.name)" $sessionId } catch { Write-SessionLog "worktree: $($_.Exception.Message)" } }
+    $command = Format-ClaudeCommand $Run $sessionId $pluginDir $color.Name '' $Prompt $worktree
     $backend = 'plan'
     try {
         # A company policy can turn FreeLLMAPI off (lib\business.ps1): every session then stays on the Claude plan.
         $free = if (Test-ModuleAllowed (Get-BusinessState) 'freellm') { Get-FreeLlmLaunch } else { [pscustomobject]@{ Prefix = ''; Notice = ''; Settings = '' } }
         $freeNotice = $free.Notice
-        if ($free.Prefix) { $command = $free.Prefix + (Format-ClaudeCommand $Run $sessionId $pluginDir $color.Name $free.Settings $Prompt); $backend = 'freellm' }
+        if ($free.Prefix) { $command = $free.Prefix + (Format-ClaudeCommand $Run $sessionId $pluginDir $color.Name $free.Settings $Prompt $worktree); $backend = 'freellm' }
     } catch {
         Write-SessionLog "freellm: $($_.Exception.Message)"
     }
@@ -139,7 +159,7 @@ try {
     [ClaudeTrayWin]::Activate($hwnd)
     Write-SessionLog ("slot {0} hwnd {1}: target {2},{3} {4}x{5}, frame {6},{7} {8}x{9}, {10} {11} {12}, {13}, {14}" -f $slot, $hwnd,
         $rect.X, $rect.Y, $rect.Width, $rect.Height, $frame[0], $frame[1], ($frame[2] - $frame[0]), ($frame[3] - $frame[1]),
-        $color.Name, $sessionId, $identity.name, $Dir, $backend)
+        $color.Name, $sessionId, $identity.name, $Dir, ($backend + $(if ($worktree) { ", worktree $worktree" })))
 } catch {
     Write-SessionLog "error: $($_.Exception.Message)"
     Show-Notice "No se pudo abrir Claude Code: $($_.Exception.Message)"

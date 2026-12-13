@@ -1496,6 +1496,10 @@
     "PRs con las convenciones de Claude Ship": "PRs with Claude Ship's conventions",
     "Claude abre el PR como /ship cuando se lo pidas. Va en tu CLAUDE.md.": "Claude opens the PR like /ship when you ask. Written in your CLAUDE.md.",
     "Claude también hace merge": "Claude merges too",
-    "Solo cuando se lo pidas, con los checks en verde y sin saltarse la protección de la rama.": "Only when you ask, with checks green and never past branch protection."
+    "Solo cuando se lo pidas, con los checks en verde y sin saltarse la protección de la rama.": "Only when you ask, with checks green and never past branch protection.",
+    "Un worktree por sesión en el mismo repo": "A worktree per session in the same repo",
+    "La segunda sesión de un repo trabaja aparte, en su rama. Apagado: todas en la misma carpeta.": "A repo's second session works apart, on its own branch. Off: all in the same folder.",
+    "La segunda sesión de un repo abrirá su propio worktree.": "A repo's second session will open its own worktree.",
+    "Las sesiones nuevas trabajan todas en la carpeta del repo.": "New sessions all work in the repo's folder."
   }
 }

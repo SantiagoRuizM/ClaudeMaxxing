@@ -170,6 +170,7 @@ Para cambiar algo, escríbelo en `config.local.json` con la misma estructura, so
 |---|---|
 | `hooks/on-start.ps1` | Hook `SessionStart` (solo sesiones del menú): título con el nombre reservado y regla del 🔊 |
 | `hooks/on-prompt.ps1` | Hook `UserPromptSubmit`: calla la sesión y le pone nombre en el primer prompt (o completa el rol de una sesión reservada) |
+| `hooks/on-message.ps1` | Hook `PreToolUse` de `SendMessage`: niega los mensajes a una sesión de otro repositorio (las de un mismo repo y sus worktrees sí se escriben) |
 | `hooks/speak.ps1` | Hook `Stop`: lee el evento y lanza la reproducción |
 | `hooks/play.ps1` | Reproductor: prepara audio, cola, baja/sube música, historial |
 | `hooks/common.ps1` | Texto, sesiones (voz, nombre, silencio), historial, música, PID y log |

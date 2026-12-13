@@ -110,9 +110,11 @@ function Get-SlotTabColor([int]$Index) { (Get-SlotColor $Index).Hex }
 # the voice plugin for this session only, extra settings for this session only (FreeLLMAPI sessions),
 # and /color as the first prompt (a local command: no model call). Claude Code takes one first prompt: a
 # $Prompt (the ClaudeMaxxing window's "Nueva skill...", say) takes the place of /color; its double quotes go.
-function Format-ClaudeCommand([string]$Run, [string]$SessionId, [string]$PluginDir, [string]$ColorName, [string]$SettingsPath, [string]$Prompt) {
+# $Worktree (letters, digits and '-') opens the session in its own git worktree (open-session.ps1, Get-SessionWorktree).
+function Format-ClaudeCommand([string]$Run, [string]$SessionId, [string]$PluginDir, [string]$ColorName, [string]$SettingsPath, [string]$Prompt, [string]$Worktree) {
     $command = $Run
     if ($SessionId) { $command += ' --session-id ' + $SessionId }
+    if ($Worktree) { $command += ' --worktree ' + $Worktree }
     if ($PluginDir) { $command += ' --plugin-dir ' + (Format-WtPath $PluginDir) }
     if ($SettingsPath) { $command += ' --settings ' + (Format-WtPath $SettingsPath) }
     # wt splits its command line at a bare ';'.
@@ -163,8 +165,17 @@ function Get-SessionsPerScreen {
     if ($saved -and @(1, 2, 4) -contains [int]$saved.perScreen) { [int]$saved.perScreen } else { 2 }
 }
 
-function Set-SessionLimit([bool]$On) { Write-JsonFile $SessionLimitFile @{ enabled = $On; perScreen = (Get-SessionsPerScreen) } }
-function Set-SessionsPerScreen([int]$PerScreen) { Write-JsonFile $SessionLimitFile @{ enabled = (Test-SessionLimit); perScreen = $PerScreen } }
+# A second session in a repository that already has one opens in its own git worktree (open-session.ps1,
+# Get-SessionWorktree). Off unless switched on: in a worktree the agent misses the uncommitted work of the others.
+function Test-SessionWorktrees {
+    $saved = Read-JsonFile $SessionLimitFile
+    [bool]($saved -and $saved.worktrees -eq $true)
+}
+
+function Save-SessionLimitFile([bool]$On, [int]$PerScreen, [bool]$Worktrees) { Write-JsonFile $SessionLimitFile @{ enabled = $On; perScreen = $PerScreen; worktrees = $Worktrees } }
+function Set-SessionLimit([bool]$On) { Save-SessionLimitFile $On (Get-SessionsPerScreen) (Test-SessionWorktrees) }
+function Set-SessionsPerScreen([int]$PerScreen) { Save-SessionLimitFile (Test-SessionLimit) $PerScreen (Test-SessionWorktrees) }
+function Set-SessionWorktrees([bool]$On) { Save-SessionLimitFile (Test-SessionLimit) (Get-SessionsPerScreen) $On }
 
 # How much the menu sessions work, for the advice on how many fit a screen: per day, the seconds the sessions were
 # open and the seconds they were working, each added up over the sessions. The tray's eggs feed it every second
