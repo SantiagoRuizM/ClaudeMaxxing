@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
@@ -14,6 +15,7 @@ import 'call_page.dart';
 import 'chat.dart';
 import 'chat_style.dart';
 import 'eggs.dart';
+import 'files.dart';
 import 'items.dart';
 import 'logic.dart';
 import 'notify.dart';
@@ -477,6 +479,7 @@ class _SectionScreenState extends State<SectionScreen> {
               items: _items!,
               onAction: _act,
               busy: _busy,
+              onOpenFile: (f) => openPcFile(context, widget.api, '${f['id']}', '${f['name']}', '${f['mime']}'),
               optionPreview: (symbol, color) => Row(mainAxisSize: MainAxisSize.min, children: [
                 Egg(api: widget.api, color: color, symbol: symbol, state: 'idle'),
                 const SizedBox(width: 4),
@@ -513,6 +516,10 @@ class _SessionPageState extends State<SessionPage> with AutomaticKeepAliveClient
   bool _sending = false;
   bool _attaching = false;
   bool _uploading = false;
+  // The file picked with the clip: it waits above the box and goes with the next send, the text as its caption.
+  ({String name, Uint8List bytes})? _pending;
+  // The last prompt sent while the session works: the stop button puts it back in the box to edit.
+  String? _lastSent;
   bool _listening = false;
   bool _startingDictation = false;
   late final _micPulse = AnimationController(
@@ -522,6 +529,9 @@ class _SessionPageState extends State<SessionPage> with AutomaticKeepAliveClient
   static _SessionPageState? _dictating;
   static const _maxAttachmentBytes = 25 * 1024 * 1024;
   Timer? _timer;
+  // The PC's commands (GET /commands), read the first time a "/" is typed.
+  List<Map<String, dynamic>>? _commands;
+  bool _loadingCommands = false;
 
   String get _id => '${widget.session['id']}';
 
@@ -533,12 +543,31 @@ class _SessionPageState extends State<SessionPage> with AutomaticKeepAliveClient
     super.initState();
     _poll();
     _sync();
+    _input.addListener(_loadCommands);
+  }
+
+  Future<void> _loadCommands() async {
+    if (_commands != null || _loadingCommands || !_input.text.startsWith('/')) return;
+    _loadingCommands = true;
+    try {
+      final commands = await widget.api.commands();
+      if (mounted) setState(() => _commands = commands);
+    } on ApiError {
+      // Tried again on the next keystroke.
+    } finally {
+      _loadingCommands = false;
+    }
+  }
+
+  void _pickCommand(String name) {
+    _input.value = TextEditingValue(text: '$name ', selection: TextSelection.collapsed(offset: name.length + 1));
   }
 
   @override
   void didUpdateWidget(SessionPage old) {
     super.didUpdateWidget(old);
     if (old.active != widget.active) _sync();
+    if (old.session['state'] == 'thinking' && widget.session['state'] != 'thinking') _lastSent = null;
     if (_dictating == this && (!widget.active || widget.session['canWrite'] != true)) {
       _cancelDictation();
     }
@@ -585,18 +614,49 @@ class _SessionPageState extends State<SessionPage> with AutomaticKeepAliveClient
 
   Future<void> _send() async {
     final text = _input.text.trim();
-    if (text.isEmpty || _sending || _attaching || widget.session['canWrite'] != true) return;
-    setState(() => _sending = true);
+    final file = _pending;
+    if ((text.isEmpty && file == null) || _sending || _attaching || widget.session['canWrite'] != true) return;
+    setState(() {
+      _sending = true;
+      _uploading = file != null;
+    });
     try {
-      await widget.api.prompt(_id, text);
+      if (file != null) {
+        await widget.api.upload(_id, file.name, file.bytes, text);
+      } else {
+        await widget.api.prompt(_id, text);
+      }
       if (!mounted) return;
+      _lastSent = text;
       if (_input.text.trim() == text) _input.clear();
+      if (identical(_pending, file)) _pending = null;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(S.sent), duration: const Duration(seconds: 1)));
       _poll();
     } on ApiError catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     } finally {
-      if (mounted) setState(() => _sending = false);
+      if (mounted) {
+        setState(() {
+          _sending = false;
+          _uploading = false;
+        });
+      }
+    }
+  }
+
+  // Esc on the PC stops the turn; the prompt that started it comes back to the box, to edit and send again.
+  Future<void> _stop() async {
+    try {
+      await widget.api.stop(_id);
+      if (!mounted) return;
+      final last = _lastSent;
+      _lastSent = null;
+      if (_input.text.trim().isEmpty && last != null && last.isNotEmpty) {
+        _input.value = TextEditingValue(text: last, selection: TextSelection.collapsed(offset: last.length));
+      }
+      _showMessage(S.stopped);
+    } on ApiError catch (e) {
+      _showMessage(e.message);
     }
   }
 
@@ -651,12 +711,18 @@ class _SessionPageState extends State<SessionPage> with AutomaticKeepAliveClient
           imageQuality: source == _AttachmentSource.camera ? 85 : null,
         );
         if (photo == null) return;
-        name = photo.name;
-        if (await photo.length() > _maxAttachmentBytes) {
-          _showMessage(S.attachmentTooLarge);
-          return;
-        }
-        bytes = await photo.readAsBytes();
+        // Every photo goes through the crop screen: Done without changes sends it whole, back cancels it.
+        final cropped = await ImageCropper().cropImage(
+          sourcePath: photo.path,
+          // Screenshots stay PNG so their text stays sharp.
+          compressFormat: photo.name.toLowerCase().endsWith('.png') ? ImageCompressFormat.png : ImageCompressFormat.jpg,
+          uiSettings: [
+            AndroidUiSettings(toolbarTitle: S.cropImage, lockAspectRatio: false, initAspectRatio: CropAspectRatioPreset.original),
+          ],
+        );
+        if (cropped == null) return;
+        name = cropped.path.split('/').last;
+        bytes = await cropped.readAsBytes();
       } else {
         final selection = await FilePicker.platform.pickFiles(
           type: source == _AttachmentSource.audio ? FileType.audio : FileType.any,
@@ -675,42 +741,11 @@ class _SessionPageState extends State<SessionPage> with AutomaticKeepAliveClient
         _showMessage(S.attachmentTooLarge);
         return;
       }
-      if (!mounted || widget.session['canWrite'] != true) return;
-      final preview = source == _AttachmentSource.camera || source == _AttachmentSource.gallery ||
-          attachmentIcon(name) == Icons.image_outlined;
-      var draft = '';
-      final caption = await showDialog<String>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(name),
-          scrollable: true,
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (preview)
-              Image.memory(bytes, height: 180, fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => const Icon(Icons.image_outlined)),
-            TextField(onChanged: (value) => draft = value, minLines: 1, maxLines: 3,
-              decoration: InputDecoration(labelText: S.caption)),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: Text(S.cancel)),
-            FilledButton(onPressed: () => Navigator.pop(context, draft.trim()), child: Text(S.send)),
-          ],
-        ),
-      );
-      if (caption == null || !mounted || widget.session['canWrite'] != true) return;
-      setState(() => _uploading = true);
-      await widget.api.upload(_id, name, bytes, caption);
-      _showMessage(S.sent);
-      if (mounted) _poll();
+      if (mounted) setState(() => _pending = (name: name, bytes: bytes));
     } catch (error) {
       _showMessage(S.attachmentError(error));
     } finally {
-      if (mounted) {
-        setState(() {
-          _attaching = false;
-          _uploading = false;
-        });
-      }
+      if (mounted) setState(() => _attaching = false);
     }
   }
 
@@ -822,6 +857,13 @@ class _SessionPageState extends State<SessionPage> with AutomaticKeepAliveClient
               overflow: TextOverflow.ellipsis,
             ),
           ),
+          if (canWrite && state == 'thinking')
+            IconButton(
+              tooltip: S.stopTurn,
+              onPressed: _stop,
+              icon: const Icon(Icons.stop_circle_outlined),
+              color: Colors.red,
+            ),
           ListenableBuilder(
             listenable: Call.instance,
             builder: (context, _) {
@@ -857,11 +899,60 @@ class _SessionPageState extends State<SessionPage> with AutomaticKeepAliveClient
             controller: _scroll,
             sessionColor: color,
             emptyText: _offset < 0 ? '' : S.emptyChat,
+            onOpenFile: (f) => openPcFile(context, widget.api, '${f['id']}', '${f['name']}', '${f['mime']}'),
           ),
         ),
       ),
       if (_uploading)
         LinearProgressIndicator(semanticsLabel: S.uploading),
+      if (canWrite)
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: _input,
+          builder: (context, value, _) {
+            final found = matchCommands(_commands ?? const [], value.text);
+            if (found.isEmpty) return const SizedBox.shrink();
+            return ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 220),
+              child: Material(
+                color: theme.colorScheme.surfaceContainer,
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  children: [
+                    for (final c in found)
+                      ListTile(
+                        dense: true,
+                        visualDensity: VisualDensity.compact,
+                        title: Text('${c['name']}', style: TextStyle(color: color, fontWeight: FontWeight.w600)),
+                        subtitle: '${c['text'] ?? ''}'.isEmpty ? null : Text('${c['text']}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                        onTap: () => _pickCommand('${c['name']}'),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      if (canWrite && _pending != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 6, 6, 0),
+          child: Row(children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: attachmentIcon(_pending!.name) == Icons.image_outlined
+                  ? Image.memory(_pending!.bytes, width: 56, height: 56, fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const Icon(Icons.image_outlined))
+                  : Icon(attachmentIcon(_pending!.name), size: 40),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Text(_pending!.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+            IconButton(
+              tooltip: S.removeAttachment,
+              onPressed: _sending ? null : () => setState(() => _pending = null),
+              icon: const Icon(Icons.close),
+            ),
+          ]),
+        ),
       SafeArea(
         top: false,
         bottom: false,
@@ -897,7 +988,7 @@ class _SessionPageState extends State<SessionPage> with AutomaticKeepAliveClient
                   ValueListenableBuilder<TextEditingValue>(
                     valueListenable: _input,
                     builder: (context, value, _) {
-                      final mic = _listening || value.text.trim().isEmpty;
+                      final mic = _listening || (value.text.trim().isEmpty && _pending == null);
                       return IconButton.filled(
                         tooltip: _listening ? S.stopDictation : mic ? S.dictate : S.send,
                         style: _listening ? IconButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white) : null,

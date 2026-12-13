@@ -36,8 +36,16 @@ namespace ClaudeTray
         public string Token = "";
         internal TaskCompletionSource<string[]> Done = new TaskCompletionSource<string[]>();
 
+        // A file for the phone (/file): bytes, or a path the worker thread reads, sent as they are with their type.
+        internal byte[] ReplyBytes;
+        internal string ReplyFile;
+        internal string ReplyMime;
+
         // Status and JSON body; the worker thread sends them.
         public void Answer(int status, string json) { Done.TrySetResult(new string[] { status.ToString(), json ?? "{}" }); }
+        // A null JSON body tells the worker to send the file instead.
+        public void AnswerBytes(byte[] data, string mime) { ReplyBytes = data; ReplyMime = mime; Done.TrySetResult(new string[] { "200", null }); }
+        public void AnswerFile(string path, string mime) { ReplyFile = path; ReplyMime = mime; Done.TrySetResult(new string[] { "200", null }); }
     }
 
     // The dark screen (lib\mobile.ps1): asks Windows to keep the PC and its display on, so Modern Standby never
@@ -213,7 +221,8 @@ namespace ClaudeTray
                         queue.Enqueue(request);
                         answer = request.Done.Task.Wait(AnswerTimeoutMs) ? request.Done.Task.Result : new string[] { "503", "{\"error\":\"busy\"}" };
                     }
-                    Write(ssl, int.Parse(answer[0]), answer[1]);
+                    if (answer[1] == null) WriteFile(ssl, request);
+                    else Write(ssl, int.Parse(answer[0]), answer[1]);
                 }
             }
             catch { }
@@ -274,11 +283,27 @@ namespace ClaudeTray
             return request;
         }
 
-        static void Write(Stream stream, int status, string json)
+        static void Write(Stream stream, int status, string json) { Write(stream, status, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json)); }
+
+        static void WriteFile(Stream stream, MobileRequest request)
         {
-            byte[] body = Encoding.UTF8.GetBytes(json);
+            byte[] body;
+            try { body = request.ReplyBytes ?? File.ReadAllBytes(request.ReplyFile); }
+            catch (Exception e) { Write(stream, 404, "{\"error\":" + JsonString(e.Message) + "}"); return; }
+            Write(stream, 200, request.ReplyMime, body);
+        }
+
+        static string JsonString(string text)
+        {
+            var sb = new StringBuilder("\"");
+            foreach (char c in text ?? "") { if (c == '"' || c == '\\') sb.Append('\\').Append(c); else if (c < ' ') sb.Append(' '); else sb.Append(c); }
+            return sb.Append('"').ToString();
+        }
+
+        static void Write(Stream stream, int status, string contentType, byte[] body)
+        {
             string reason = status == 200 ? "OK" : status == 401 ? "Unauthorized" : status == 404 ? "Not Found" : status == 400 ? "Bad Request" : "Error";
-            string head = "HTTP/1.1 " + status + " " + reason + "\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: " +
+            string head = "HTTP/1.1 " + status + " " + reason + "\r\nContent-Type: " + contentType + "\r\nContent-Length: " +
                 body.Length + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
             byte[] h = Encoding.ASCII.GetBytes(head);
             stream.Write(h, 0, h.Length);

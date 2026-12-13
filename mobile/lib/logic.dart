@@ -44,6 +44,16 @@ int choiceStep(List<String> keys, String current, String target, {bool absolute 
   return c < 0 ? t : t - c;
 }
 
+/// The commands to suggest while [text] is a bare "/word", as the terminal does: the ones whose name holds the word,
+/// those starting with it first. None once a space follows (the command was chosen).
+List<Map<String, dynamic>> matchCommands(List<Map<String, dynamic>> commands, String text) {
+  if (!text.startsWith('/') || text.contains(RegExp(r'\s'))) return [];
+  final word = text.toLowerCase();
+  final found = commands.where((c) => '${c['name']}'.toLowerCase().contains(word.substring(1))).toList();
+  bool starts(Map<String, dynamic> c) => '${c['name']}'.toLowerCase().startsWith(word);
+  return [...found.where(starts), ...found.where((c) => !starts(c))];
+}
+
 /// The recognizer locale for dictation: the phone's language and region when offered (es_CO for es-CO), else its
 /// language in any region, else the phone's own tag (the recognizer may list no languages and still take it), and
 /// the recognizer's default only without a phone language.
@@ -215,4 +225,24 @@ String speakable(String text, [int max = 700]) {
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
   return plain.length <= max ? plain : '${plain.substring(0, max)}…';
+}
+
+/// How a file from the PC is shown: pictures and plain text in the app, anything else in the phone's own apps.
+enum FileView { image, text, external }
+
+FileView fileView(String mime) {
+  if (mime.startsWith('image/') && mime != 'image/svg+xml') return FileView.image;
+  if (mime.startsWith('text/') && mime != 'text/html') return FileView.text;
+  return FileView.external;
+}
+
+/// A name the phone can save a PC file under: a window title of Pantalla has ':' or '|' and no extension.
+String safeFileName(String name, String mime) {
+  var safe = name.replaceAll(RegExp(r'[^\w.\- ]', unicode: true), '_').trim();
+  if (safe.isEmpty || safe.startsWith('.')) safe = 'file$safe';
+  if (safe.length > 80) safe = safe.substring(0, 80);
+  final ext = const {'image/jpeg': '.jpg', 'image/png': '.png', 'application/pdf': '.pdf', 'text/plain': '.txt'}[mime];
+  final lower = safe.toLowerCase();
+  if (ext == null || lower.endsWith(ext) || (ext == '.jpg' && lower.endsWith('.jpeg'))) return safe;
+  return '$safe$ext';
 }

@@ -82,6 +82,15 @@ try {
     Assert-Equal $true ((Call 'GET' '/voices?after=' $token) -like "200 *`"voices`":``[{*`"id`":`"$voiceId`"*") 'e2e: /voices lists the spoken lines'
     Assert-Equal $true ((Call 'GET' "/voice?id=$voiceId" $token) -like '200 *"audio":"AQID"*') 'e2e: /voice sends the mp3'
     Assert-Equal $true ((Call 'GET' '/voices' '') -like '401 *') 'e2e: the voice notes need a paired phone'
+    # Files for the phone: sent as their bytes, not JSON, a marked one from its path and a section's from its provider.
+    $note = Join-Path $root 'nota.txt'
+    [IO.File]::WriteAllText($note, 'hola desde el PC')
+    $marked = (Split-MobileFiles ([char]::ConvertFromUtf32(0x1F4CE) + " $note")).Files[0]
+    Assert-Equal '200 hola desde el PC' (Call 'GET' "/file?id=$($marked.id)" $token) 'e2e: /file sends a marked file as it is'
+    [void](MFile 'e2e-shot' 'Ventana' 'text/plain' { , [Text.Encoding]::ASCII.GetBytes('captura') })
+    Assert-Equal '200 captura' (Call 'GET' '/file?id=e2e-shot' $token) 'e2e: /file sends what a section file provides'
+    Assert-Equal $true ((Call 'GET' '/file?id=f-nope' $token) -like '404 *') 'e2e: /file refuses an id it never gave'
+    Assert-Equal $true ((Call 'GET' "/file?id=$($marked.id)" '') -like '401 *') 'e2e: /file needs a paired phone'
     $big = 'x' * (1024 * 1024 + 10)
     Assert-Equal $true ((Call 'POST' '/prompt' $token $big) -notlike '200 *') 'e2e: a body over 1 MB is refused'
 } finally {

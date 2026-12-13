@@ -22,20 +22,24 @@ try {
         [IO.File]::WriteAllText((Join-Path $inboxDir "$($evt.session_id).json"), $inboxJson, $Utf8)
     }
     $cfg = Get-VoiceConfig
-    if (-not (Get-Opt $cfg 'enabled' $true)) { exit 0 }
+    $voiceOn = Get-Opt $cfg 'enabled' $true
+    $rules = @()
+    if ($voiceOn) { $rules += 'templates\claude-md-rule.md' }
+    # A phone paired with the tray (lib\mobile.ps1): Claude marks the files it makes for the user, so the app opens them.
+    $devices = Join-Path $env:USERPROFILE '.claude\usage-tray\mobile\devices.json'
+    if ((Test-Path -LiteralPath $devices) -and [IO.File]::ReadAllText($devices).Contains('tokenHash')) { $rules += 'templates\mobile-files-rule.md' }
+    $context = @(foreach ($rel in $rules) { $rule = Join-Path $Root $rel; if (Test-Path -LiteralPath $rule) { [IO.File]::ReadAllText($rule, $Utf8).Trim() } })
+    if (-not $voiceOn -and -not $context.Count) { exit 0 }
 
     $out = [ordered]@{ hookSpecificOutput = [ordered]@{ hookEventName = 'SessionStart' } }
-    $rule = Join-Path $Root 'templates\claude-md-rule.md'
-    if (Test-Path -LiteralPath $rule) {
-        $out.hookSpecificOutput.additionalContext = [IO.File]::ReadAllText($rule, $Utf8).Trim()
-    }
-    $info = Get-SessionName $evt.session_id
+    if ($context.Count) { $out.hookSpecificOutput.additionalContext = $context -join "`n`n" }
+    $info = if ($voiceOn) { Get-SessionName $evt.session_id }
     if ($info -and (Get-Opt $cfg 'naming.enabled' $true) -and (Get-Opt $cfg 'naming.setTitle' $true)) {
         $out.hookSpecificOutput.sessionTitle = "$($info.title)"
     }
     Write-HookOutput $out
     # Menu sessions: the tab shows the name without Claude Code's spark (after the JSON above).
-    Set-SessionTerminalTitle $info
+    if ($voiceOn) { Set-SessionTerminalTitle $info }
 } catch {
     Write-Log "on-start: $_"
 }

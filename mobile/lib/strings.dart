@@ -45,9 +45,12 @@ class S {
   static String get attach => t('Adjuntar', 'Attach');
   static String get camera => t('Cámara', 'Camera');
   static String get gallery => t('Galería', 'Gallery');
+  static String get cropImage => t('Recortar', 'Crop');
   static String get document => t('Documento', 'Document');
   static String get audio => t('Audio', 'Audio');
-  static String get caption => t('Añade un comentario', 'Add a caption');
+  static String get removeAttachment => t('Quitar el adjunto', 'Remove the attachment');
+  static String get stopTurn => t('Parar', 'Stop');
+  static String get stopped => t('Detenido', 'Stopped');
   static String get cancel => t('Cancelar', 'Cancel');
   static String get delete => t('Borrar', 'Delete');
   static String get play => t('Reproducir', 'Play');
@@ -138,4 +141,7 @@ class S {
   static String callHello(String name) => t('Con $name. Te escucho.', 'With $name. Go ahead.');
   static String callSent(String text) => t('Te oí: $text. Enviado.', 'I heard: $text. Sent.');
   static String callRefused(String why) => t('No se envió. $why', 'Not sent. $why');
+  static String get refresh => t('Actualizar', 'Refresh');
+  static String get openWith => t('Abrir con…', 'Open with…');
+  static String get noAppForFile => t('Ninguna app del celular abre este archivo.', 'No app on the phone opens this file.');
 }

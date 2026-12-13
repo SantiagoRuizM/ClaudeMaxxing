@@ -30,8 +30,11 @@ String dayLabel(DateTime day, DateTime now) {
   return '${day.day}/${day.month}/${day.year}';
 }
 
+/// Opens a file a message offers (its id, name and mime from the PC).
+typedef OnOpenFile = void Function(Map<String, dynamic> file);
+
 /// One message bubble; [first] when the one before is not from the same side (more space, the corner tail).
-Widget chatBubble(BuildContext context, Map<String, dynamic> item, ChatPalette p, double size, {bool first = true}) {
+Widget chatBubble(BuildContext context, Map<String, dynamic> item, ChatPalette p, double size, {bool first = true, OnOpenFile? onOpenFile}) {
   final user = item['role'] == 'user';
   final fg = user ? p.mineText : p.theirsText;
   final base = TextStyle(color: fg, fontSize: size, height: 1.35);
@@ -55,6 +58,16 @@ Widget chatBubble(BuildContext context, Map<String, dynamic> item, ChatPalette p
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Chip(avatar: Icon(attachmentIcon(name), size: 18), label: Text(name, overflow: TextOverflow.ellipsis)),
+          ),
+        // The files Claude marked for the phone: a tap opens them.
+        for (final file in (item['files'] as List? ?? const []).cast<Map<String, dynamic>>())
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: ActionChip(
+              avatar: Icon(attachmentIcon('${file['name']}'), size: 18),
+              label: Text('${file['name']}', overflow: TextOverflow.ellipsis),
+              onPressed: onOpenFile == null ? null : () => onOpenFile(file),
+            ),
           ),
         if (time.isNotEmpty)
           Align(alignment: Alignment.centerRight, child: Text(time, style: TextStyle(color: fg.withOpacity(0.7), fontSize: size * 0.7))),
@@ -100,12 +113,13 @@ List<InlineSpan> _line(String line, TextStyle base, Color codeBg, bool newline) 
 }
 
 class ChatView extends StatefulWidget {
-  const ChatView({super.key, required this.items, required this.controller, required this.sessionColor, required this.emptyText});
+  const ChatView({super.key, required this.items, required this.controller, required this.sessionColor, required this.emptyText, this.onOpenFile});
 
   final List<Map<String, dynamic>> items;
   final ScrollController controller;
   final Color sessionColor;
   final String emptyText;
+  final OnOpenFile? onOpenFile;
 
   @override
   State<ChatView> createState() => _ChatViewState();
@@ -218,7 +232,7 @@ class _ChatViewState extends State<ChatView> {
                       final first = before == null || before.day != null || before.tools || before.items.first['role'] != e.items.first['role'];
                       final note = e.items.first['note'];
                       if (note is VoiceNote) return VoiceBubble(note: note, palette: p, size: size, first: first);
-                      return chatBubble(context, e.items.first, p, size, first: first);
+                      return chatBubble(context, e.items.first, p, size, first: first, onOpenFile: widget.onOpenFile);
                     },
                   ),
           ),

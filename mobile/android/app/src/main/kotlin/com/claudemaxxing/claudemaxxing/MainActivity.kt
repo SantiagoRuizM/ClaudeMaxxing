@@ -6,10 +6,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 private const val APK_URL = "https://github.com/SantiagoRuizM/ClaudeMaxxing/releases/latest/download/ClaudeMaxxing.apk"
 
@@ -28,6 +30,23 @@ class MainActivity : FlutterActivity() {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(APK_URL)))
                     result.success(true)
                 } catch (e: ActivityNotFoundException) {
+                    result.success(false)
+                }
+            }
+        }
+        // A file from the PC (files.dart), saved in the cache: opened by the app the user picks, which may read it.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "claudemaxxing/files").setMethodCallHandler { call, result ->
+            val path = call.argument<String>("path")
+            if (call.method != "open" || path == null) {
+                result.notImplemented()
+            } else {
+                try {
+                    val uri = FileProvider.getUriForFile(this, "$packageName.files", File(path))
+                    val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, call.argument<String>("mime") ?: "*/*")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    startActivity(Intent.createChooser(view, null))
+                    result.success(true)
+                } catch (e: Exception) {
                     result.success(false)
                 }
             }
@@ -97,3 +116,6 @@ class MainActivity : FlutterActivity() {
         const val MIC_REQUEST = 4783
     }
 }
+
+/** Its own class: the manifest merger would mix it up with the plugins' FileProviders. */
+class PcFileProvider : FileProvider()

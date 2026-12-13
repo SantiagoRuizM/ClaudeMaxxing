@@ -14,6 +14,9 @@ dependencies:
     sdk: flutter
   flutter_local_notifications: ^19.5.0
   flutter_secure_storage: ^10.3.4
+  image_cropper: 8.0.2
+  # Pinned: 7.1+ calls Color.toARGB32, which needs Flutter 3.27.
+  image_cropper_platform_interface: 7.0.0
   image_picker: ^1.1.2
   mobile_scanner: ^6.0.11
   path_provider: ^2.1.5

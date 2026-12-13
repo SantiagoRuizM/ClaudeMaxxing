@@ -198,6 +198,20 @@ Check 'pone el nombre reservado como titulo' ($j.hookSpecificOutput.sessionTitle
 Check 'anade la regla del resumen hablado al contexto' ($j.hookSpecificOutput.additionalContext -like ("*$M*")) $raw
 $j = "$('{"session_id":"ssss-9","source":"startup"}' | powershell.exe -NoProfile -ExecutionPolicy Bypass -File $startHook)" | ConvertFrom-Json
 Check 'sin nombre reservado: solo la regla' (-not $j.hookSpecificOutput.sessionTitle -and $j.hookSpecificOutput.additionalContext) ''
+# The phone's file rule (templates\mobile-files-rule.md) only with a phone paired in the tray (devices.json).
+$clip = [char]::ConvertFromUtf32(0x1F4CE)
+$profileBefore = $env:USERPROFILE
+try {
+    $env:USERPROFILE = Join-Path $StateDir 'perfil-celular'
+    $mobileDir = Join-Path $env:USERPROFILE '.claude\usage-tray\mobile'
+    New-Item -ItemType Directory -Force -Path $mobileDir | Out-Null
+    [IO.File]::WriteAllText((Join-Path $mobileDir 'devices.json'), '[]')
+    $j = "$('{"session_id":"ssss-9","source":"startup"}' | powershell.exe -NoProfile -ExecutionPolicy Bypass -File $startHook)" | ConvertFrom-Json
+    Check 'sin celular emparejado: sin la regla de archivos' ($j.hookSpecificOutput.additionalContext -notlike "*$clip*") ''
+    [IO.File]::WriteAllText((Join-Path $mobileDir 'devices.json'), '[{"id":"a","tokenHash":"b"}]')
+    $j = "$('{"session_id":"ssss-9","source":"startup"}' | powershell.exe -NoProfile -ExecutionPolicy Bypass -File $startHook)" | ConvertFrom-Json
+    Check 'con celular emparejado: la regla de archivos tras la de voz' ($j.hookSpecificOutput.additionalContext -like "*$M*$clip*") ''
+} finally { $env:USERPROFILE = $profileBefore }
 
 'Historial'
 foreach ($i in 1..4) {

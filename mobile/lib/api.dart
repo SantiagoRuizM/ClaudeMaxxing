@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
@@ -72,9 +73,9 @@ HttpClient _client(String pin) {
   return c;
 }
 
-/// One request to one address: the decoded JSON, or an ApiError.
+/// One request to one address: the decoded JSON (with [binary], the body's bytes), or an ApiError.
 Future<dynamic> _send(String pin, String host, int port, String method, String path,
-    {Map<String, String>? query, Object? body, List<int>? rawBody, String? token}) async {
+    {Map<String, String>? query, Object? body, List<int>? rawBody, String? token, bool binary = false}) async {
   final client = _client(pin);
   try {
     final uri = Uri(scheme: 'https', host: host, port: port, path: path, queryParameters: query);
@@ -87,7 +88,9 @@ Future<dynamic> _send(String pin, String host, int port, String method, String p
       req.add(bytes);
     }
     final res = await req.close().timeout(const Duration(seconds: 30));
-    final text = await res.transform(utf8.decoder).join();
+    final bytes = (await res.fold<BytesBuilder>(BytesBuilder(copy: false), (b, chunk) => b..add(chunk))).takeBytes();
+    if (binary && res.statusCode == 200) return bytes;
+    final text = utf8.decode(bytes);
     final data = text.isEmpty ? null : jsonDecode(text);
     if (res.statusCode != 200) {
       final msg = data is Map && data['error'] != null ? '${data['error']}' : 'HTTP ${res.statusCode}';
@@ -133,12 +136,12 @@ class Api {
 
   /// Through the address that answered last; when it stops answering (another network), the others are asked
   /// all at once and the first to answer is used from then on.
-  Future<dynamic> call(String method, String path, {Map<String, String>? query, Object? body, List<int>? rawBody}) async {
+  Future<dynamic> call(String method, String path, {Map<String, String>? query, Object? body, List<int>? rawBody, bool binary = false}) async {
     final last = pc.lastHost;
     // An upload is sent once, after confirming a reachable address.
     if (last != null && rawBody == null) {
       try {
-        return await _send(pc.pin, last, pc.port, method, path, query: query, body: body, rawBody: rawBody, token: pc.token);
+        return await _send(pc.pin, last, pc.port, method, path, query: query, body: body, rawBody: rawBody, token: pc.token, binary: binary);
       } on ApiError catch (e) {
         if (e.status != 0) rethrow;
       }
@@ -146,7 +149,7 @@ class Api {
     final host = await reachable(pc.pin, pc.hosts, pc.port);
     if (host == null) throw ApiError(0, pc.hosts.join(', '));
     pc.lastHost = host;
-    return _send(pc.pin, host, pc.port, method, path, query: query, body: body, rawBody: rawBody, token: pc.token);
+    return _send(pc.pin, host, pc.port, method, path, query: query, body: body, rawBody: rawBody, token: pc.token, binary: binary);
   }
 
   /// With refresh (pull to refresh) the PC also asks Anthropic for the plan now.
@@ -159,6 +162,9 @@ class Api {
   Future<Map<String, dynamic>> messages(String session, int after) async =>
       (await call('GET', '/messages', query: {'session': session, 'after': '$after'})) as Map<String, dynamic>;
   Future<void> prompt(String session, String text) => call('POST', '/prompt', body: {'session': session, 'text': text});
+  Future<void> stop(String session) => call('POST', '/stop', body: {'session': session});
+  Future<List<Map<String, dynamic>>> commands() async =>
+      ((await call('GET', '/commands') as Map<String, dynamic>)['commands'] as List? ?? []).cast<Map<String, dynamic>>();
   Future<Map<String, dynamic>> eggs(String color, [String? symbol]) async =>
       (await call('GET', '/eggs', query: {'color': color, if (symbol != null) 'symbol': symbol})) as Map<String, dynamic>;
   Future<void> upload(String session, String name, List<int> bytes, String caption) =>
@@ -166,5 +172,7 @@ class Api {
   Future<void> unpair() => call('POST', '/unpair');
   Future<Map<String, dynamic>> voices(String after) async =>
       (await call('GET', '/voices', query: {'after': after})) as Map<String, dynamic>;
+  /// A file the PC offers (a chat attachment, a window of Pantalla), by the id it gave.
+  Future<Uint8List> file(String id) async => (await call('GET', '/file', query: {'id': id}, binary: true)) as Uint8List;
   Future<Map<String, dynamic>> voice(String id) async => (await call('GET', '/voice', query: {'id': id})) as Map<String, dynamic>;
 }

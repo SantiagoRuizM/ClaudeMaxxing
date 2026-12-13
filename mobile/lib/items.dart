@@ -1,7 +1,8 @@
-// Draws a section the PC described (lib\mobile.ps1: text, caption, row, meter, switch, button, choice, stepper).
+// Draws a section the PC described (lib\mobile.ps1: text, caption, row, file, meter, switch, button, choice, stepper).
 // Every action goes back to the PC by the item's id; the PC answers with the section as it is now.
 import 'package:flutter/material.dart';
 
+import 'chat.dart';
 import 'logic.dart';
 import 'strings.dart';
 
@@ -34,11 +35,12 @@ Color toneColor(BuildContext context, String? tone) {
 }
 
 class ItemsView extends StatelessWidget {
-  const ItemsView({super.key, required this.items, required this.onAction, this.busy = false, this.optionPreview});
+  const ItemsView({super.key, required this.items, required this.onAction, this.busy = false, this.optionPreview, this.onOpenFile});
 
   final List<Map<String, dynamic>> items;
   final OptionPreview? optionPreview;
   final OnAction onAction;
+  final OnOpenFile? onOpenFile;
   final bool busy;
 
   @override
@@ -91,6 +93,17 @@ class ItemsView extends StatelessWidget {
           title: Text('${item['label']}', style: TextStyle(color: toneColor(context, item['tone'] as String?))),
           subtitle: '${item['sub'] ?? ''}'.isEmpty ? null : Text('${item['sub']}'),
           trailing: '${item['right'] ?? ''}'.isEmpty ? null : Text('${item['right']}', style: theme.textTheme.bodySmall),
+        );
+      // A file the PC offers (a window of Pantalla): a tap opens it in the viewer, which can refresh it.
+      case 'file':
+        return ListTile(
+          dense: true,
+          leading: Icon(attachmentIcon('${item['name']}.${'${item['mime']}'.split('/').last}')),
+          title: Text('${item['name']}', maxLines: 2, overflow: TextOverflow.ellipsis),
+          subtitle: '${item['sub'] ?? ''}'.isEmpty ? null : Text('${item['sub']}'),
+          trailing: const Icon(Icons.chevron_right),
+          enabled: onOpenFile != null,
+          onTap: () => onOpenFile?.call(item),
         );
       case 'meter':
         final pct = item['percent'] as num?;

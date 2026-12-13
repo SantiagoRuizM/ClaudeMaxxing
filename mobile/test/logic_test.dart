@@ -116,6 +116,16 @@ void main() {
     expect(pickDictationLocale([], 'und', 'en_US'), 'en_US');
   });
 
+  test('matchCommands: a bare /word, starts-with first, none after a space', () {
+    final all = [for (final n in ['/clear', '/ship', '/maxx-pdf:pdf-markdown', '/plan']) <String, dynamic>{'name': n}];
+    names(String text) => matchCommands(all, text).map((c) => c['name']).toList();
+    expect(names('/'), ['/clear', '/ship', '/maxx-pdf:pdf-markdown', '/plan']);
+    expect(names('/pdf'), ['/maxx-pdf:pdf-markdown']);
+    expect(names('/P'), ['/plan', '/ship', '/maxx-pdf:pdf-markdown']);
+    expect(names('/goal '), isEmpty);
+    expect(names('hola /goal'), isEmpty);
+  });
+
   test('a saved PC round-trips', () {
     final pc = Pc(name: 'PC', hosts: ['10.0.0.2'], port: 47830, pin: pin, token: 't' * 64, lastHost: '10.0.0.2');
     final back = Pc.fromJson(pc.toJson());
@@ -155,5 +165,21 @@ void main() {
     expect(apkUpdate(release('v2.0.0-beta'), '1.2.0'), isNull);
     expect(apkUpdate(release('v2.0.0', 'ClaudeMaxxing-2.0.0.zip'), '1.2.0'), isNull);
     expect(apkUpdate({'message': 'Not Found'}, '1.2.0'), isNull);
+  });
+
+  test('a PC file opens in the app or in the phone apps by its type', () {
+    expect(fileView('image/jpeg'), FileView.image);
+    expect(fileView('image/svg+xml'), FileView.external);
+    expect(fileView('text/markdown'), FileView.text);
+    expect(fileView('text/html'), FileView.external);
+    expect(fileView('application/pdf'), FileView.external);
+  });
+
+  test('a PC file gets a name the phone can save', () {
+    expect(safeFileName('informe.pdf', 'application/pdf'), 'informe.pdf');
+    expect(safeFileName('Chrome | inicio: hoy', 'image/jpeg'), 'Chrome _ inicio_ hoy.jpg');
+    expect(safeFileName('foto.JPEG', 'image/jpeg'), 'foto.JPEG');
+    expect(safeFileName('../..', 'text/plain'), 'file.._...txt');
+    expect(safeFileName('a' * 100, 'application/pdf').length, 84);
   });
 }

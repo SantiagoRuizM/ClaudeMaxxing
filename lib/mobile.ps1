@@ -27,7 +27,7 @@ $MobileShutdownSeconds = 60
 
 $script:Mobile = @{ Running = $false; Error = ''; Cert = $null; Pairing = $null; Devices = $null; Actions = @{}
     Dirty = $false; FirewallAt = [datetime]::MinValue; Firewall = $false; FirewallProcess = $null; CacheAt = [datetime]::MinValue
-    TranscriptPaths = @{}; SeenSaved = [datetime]::MinValue }
+    TranscriptPaths = @{}; SeenSaved = [datetime]::MinValue; Files = @{} }
 
 function Write-MobileLog([string]$Message) {
     try {
@@ -262,7 +262,9 @@ function Invoke-MobileTick {
         if (-not $request) { break }
         try {
             $answer = Invoke-MobileRequest $request
-            $request.Answer([int]$answer.Status, (ConvertTo-Json -InputObject $answer.Body -Depth 10 -Compress))
+            if ($answer.File) { $request.AnswerFile($answer.File, $answer.Mime) }
+            elseif ($answer.Bytes) { $request.AnswerBytes($answer.Bytes, $answer.Mime) }
+            else { $request.Answer([int]$answer.Status, (ConvertTo-Json -InputObject $answer.Body -Depth 10 -Compress)) }
         } catch {
             Write-MobileLog "$($request.Method) $($request.Path): $($_.Exception.Message)"
             $request.Answer(500, (ConvertTo-Json -InputObject @{ error = $_.Exception.Message } -Compress))
@@ -320,8 +322,11 @@ function Invoke-MobileRequest($Request) {
             return Get-MobileMessagesAnswer ([string]$query['session']) $after
         }
         'POST /prompt'  { return Send-MobilePrompt ([string]$body.session) ([string]$body.text) }
+        'POST /stop'    { return Stop-MobileTurn ([string]$body.session) }
+        'GET /commands' { return New-MobileAnswer 200 @{ commands = @(Get-MobileCommands) } }
         'GET /voices'   { return New-MobileAnswer 200 @{ voices = @(Get-MobileVoices ([string]$query['after'])) } }
         'GET /voice'    { return Get-MobileVoiceAnswer ([string]$query['id']) }
+        'GET /file'     { return Get-MobileFileAnswer ([string]$query['id']) }
         'POST /unpair'  { Remove-MobileDevice $device.id; return New-MobileAnswer 200 @{ ok = $true } }
     }
     New-MobileAnswer 404 @{ error = 'unknown route' }
@@ -595,6 +600,75 @@ function Start-MobileAccountSwitch {
 function Test-MobileSessionId([string]$Id) { $Id -match '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' }
 
 # ~/.claude/projects/<folder with every non-alphanumeric turned into ->/<id>.jsonl, else found by name.
+# ---------------------------------------------------------------- files for the phone
+
+# What the phone can open (GET /file?id=): the files a Claude message marks with a line "<clip> <absolute path>" (the
+# rule voice\templates\mobile-files-rule.md asks for), and the items of a section made with MFile (a scriptblock that
+# returns the bytes). The phone only sends an id this tray registered; only these types, 25 MB at most.
+$MobileFileMark = [char]::ConvertFromUtf32(0x1F4CE)
+$MobileFileMax = 25MB
+$MobileFileTypes = @{
+    '.pdf' = 'application/pdf'; '.png' = 'image/png'; '.jpg' = 'image/jpeg'; '.jpeg' = 'image/jpeg'; '.gif' = 'image/gif'
+    '.webp' = 'image/webp'; '.bmp' = 'image/bmp'; '.svg' = 'image/svg+xml'; '.md' = 'text/markdown'; '.txt' = 'text/plain'
+    '.csv' = 'text/csv'; '.html' = 'text/html'; '.mp4' = 'video/mp4'; '.mp3' = 'audio/mpeg'; '.wav' = 'audio/wav'; '.m4a' = 'audio/mp4'
+    '.docx' = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    '.xlsx' = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    '.pptx' = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+}
+
+# A section's file (Pantalla's windows): $Provider returns its bytes when the phone asks (,$bytes keeps them one array),
+# or $null when it is gone. Ids are global: prefix them with the section ('screen-...').
+function MFile([string]$Id, [string]$Name, [string]$Mime, [scriptblock]$Provider, [string]$Sub = '') {
+    $script:Mobile.Files[$Id] = @{ Name = $Name; Mime = $Mime; Provider = $Provider }
+    [ordered]@{ t = 'file'; id = $Id; name = $Name; mime = $Mime; sub = $Sub }
+}
+
+# The marked lines of a Claude message, taken out of its text: the text left and the files ({id, name, mime}). A line
+# with a relative path, a network path or another type stays as text.
+function Split-MobileFiles([string]$Text) {
+    $files = @()
+    $kept = foreach ($line in $Text -split "`r?`n") {
+        $t = $line.Trim()
+        if ($t.StartsWith($MobileFileMark)) {
+            $path = $t.Substring($MobileFileMark.Length).Trim().Trim('`', '"', "'", '<', '>', ' ')
+            if ($path.StartsWith('~')) { $path = $env:USERPROFILE + $path.Substring(1) }
+            $mime = if ($path -match '^[A-Za-z]:[\\/][^<>"|?*]*$') { $MobileFileTypes[[IO.Path]::GetExtension($path).ToLowerInvariant()] }
+            if ($mime) { try { $path = [IO.Path]::GetFullPath($path) } catch { $mime = $null } }
+            if ($mime) {
+                $sha = [Security.Cryptography.SHA256]::Create()
+                $id = 'f-' + (-join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($path.ToLowerInvariant()))[0..11] | ForEach-Object { $_.ToString('x2') }))
+                $sha.Dispose()
+                $name = [IO.Path]::GetFileName($path)
+                $script:Mobile.Files[$id] = @{ Name = $name; Mime = $mime; Path = $path }
+                $files += [ordered]@{ id = $id; name = $name; mime = $mime }
+                continue
+            }
+        }
+        $line
+    }
+    [pscustomobject]@{ Text = (@($kept) -join "`n").Trim(); Files = $files }
+}
+
+function Get-MobileFileAnswer([string]$Id) {
+    # A section's id after a tray restart: describing the section registers it again (the chat's, reading the messages).
+    if (-not $script:Mobile.Files.ContainsKey($Id) -and $Id -match '^([a-z]+)-' -and $Matches[1] -ne 'f') { [void](Get-MobileSection $Matches[1]) }
+    $file = $script:Mobile.Files[$Id]
+    $gone = New-MobileAnswer 404 @{ error = (Tx 'Ese archivo ya no est\u00e1 en el PC.') }
+    $tooBig = New-MobileAnswer 413 @{ error = (Tx 'El archivo pesa m\u00e1s de 25 MB: \u00e1brelo en el PC.') }
+    if (-not $file) { return $gone }
+    if ($file.Provider) {
+        $bytes = & $file.Provider
+        if ($null -eq $bytes -or @($bytes).Count -eq 0) { return $gone }
+        $bytes = [byte[]]$bytes
+        if ($bytes.Length -gt $MobileFileMax) { return $tooBig }
+        return @{ Status = 200; Mime = $file.Mime; Bytes = $bytes }
+    }
+    $info = Get-Item -LiteralPath $file.Path -Force -ErrorAction SilentlyContinue
+    if (-not $info -or $info.PSIsContainer) { return $gone }
+    if ($info.Length -gt $MobileFileMax) { return $tooBig }
+    @{ Status = 200; Mime = $file.Mime; File = $info.FullName }
+}
+
 function Get-MobileTranscriptPath([string]$SessionId, [string]$Dir) {
     $cached = $script:Mobile.TranscriptPaths[$SessionId]
     if ($cached -and (Test-Path -LiteralPath $cached)) { return $cached }
@@ -696,7 +770,12 @@ function ConvertFrom-MobileTranscriptLine([string]$Line) {
         }
     } elseif ($o.type -eq 'assistant') {
         foreach ($part in @($content)) {
-            if ($part.type -eq 'text' -and "$($part.text)".Trim()) { [ordered]@{ role = 'assistant'; text = (Limit-MobileText "$($part.text)".Trim()); at = $at } }
+            if ($part.type -eq 'text' -and "$($part.text)".Trim()) {
+                $split = Split-MobileFiles "$($part.text)"
+                $item = [ordered]@{ role = 'assistant'; text = (Limit-MobileText $split.Text); at = $at }
+                if ($split.Files.Count) { $item.files = @($split.Files) }
+                $item
+            }
             elseif ($part.type -eq 'tool_use') { [ordered]@{ role = 'tool'; text = (Format-MobileToolLine $part); at = $at } }
         }
     }
@@ -751,8 +830,21 @@ function Format-MobileInboxLines([string]$Token, [string]$Text) {
     , @($auth, $message)
 }
 
-# The Claude Code commands the phone may run. None that opens a menu: nobody could answer it from the phone.
-$MobileCommandPattern = '^/(goal|clear)(\s|$)'
+# The commands the phone suggests and may run: Claude Code's that open no menu (nobody could answer it from the
+# phone), then the skills not switched off (yours, the plugins', claude.ai's), which run as a prompt.
+$MobileBuiltinCommands = [ordered]@{ '/clear' = 'Empieza una conversaci\u00f3n nueva'; '/goal' = 'Fija una meta que Claude persigue hasta cumplirla' }
+
+function Get-MobileCommands([string]$ClaudeHome = (Join-Path $env:USERPROFILE '.claude')) {
+    $off = Get-CatalogSkillOff (Join-Path $ClaudeHome 'settings.json')
+    foreach ($name in $MobileBuiltinCommands.Keys) { [ordered]@{ name = $name; text = (L (Ux $MobileBuiltinCommands[$name])) } }
+    foreach ($skill in @(Get-SkillList $ClaudeHome)) {
+        if ($off -notcontains $skill.Key) { [ordered]@{ name = '/' + $skill.Key; text = [string]$skill.Description } }
+    }
+}
+
+function Test-MobileCommand([string]$Text, [string]$ClaudeHome = (Join-Path $env:USERPROFILE '.claude')) {
+    $Text.StartsWith('/') -and @(Get-MobileCommands $ClaudeHome | ForEach-Object { $_.name }) -contains ($Text -split '\s', 2)[0]
+}
 
 # The phone's text is typed into the session's console (voice\ctl.ps1 type), so it arrives as the user's own prompt:
 # through the inbox Claude Code wraps it as another session's message, and Claude won't take the user's decisions
@@ -769,7 +861,7 @@ function Test-MobileMenuOpen([string]$SessionId) {
 function Send-MobileTyped([string]$SessionId, [int]$ProcId, [string]$Text) {
     $line = ($Text -replace '\s+', ' ').Trim()
     Invoke-VoiceCtl ('type {0} {1}' -f $ProcId, [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($line)))
-    Write-MobileLog "typed to ${SessionId}: $(if ($line -match $MobileCommandPattern) { ($line -split ' ')[0] } else { "$($line.Length) chars" })"
+    Write-MobileLog "typed to ${SessionId}: $(if ($line.StartsWith('/')) { ($line -split ' ')[0] } else { "$($line.Length) chars" })"
     New-MobileAnswer 200 @{ ok = $true }
 }
 
@@ -781,7 +873,7 @@ function Send-MobilePrompt([string]$SessionId, [string]$Text) {
     if (-not $inbox -or -not $inbox.socket -or -not $inbox.token) { return New-MobileAnswer 409 @{ error = (Tx 'Esa sesi\u00f3n no recibe mensajes: \u00e1brela de nuevo desde el men\u00fa.') } }
     $proc = if ($inbox.pid) { Get-Process -Id ([int]$inbox.pid) -ErrorAction SilentlyContinue }
     $typed = $proc -and $proc.ProcessName -like 'claude*' -and -not (Test-MobileMenuOpen $SessionId)
-    $command = $Text -match $MobileCommandPattern
+    $command = Test-MobileCommand $Text
     if ($command -and -not $typed) { return New-MobileAnswer 409 @{ error = (Tx 'Esa sesi\u00f3n no acepta comandos: \u00e1brela de nuevo desde el men\u00fa.') } }
     # Other slash commands could open a menu on the PC: those still go through the inbox, as text.
     if ($typed -and ($command -or -not $Text.StartsWith('/'))) { return Send-MobileTyped $SessionId ([int]$inbox.pid) $Text }
@@ -789,6 +881,18 @@ function Send-MobilePrompt([string]$SessionId, [string]$Text) {
     $lines = Format-MobileInboxLines ([string]$inbox.token) ("$MobilePromptMark " + $Text)
     try { [ClaudeTray.MobileGate]::SendToInbox([string]$inbox.socket, $lines[0], $lines[1]) }
     catch { Write-MobileLog "prompt to ${SessionId}: $($_.Exception.Message)"; return New-MobileAnswer 409 @{ error = (Tx 'La sesi\u00f3n no responde: puede que se haya cerrado.') } }
+    New-MobileAnswer 200 @{ ok = $true }
+}
+
+# The phone's stop button: Esc in the session's console, as on the PC (Claude Code stops the turn; with a menu open,
+# Esc closes it). Only for a session whose claude pid its hook saved.
+function Stop-MobileTurn([string]$SessionId) {
+    if (-not (Test-MobileSessionId $SessionId)) { return New-MobileAnswer 400 @{ error = 'bad session' } }
+    $inbox = Read-JsonFile (Join-Path $MobileInboxDir "$SessionId.json")
+    $proc = if ($inbox -and $inbox.pid) { Get-Process -Id ([int]$inbox.pid) -ErrorAction SilentlyContinue }
+    if (-not ($proc -and $proc.ProcessName -like 'claude*')) { return New-MobileAnswer 409 @{ error = (Tx 'Esa sesi\u00f3n no se puede parar desde aqu\u00ed: \u00e1brela de nuevo desde el men\u00fa.') } }
+    Invoke-VoiceCtl ('esc {0}' -f [int]$inbox.pid)
+    Write-MobileLog "stop ${SessionId}"
     New-MobileAnswer 200 @{ ok = $true }
 }
 

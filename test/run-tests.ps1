@@ -2377,8 +2377,41 @@ try {
     Assert-Equal 409 (Save-MobileUpload $sid 'a b.png' 'hola' ([byte[]](1, 2, 3))).Status 'mobile: a closed session answers that it does not respond'
     Assert-Equal 3 @(Get-ChildItem -LiteralPath (Join-Path $mobileRoot "uploads\$sid") -Filter '*-a_b.png')[0].Length 'mobile: the upload is kept on disk with its bytes'
 
-    Assert-Equal 'True|True|False|False' ("{0}|{1}|{2}|{3}" -f ('/clear' -match $MobileCommandPattern), ('/goal tests pass' -match $MobileCommandPattern), ('/goals' -match $MobileCommandPattern), ('/model' -match $MobileCommandPattern)) 'mobile: only /goal and /clear are typed as commands'
+    # files for the phone: Claude's clip lines become files the phone asks for by id; only absolute paths of known types
+    $clip = [char]::ConvertFromUtf32(0x1F4CE)
+    $pdf = Join-Path $mobileRoot 'informe.pdf'
+    [IO.File]::WriteAllBytes($pdf, [byte[]](37, 80, 68, 70))
+    $split = Split-MobileFiles "Listo.`n$clip ``$pdf```n$clip informe.pdf`n$clip C:\x\clave.key`n$clip \\pc\c\a.pdf"
+    Assert-Equal 1 $split.Files.Count 'mobile files: only an absolute local path of a known type is a file'
+    Assert-Equal "Listo.`n$clip informe.pdf`n$clip C:\x\clave.key`n$clip \\pc\c\a.pdf" $split.Text 'mobile files: the file line leaves the text, the others stay'
+    $f = $split.Files[0]
+    Assert-Equal 'informe.pdf|application/pdf' "$($f.name)|$($f.mime)" 'mobile files: a file carries its name and type'
+    $answer = Get-MobileFileAnswer $f.id
+    Assert-Equal "200|$pdf|application/pdf" "$($answer.Status)|$($answer.File)|$($answer.Mime)" 'mobile files: a marked file is served from its path'
+    Assert-Equal 404 (Get-MobileFileAnswer 'f-000000000000000000000000').Status 'mobile files: an id never given is not served'
+    $line = ConvertTo-Json -Compress -Depth 6 -InputObject @{ type = 'assistant'; timestamp = 't'; message = @{ content = @(@{ type = 'text'; text = "Hecho`n$clip $pdf" }) } }
+    $item = ConvertFrom-MobileTranscriptLine $line
+    Assert-Equal "Hecho|$($f.id)" "$($item.text)|$($item.files[0].id)" 'mobile files: a chat message carries its files apart from its text'
+    Remove-Item -LiteralPath $pdf
+    Assert-Equal 404 (Get-MobileFileAnswer $f.id).Status 'mobile files: a file deleted since is gone'
+    $tile = MFile 'test-one' 'Ventana | 1' 'image/jpeg' { , [byte[]](1, 2, 3) } 'Chrome'
+    Assert-Equal 'file|test-one|Chrome' "$($tile.t)|$($tile.id)|$($tile.sub)" 'mobile files: MFile describes a file item'
+    $answer = Get-MobileFileAnswer 'test-one'
+    Assert-Equal '200|image/jpeg|3' "$($answer.Status)|$($answer.Mime)|$($answer.Bytes.Length)" 'mobile files: a section file is served from its provider'
+    [void](MFile 'test-loose' 'x' 'image/png' { [byte[]](4, 5) })
+    Assert-Equal 2 (Get-MobileFileAnswer 'test-loose').Bytes.Length 'mobile files: a provider that unrolls its bytes still works'
+    [void](MFile 'test-gone' 'x' 'image/jpeg' { $null })
+    Assert-Equal 404 (Get-MobileFileAnswer 'test-gone').Status 'mobile files: a provider with nothing is gone'
+
+    # commands: /goal, /clear and the skills not switched off; nothing that opens a menu
+    $cmdHome = Join-Path $mobileRoot 'cmd-home'
+    foreach ($skill in 'deploy', 'quiet') { New-Item -ItemType Directory -Force -Path (Join-Path $cmdHome "skills\$skill") | Out-Null; [IO.File]::WriteAllText((Join-Path $cmdHome "skills\$skill\SKILL.md"), "---`nname: $skill`ndescription: Does $skill`n---`n") }
+    [IO.File]::WriteAllText((Join-Path $cmdHome 'settings.json'), '{"skillOverrides":{"quiet":"off"}}')
+    Assert-Equal '/clear|/goal|/deploy' ((@(Get-MobileCommands $cmdHome) | ForEach-Object { $_.name }) -join '|') 'mobile: the commands are /clear, /goal and the skills not switched off'
+    Assert-Equal 'Does deploy' (@(Get-MobileCommands $cmdHome)[2].text) 'mobile: a skill command carries its description'
+    Assert-Equal 'True|True|True|False|False|False|False' ((('/clear', '/goal tests pass', '/deploy now', '/goals', '/model', '/quiet', 'deploy') | ForEach-Object { Test-MobileCommand $_ $cmdHome }) -join '|') 'mobile: only listed commands are typed as commands'
     Assert-Equal 'acepta comandos' ([regex]::Match([string](Send-MobilePrompt $sid '/goal x').Body.error, 'acepta comandos').Value) 'mobile: a command to a session without its claude process is refused'
+    Assert-Equal '400|409' ("{0}|{1}" -f (Stop-MobileTurn 'x').Status, (Stop-MobileTurn $sid).Status) 'mobile: stop refuses a bad id and a session without its claude process'
     $menuTranscript = Join-Path $mobileRoot 'menu.jsonl'
     [IO.File]::WriteAllText($menuTranscript, '{}')
     [IO.File]::WriteAllText((Join-Path $MobileInboxDir "$sid.menu"), $menuTranscript)

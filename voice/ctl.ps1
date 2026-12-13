@@ -14,10 +14,11 @@
 #   .\ctl.ps1 probe on|off|report    sonda de eventos de hooks (para investigar /btw)
 #   .\ctl.ps1 type <pid> <base64>    teclea el texto (UTF-8 en base64) y Enter en la consola de ese claude:
 #                                    los /goal y /clear de la app del celular (lib\mobile.ps1)
+#   .\ctl.ps1 esc <pid>              pulsa Esc en la consola de ese claude: el boton Parar de la app
 param(
     [Parameter(Position = 0)]
     [ValidateSet('status', 'test', 'say', 'stop', 'mute', 'unmute', 'repeat', 'history', 'sessions', 'voices',
-                 'chimes', 'hotkeys', 'session', 'probe', 'type')]
+                 'chimes', 'hotkeys', 'session', 'probe', 'type', 'esc')]
     [string]$Command = 'status',
     [Parameter(Position = 1, ValueFromRemainingArguments = $true)]
     [string[]]$Rest
@@ -150,6 +151,10 @@ switch ($Command) {
         $text = $Utf8.GetString([Convert]::FromBase64String("$($Rest[1])"))
         # Nothing to stdout: Type leaves this process without a console.
         if (-not [ClaudeVoice.Title]::Type([int]$Rest[0], $text)) { Write-Log "type: could not write to the console of $($Rest[0])" }
+    }
+    'esc'      {
+        Import-Native
+        if (-not [ClaudeVoice.Title]::Escape([int]$Rest[0])) { Write-Log "esc: could not write to the console of $($Rest[0])" }
     }
 
     'session' {

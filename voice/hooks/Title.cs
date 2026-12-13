@@ -69,19 +69,30 @@ namespace ClaudeVoice
         {
             StringBuilder clean = new StringBuilder();
             foreach (char c in text ?? "") { if (!char.IsControl(c)) clean.Append(c); }
+            return WithConsoleInput(pid, handle =>
+            {
+                if (!WriteKeys(handle, clean.ToString(), 0)) return false;
+                // Enter on its own read: in the same one as the text, Claude Code takes it as a pasted newline.
+                System.Threading.Thread.Sleep(500);
+                return WriteKeys(handle, "\r", 0x0D);
+            });
+        }
+
+        // Esc into the console of process $pid: Claude Code stops the turn in progress (the phone's stop button).
+        public static bool Escape(int pid)
+        {
+            return WithConsoleInput(pid, handle => WriteKeys(handle, "\u001b", 0x1B));
+        }
+
+        static bool WithConsoleInput(int pid, Func<IntPtr, bool> write)
+        {
             FreeConsole();
             if (!AttachConsole(pid)) return false;
             try
             {
                 IntPtr handle = CreateFile("CONIN$", 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
                 if (handle == new IntPtr(-1)) return false;
-                try
-                {
-                    if (!WriteKeys(handle, clean.ToString(), 0)) return false;
-                    // Enter on its own read: in the same one as the text, Claude Code takes it as a pasted newline.
-                    System.Threading.Thread.Sleep(500);
-                    return WriteKeys(handle, "\r", 0x0D);
-                }
+                try { return write(handle); }
                 finally { CloseHandle(handle); }
             }
             finally { FreeConsole(); }
