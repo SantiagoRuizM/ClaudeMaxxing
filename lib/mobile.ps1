@@ -876,8 +876,8 @@ function Send-MobilePrompt([string]$SessionId, [string]$Text) {
     $typed = $proc -and $proc.ProcessName -like 'claude*' -and -not (Test-MobileMenuOpen $SessionId)
     $command = Test-MobileCommand $Text
     if ($command -and -not $typed) { return New-MobileAnswer 409 @{ error = (Tx 'Esa sesi\u00f3n no acepta comandos: \u00e1brela de nuevo desde el men\u00fa.') } }
-    # Other slash commands could open a menu on the PC: those still go through the inbox, as text.
-    if ($typed -and ($command -or -not $Text.StartsWith('/'))) { return Send-MobileTyped $SessionId ([int]$inbox.pid) $Text }
+    # Any other /command is typed too (the inbox would wrap it as a peer's message); a menu it opens closes with the stop button (Esc).
+    if ($typed) { return Send-MobileTyped $SessionId ([int]$inbox.pid) $Text }
     # A session opened before its hook saved claude's pid: only the inbox, with its wrapper.
     $lines = Format-MobileInboxLines ([string]$inbox.token) ("$MobilePromptMark " + $Text)
     try { [ClaudeTray.MobileGate]::SendToInbox([string]$inbox.socket, $lines[0], $lines[1]) }
