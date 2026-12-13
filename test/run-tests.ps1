@@ -1237,6 +1237,14 @@ $snipCanvas.Draw($snipG, (New-Object System.Drawing.Rectangle(1, 0, 1, 2)), $tru
 Assert-Equal '200,100,50' (($snipPaint.GetPixel(1, 1) | ForEach-Object { $_.R, $_.G, $_.B }) -join ',') 'snip veil: the snip shows clear'
 $snipG.Dispose()
 $snipShot.Dispose(); $snipPaint.Dispose(); $snipCanvas.Dispose()
+# Pantalla on the phone (lib\mobilescreen.ps1): only a window on screen right now is captured, never an id the phone made up.
+. (Join-Path $TrayRoot 'lib\mobilescreen.ps1')
+Assert-Equal $true ($null -eq (Get-MobileWindowShot '1')) 'mobile screen: a handle that is not a window on screen is not captured'
+$screenWindow = @(Get-MobileWindows)[0]
+if ($screenWindow) {
+    $screenJpeg = Get-MobileWindowShot $screenWindow.id 64
+    Assert-Equal 'FFD8' $(if ($screenJpeg) { '{0:X2}{1:X2}' -f $screenJpeg[0], $screenJpeg[1] } else { 'no shot' }) 'mobile screen: a window on screen comes as a JPEG'
+}
 $snipLib = Join-Path ([IO.Path]::GetTempPath()) ('cmx-sniplib-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 try {
     $snipPic = New-Object System.Drawing.Bitmap(3, 3)

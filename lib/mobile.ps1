@@ -536,8 +536,8 @@ function Get-MobileState {
     $view = $script:View
     $sections = @(Get-HubVisibleSections | ForEach-Object { [ordered]@{ id = $_.Id; label = (L $_.Label) } })
     $sections += [ordered]@{ id = 'settings'; label = (L (Ux 'Configuraci\u00f3n')) }
-    # Only on the phone: the dark screen and the shutdown, first so it is at hand when leaving.
-    $sections = @([ordered]@{ id = 'power'; label = (L $MobilePowerLabel) }) + $sections
+    # Only on the phone: the dark screen and the shutdown, first so it is at hand when leaving; then the PC's windows.
+    $sections = @([ordered]@{ id = 'power'; label = (L $MobilePowerLabel) }; [ordered]@{ id = 'screen'; label = (L $MobileScreenLabel) }) + $sections
     [ordered]@{
         pc = $env:COMPUTERNAME; language = [string]$script:UiLanguage
         account = $script:Hub.Cache.Account
@@ -931,12 +931,13 @@ function MOpenOnPc([string]$Section) { MButton 'open-pc' (L 'Abrir en el PC') ([
 function Get-MobileSection([string]$Id) {
     Initialize-MobileHub
     $script:MobileSection = $Id
-    $visible = @(@(Get-HubVisibleSections | ForEach-Object { $_.Id }) + 'settings' + 'power')
+    $visible = @(@(Get-HubVisibleSections | ForEach-Object { $_.Id }) + 'settings' + 'power' + 'screen')
     if ($visible -notcontains $Id) { return [ordered]@{ id = $Id; title = ''; items = @(MText (Tx 'Esta parte no est\u00e1 disponible en este PC.') 'warn') } }
-    $title = if ($Id -eq 'power') { L $MobilePowerLabel } else { L (@($script:HubSections | Where-Object { $_.Id -eq $Id })[0]).Label }
+    $title = if ($Id -eq 'power') { L $MobilePowerLabel } elseif ($Id -eq 'screen') { L $MobileScreenLabel } else { L (@($script:HubSections | Where-Object { $_.Id -eq $Id })[0]).Label }
     $items = try {
         switch ($Id) {
             'power'    { Get-MobilePowerItems; [void]@(Get-MobileEndItems) }
+            'screen'   { Get-MobileScreenItems }
             'home'     { Get-MobileHomeItems }
             'business' { Get-MobileBusinessItems }
             'plan'     { Get-MobilePlanItems }

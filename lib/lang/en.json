@@ -1404,6 +1404,8 @@
     "Negro en todas las pantallas y el brillo al mínimo; las sesiones, la red y los servidores siguen. En el PC, Esc la quita.": "Black on every screen and the brightness at its lowest; the sessions, the network and the servers go on. On the PC, Esc ends it.",
     "Oscurecer la pantalla": "Darken the screen",
     "Pantalla oscura: el PC sigue trabajando. Esc en el PC la quita.": "Dark screen: the PC keeps working. Esc on the PC ends it.",
+    "TOCA UNA VENTANA PARA VERLA": "TAP A WINDOW TO SEE IT",
+    "No hay ventanas abiertas en el PC (las minimizadas no se pueden ver).": "No windows open on the PC (minimized ones cannot be seen).",
     "El PC se apaga a las {0}.": "The PC shuts down at {0}.",
     "Cancelar el apagado": "Cancel the shutdown",
     "Cierra todo, también las sesiones de Claude Code, y apaga el PC un minuto después: hasta entonces puedes cancelarlo.": "Closes everything, the Claude Code sessions too, and shuts the PC down a minute later: until then you can cancel it.",
