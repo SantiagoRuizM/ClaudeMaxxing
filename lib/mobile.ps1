@@ -850,7 +850,7 @@ function Test-MobileCommand([string]$Text, [string]$ClaudeHome = (Join-Path $env
 # The phone's text is typed into the session's console (voice\ctl.ps1 type), so it arrives as the user's own prompt:
 # through the inbox Claude Code wraps it as another session's message, and Claude won't take the user's decisions
 # from it. One line: Enter would send the rest. Never while a menu waits (a permission, a question): its Enter would
-# answer it, so the text goes through the inbox then.
+# answer it, so the text goes through the inbox then, unless it is a lone digit, the phone choosing an option.
 # A menu waits while the mark of voice\hooks\on-permission.ps1 is newer than the transcript it names (answering writes).
 function Test-MobileMenuOpen([string]$SessionId) {
     $mark = Get-Item -LiteralPath (Join-Path $MobileInboxDir "$SessionId.menu") -ErrorAction SilentlyContinue
@@ -873,7 +873,8 @@ function Send-MobilePrompt([string]$SessionId, [string]$Text) {
     $inbox = Read-JsonFile (Join-Path $MobileInboxDir "$SessionId.json")
     if (-not $inbox -or -not $inbox.socket -or -not $inbox.token) { return New-MobileAnswer 409 @{ error = (Tx 'Esa sesi\u00f3n no recibe mensajes: \u00e1brela de nuevo desde el men\u00fa.') } }
     $proc = if ($inbox.pid) { Get-Process -Id ([int]$inbox.pid) -ErrorAction SilentlyContinue }
-    $typed = $proc -and $proc.ProcessName -like 'claude*' -and -not (Test-MobileMenuOpen $SessionId)
+    # A lone digit is the phone answering that menu (its option number, then Enter), so it is typed even then.
+    $typed = $proc -and $proc.ProcessName -like 'claude*' -and ($Text -match '^\d$' -or -not (Test-MobileMenuOpen $SessionId))
     $command = Test-MobileCommand $Text
     if ($command -and -not $typed) { return New-MobileAnswer 409 @{ error = (Tx 'Esa sesi\u00f3n no acepta comandos: \u00e1brela de nuevo desde el men\u00fa.') } }
     # Any other /command is typed too (the inbox would wrap it as a peer's message); a menu it opens closes with the stop button (Esc).
