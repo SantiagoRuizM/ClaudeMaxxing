@@ -49,6 +49,9 @@ class VoiceStore {
   String _cursor = ''; // the newest id downloaded: a note deleted here is not downloaded again
   bool _syncing = false;
 
+  /// Each note just said on the PC, as it lands here (not the backlog caught up on after a while offline).
+  void Function(VoiceNote note)? onNew;
+
   List<VoiceNote> of(String session) => notes.value.where((n) => n.session == session).toList();
 
   Future<void> open(Pc pc) async {
@@ -110,6 +113,7 @@ class VoiceStore {
         notes.value = [...notes.value, note]..sort((a, b) => a.id.compareTo(b.id));
         if (id.compareTo(_cursor) > 0) _cursor = id;
         await _save();
+        if (isFresh(note.at, DateTime.now())) onNew?.call(note);
       }
     } on Object {
       // Offline or the PC without voice: the panel's banner says so; tried again on the next refresh.
@@ -151,6 +155,7 @@ class VoicePlayer {
       current.value = null;
       position.value = Duration.zero;
       playing.value = false;
+      if (_queue.isNotEmpty) unawaited(announce(_queue.removeAt(0)));
     });
   }
   static final instance = VoicePlayer._();
@@ -163,11 +168,27 @@ class VoicePlayer {
   final playing = ValueNotifier<bool>(false);
   final speed = ValueNotifier<double>(1);
 
+  final _queue = <VoiceNote>[];
+
+  /// Plays a note the PC just said, after the one playing, if any.
+  Future<void> announce(VoiceNote note) async {
+    if (current.value != null) {
+      _queue.add(note);
+      return;
+    }
+    await _start(note);
+  }
+
   Future<void> toggle(VoiceNote note) async {
     if (current.value == note.id) {
       playing.value ? await _player.pause() : await _player.resume();
       return;
     }
+    _queue.clear(); // a note picked by hand drops the ones waiting
+    await _start(note);
+  }
+
+  Future<void> _start(VoiceNote note) async {
     await _player.stop();
     _note = note;
     current.value = note.id;
@@ -190,10 +211,17 @@ class VoicePlayer {
   }
 
   Future<void> stop() async {
+    _queue.clear();
     await _player.stop();
     current.value = null;
     position.value = Duration.zero;
   }
+}
+
+/// Said on the PC in the last 2 minutes: an older note is backlog, not something to speak now.
+bool isFresh(String at, DateTime now) {
+  final t = DateTime.tryParse(at);
+  return t != null && now.difference(t).inSeconds.abs() < 120;
 }
 
 String clockLabel(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';

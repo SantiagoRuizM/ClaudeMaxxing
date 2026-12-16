@@ -98,7 +98,10 @@ class S {
   static String get ringOff => t('Llamarme cuando un agente hable', 'Call me when an agent speaks');
   static String get ringOnHelp => t('Cuando un agente termine y hable en el PC, el celular sonará como una llamada. Contesta y te lee lo que dijo.',
       'When an agent finishes and speaks on the PC, the phone rings like a call. Answer and it reads you what it said.');
-  static String get ringOffHelp => t('Ya no te llamo cuando un agente hable.', "I won't call you when an agent speaks anymore.");
+  static String get speakOn => t('Hablo apenas un agente termine', "I'll speak as soon as an agent finishes");
+  static String get speakOnHelp => t('Cuando un agente termine y hable en el PC, el celular dice lo mismo en voz alta, sin llamada. Toca otra vez para apagarlo.',
+      'When an agent finishes and speaks on the PC, the phone says it aloud too, with no call. Tap again to turn it off.');
+  static String get ringOffHelp => t('Ya no te aviso cuando un agente hable.', "I won't tell you when an agent speaks anymore.");
   static String get ringChannel => t('Llamadas de los agentes', "Agents' calls");
   static String get ringText => t('Terminó y habló en el PC', 'Finished and spoke on the PC');
   static String ringTitle(String name) => t('$name te llama', '$name is calling');

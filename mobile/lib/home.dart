@@ -41,7 +41,9 @@ class _HomePagerState extends State<HomePager> {
   String _error = '';
   int _page = 0;
   Timer? _timer;
-  bool _ring = false; // call me when an agent speaks
+  // When an agent speaks on the PC: 'off', 'ring' (call me) or 'speak' (play its voice note right away).
+  String _alert = 'off';
+  bool get _ring => _alert == 'ring';
 
   List<Map<String, dynamic>> get _sessions => (_state?['sessions'] as List? ?? []).cast<Map<String, dynamic>>();
 
@@ -49,8 +51,11 @@ class _HomePagerState extends State<HomePager> {
   void initState() {
     super.initState();
     unawaited(readSetting(_ringKey).then((v) {
-      if (mounted) setState(() => _ring = v == 'true');
+      if (mounted) setState(() => _alert = v == 'true' ? 'ring' : v == 'speak' ? 'speak' : 'off'); // 'true': before 'speak'
     }));
+    VoiceStore.instance.onNew = (note) {
+      if (_alert == 'speak' && !Call.instance.active) unawaited(VoicePlayer.instance.announce(note));
+    };
     SessionNotification.instance.onAnswer = _answer;
     SessionNotification.instance.update(_api, []);
     VoiceStore.instance.open(widget.pc);
@@ -77,6 +82,7 @@ class _HomePagerState extends State<HomePager> {
     _timer?.cancel();
     if (SessionNotification.instance.onAnswer == _answer) SessionNotification.instance.onAnswer = null;
     SessionNotification.instance.stop();
+    VoiceStore.instance.onNew = null;
     _pages.dispose();
     super.dispose();
   }
@@ -84,11 +90,15 @@ class _HomePagerState extends State<HomePager> {
   static const _ringKey = 'ringOnSpeech';
 
   Future<void> _toggleRing() async {
-    final on = !_ring;
-    setState(() => _ring = on);
-    await writeSetting(_ringKey, '$on');
-    if (on) await SessionNotification.instance.requestPermission();
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(on ? S.ringOnHelp : S.ringOffHelp)));
+    final next = switch (_alert) { 'off' => 'ring', 'ring' => 'speak', _ => 'off' };
+    setState(() => _alert = next);
+    await writeSetting(_ringKey, next == 'ring' ? 'true' : next);
+    if (next == 'ring') await SessionNotification.instance.requestPermission();
+    if (next != 'speak') await VoicePlayer.instance.stop();
+    if (mounted) {
+      final help = switch (next) { 'ring' => S.ringOnHelp, 'speak' => S.speakOnHelp, _ => S.ringOffHelp };
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(help)));
+    }
   }
 
   /// A ring answered: the call with that session starts by reading what it said.
@@ -189,10 +199,10 @@ class _HomePagerState extends State<HomePager> {
         ]),
         actions: [
           IconButton(
-            tooltip: _ring ? S.ringOn : S.ringOff,
+            tooltip: switch (_alert) { 'ring' => S.ringOn, 'speak' => S.speakOn, _ => S.ringOff },
             onPressed: _toggleRing,
-            icon: Icon(_ring ? Icons.ring_volume : Icons.ring_volume_outlined),
-            color: _ring ? theme.colorScheme.primary : null,
+            icon: Icon(switch (_alert) { 'ring' => Icons.ring_volume, 'speak' => Icons.record_voice_over, _ => Icons.ring_volume_outlined }),
+            color: _alert == 'off' ? null : theme.colorScheme.primary,
           ),
           IconButton(
             tooltip: S.voiceNotes,
