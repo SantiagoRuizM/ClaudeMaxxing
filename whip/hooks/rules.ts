@@ -95,7 +95,7 @@ export function allowedCommand(command: string, agents: string[], runnerDir?: st
   const lines = command.replace(/\r/g, '').split('\n')
   const checked: string[] = []
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]
+    const line = lines[i] ?? ''
     checked.push(line)
     const heredoc = /<<-?\s*(['"]?)(\w+)\1/.exec(line)
     if (!heredoc) continue
@@ -126,8 +126,8 @@ function allowedLine(raw: string, agents: string[], runnerDir?: string): boolean
   return segments.every(segment => {
     const w = words(segment)
     // VAR=value before a command changes what it runs (PATH, GIT_EXTERNAL_DIFF, GIT_PAGER...).
-    if (w.length === 0 || /^\w+=/.test(w[0])) return false
-    const [first, second = ''] = w
+    const [first = '', second = ''] = w
+    if (w.length === 0 || /^\w+=/.test(first)) return false
     if (first === 'git') {
       const sub = w.slice(1).find(x => !x.startsWith('-') && !/^-C$/.test(x)) ?? ''
       return !GIT_BLOCKED.has(sub) && !w.slice(1).some(x => GIT_BLOCKED_OPTIONS.test(x))
