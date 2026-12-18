@@ -8,10 +8,18 @@
 # Solo escribe JSON en stdout cuando nombra; cualquier otro texto se anadiria al prompt.
 . "$PSScriptRoot\common.ps1"
 
-function Get-NamingNotice($Info) {
+function Get-NamingNotice($Info, [string]$Cwd) {
     $mic = [char]::ConvertFromUtf32(0x1F399)
     $sesion = 'sesi' + [char]0x00F3 + 'n'
-    '{0} Esta {1} es {2} ({3}), voz {4}' -f $mic, $sesion, $Info.name, $Info.role, $Info.voice
+    $notice = '{0} Esta {1} es {2} ({3}), voz {4}' -f $mic, $sesion, $Info.name, $Info.role, $Info.voice
+    if (-not $Cwd) { $Cwd = (Get-Location).Path }
+    # Outside a git repo (or without origin) git prints nothing: show a dash instead of failing.
+    $repo = try { git -C $Cwd remote get-url origin 2>$null } catch { $null }
+    $branch = try { git -C $Cwd branch --show-current 2>$null } catch { $null }
+    if (-not $repo) { $repo = '-' }
+    if (-not $branch) { $branch = '-' }
+    $dot = [char]0x00B7
+    "$notice`nCarpeta: $Cwd $dot Repo: $repo $dot Rama: $branch"
 }
 
 # A title this voice gave (name-* of an active session): /clear keeps the window's title, but the new conversation
@@ -36,7 +44,7 @@ try {
     if (-not $info) {
         $info = New-SessionName $cfg $evt.session_id $evt.prompt
         $out = [ordered]@{
-            systemMessage      = Get-NamingNotice $info
+            systemMessage      = Get-NamingNotice $info $evt.cwd
             hookSpecificOutput = [ordered]@{ hookEventName = 'UserPromptSubmit' }
         }
         # Si ya tiene un titulo propio (--name, /rename) no se pisa.
@@ -51,7 +59,7 @@ try {
         # El titulo actual es el nombre que puso SessionStart, asi que se puede completar.
         $info = Complete-SessionRole $cfg $evt.session_id $info $evt.prompt
         $out = [ordered]@{
-            systemMessage      = Get-NamingNotice $info
+            systemMessage      = Get-NamingNotice $info $evt.cwd
             hookSpecificOutput = [ordered]@{ hookEventName = 'UserPromptSubmit' }
         }
         if (Get-Opt $cfg 'naming.setTitle' $true) { $out.hookSpecificOutput.sessionTitle = $info.title }

@@ -173,6 +173,12 @@ $oldTitle = "$((Get-SessionName 'pppp-1').title)"
 $raw = (ConvertTo-Json -Compress @{ session_id = 'pppp-3'; prompt = 'implementa el login'; session_title = $oldTitle }) | powershell.exe -NoProfile -ExecutionPolicy Bypass -File $hook
 $j = "$raw" | ConvertFrom-Json
 Check 'tras /clear cambia el titulo que puso la voz por el nombre nuevo' ($j.hookSpecificOutput.sessionTitle -and $j.hookSpecificOutput.sessionTitle -ne $oldTitle) "$raw"
+$raw = (ConvertTo-Json -Compress @{ session_id = 'pppp-4'; prompt = 'hola'; cwd = $StateDir }) | powershell.exe -NoProfile -ExecutionPolicy Bypass -File $hook
+$j = "$raw" | ConvertFrom-Json
+Check 'anuncia carpeta, repo y rama (fuera de un repo: guiones)' ($j.systemMessage -like "*`nCarpeta: $StateDir * Repo: - * Rama: -") $j.systemMessage
+$raw = (ConvertTo-Json -Compress @{ session_id = 'pppp-5'; prompt = 'hola'; cwd = (Resolve-Path "$PSScriptRoot\..\..").Path }) | powershell.exe -NoProfile -ExecutionPolicy Bypass -File $hook
+$j = "$raw" | ConvertFrom-Json
+Check 'dentro de un repo: su remote y su rama' ($j.systemMessage -match 'Repo: \S*ClaudeMaxxing\S* . Rama: \S+$') $j.systemMessage
 
 'Sesiones abiertas desde el menu (reservadas)'
 $res = New-ReservedSession $cfgFile 'rrrr-1' 'orange'
