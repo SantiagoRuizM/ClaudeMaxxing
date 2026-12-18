@@ -2413,12 +2413,12 @@ try {
     [void](MFile 'test-gone' 'x' 'image/jpeg' { $null })
     Assert-Equal 404 (Get-MobileFileAnswer 'test-gone').Status 'mobile files: a provider with nothing is gone'
 
-    # commands: /goal, /clear and the skills not switched off; nothing that opens a menu
+    # commands: /goal, /clear, /remote-control and the skills not switched off
     $cmdHome = Join-Path $mobileRoot 'cmd-home'
     foreach ($skill in 'deploy', 'quiet') { New-Item -ItemType Directory -Force -Path (Join-Path $cmdHome "skills\$skill") | Out-Null; [IO.File]::WriteAllText((Join-Path $cmdHome "skills\$skill\SKILL.md"), "---`nname: $skill`ndescription: Does $skill`n---`n") }
     [IO.File]::WriteAllText((Join-Path $cmdHome 'settings.json'), '{"skillOverrides":{"quiet":"off"}}')
-    Assert-Equal '/clear|/goal|/deploy' ((@(Get-MobileCommands $cmdHome) | ForEach-Object { $_.name }) -join '|') 'mobile: the commands are /clear, /goal and the skills not switched off'
-    Assert-Equal 'Does deploy' (@(Get-MobileCommands $cmdHome)[2].text) 'mobile: a skill command carries its description'
+    Assert-Equal '/clear|/goal|/remote-control|/deploy' ((@(Get-MobileCommands $cmdHome) | ForEach-Object { $_.name }) -join '|') 'mobile: the commands are /clear, /goal, /remote-control and the skills not switched off'
+    Assert-Equal 'Does deploy' (@(Get-MobileCommands $cmdHome)[3].text) 'mobile: a skill command carries its description'
     Assert-Equal 'True|True|True|False|False|False|False' ((('/clear', '/goal tests pass', '/deploy now', '/goals', '/model', '/quiet', 'deploy') | ForEach-Object { Test-MobileCommand $_ $cmdHome }) -join '|') 'mobile: only listed commands are typed as commands'
     Assert-Equal 'acepta comandos' ([regex]::Match([string](Send-MobilePrompt $sid '/goal x').Body.error, 'acepta comandos').Value) 'mobile: a command to a session without its claude process is refused'
     Assert-Equal '400|409' ("{0}|{1}" -f (Stop-MobileTurn 'x').Status, (Stop-MobileTurn $sid).Status) 'mobile: stop refuses a bad id and a session without its claude process'

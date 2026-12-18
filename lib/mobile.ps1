@@ -833,7 +833,8 @@ function Format-MobileInboxLines([string]$Token, [string]$Text) {
 
 # The commands the phone suggests and may run: Claude Code's that open no menu (nobody could answer it from the
 # phone), then the skills not switched off (yours, the plugins', claude.ai's), which run as a prompt.
-$MobileBuiltinCommands = [ordered]@{ '/clear' = 'Empieza una conversaci\u00f3n nueva'; '/goal' = 'Fija una meta que Claude persigue hasta cumplirla' }
+# /remote-control asks once to enable it: the phone answers with a lone digit (1); then the session is in the Claude app.
+$MobileBuiltinCommands = [ordered]@{ '/clear' = 'Empieza una conversaci\u00f3n nueva'; '/goal' = 'Fija una meta que Claude persigue hasta cumplirla'; '/remote-control' = 'Abre esta sesi\u00f3n en la app de Claude y en claude.ai/code' }
 
 function Get-MobileCommands([string]$ClaudeHome = (Join-Path $env:USERPROFILE '.claude')) {
     $off = Get-CatalogSkillOff (Join-Path $ClaudeHome 'settings.json')

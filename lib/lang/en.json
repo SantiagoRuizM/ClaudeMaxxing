@@ -1502,6 +1502,7 @@
     "Solo cuando se lo pidas, con los checks en verde y sin saltarse la protección de la rama.": "Only when you ask, with checks green and never past branch protection.",
     "Empieza una conversación nueva": "Start a new conversation",
     "Fija una meta que Claude persigue hasta cumplirla": "Set a goal Claude keeps working toward until it is met",
+    "Abre esta sesión en la app de Claude y en claude.ai/code": "Opens this session in the Claude app and on claude.ai/code",
     "Un worktree por sesión en el mismo repo": "A worktree per session in the same repo",
     "La segunda sesión de un repo trabaja aparte, en su rama. Apagado: todas en la misma carpeta.": "A repo's second session works apart, on its own branch. Off: all in the same folder.",
     "La segunda sesión de un repo abrirá su propio worktree.": "A repo's second session will open its own worktree.",
