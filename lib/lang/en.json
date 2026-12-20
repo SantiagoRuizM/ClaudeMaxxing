@@ -1400,6 +1400,8 @@
     "CANCIONES": "SONGS",
     "Como las teclas multimedia del teclado: obedece la app que tenga la música en el PC (el navegador, Spotify...).": "Like the keyboard's media keys: the app playing music on the PC (the browser, Spotify...) obeys.",
     "Pausar o seguir": "Pause or resume",
+    "Sonando": "Playing",
+    "No suena nada que Windows sepa nombrar.": "Nothing is playing that Windows can name.",
     "Anterior": "Previous",
     "Esa sesión no acepta comandos: ábrela de nuevo desde el menú.": "That session does not take commands: open it again from the menu.",
     "Esa sesión no se puede parar desde aquí: ábrela de nuevo desde el menú.": "That session cannot be stopped from here: open it again from the menu.",

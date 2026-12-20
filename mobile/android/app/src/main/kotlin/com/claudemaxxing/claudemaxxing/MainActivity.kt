@@ -22,6 +22,8 @@ private const val APK_URL = "https://github.com/SantiagoRuizM/ClaudeMaxxing/rele
 class MainActivity : FlutterActivity() {
     private var pending: Pair<MethodCall, MethodChannel.Result>? = null
     private var listening: AudioTrack? = null
+    private var listenRate = 48000
+    private var listenWritten = 0L // frames since start
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -56,12 +58,16 @@ class MainActivity : FlutterActivity() {
             }
         }
         // Escuchar el PC (listen.dart): 16-bit stereo PCM as it arrives. Writes never block: what doesn't fit in the
-        // track's half second is dropped, so a late burst from the network never puts the sound behind the PC.
+        // track's second is dropped, so a late burst from the network never puts the sound far behind the PC. The
+        // track plays once 0.3 s are waiting, and pauses when it runs dry (a network blip, the PC silent): after a gap
+        // the sound comes back whole instead of in crackles.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "claudemaxxing/listen").setMethodCallHandler { call, result ->
             when (call.method) {
                 "start" -> {
                     stopListening()
                     val rate = call.argument<Int>("rate") ?: 48000
+                    listenRate = rate
+                    listenWritten = 0
                     val format = AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                         .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build()
                     val min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
@@ -69,15 +75,22 @@ class MainActivity : FlutterActivity() {
                         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
                         .setAudioFormat(format)
-                        .setBufferSizeInBytes(maxOf(min, rate * 4 / 2))
+                        .setBufferSizeInBytes(maxOf(min, rate * 4))
                         .setTransferMode(AudioTrack.MODE_STREAM)
                         .build()
-                        .apply { play() }
                     result.success(null)
                 }
                 "write" -> {
                     val data = call.arguments as? ByteArray
-                    if (data != null) listening?.write(data, 0, data.size, AudioTrack.WRITE_NON_BLOCKING)
+                    val track = listening
+                    if (data != null && track != null) {
+                        val playing = track.playState == AudioTrack.PLAYSTATE_PLAYING
+                        if (playing && listenWritten - (track.playbackHeadPosition.toLong() and 0xFFFFFFFFL) <= 0) track.pause()
+                        val n = track.write(data, 0, data.size, AudioTrack.WRITE_NON_BLOCKING)
+                        if (n > 0) listenWritten += n / 4
+                        val queued = listenWritten - (track.playbackHeadPosition.toLong() and 0xFFFFFFFFL)
+                        if (track.playState != AudioTrack.PLAYSTATE_PLAYING && queued >= listenRate * 3 / 10) track.play()
+                    }
                     result.success(null)
                 }
                 "stop" -> {

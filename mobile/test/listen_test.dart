@@ -9,4 +9,8 @@ void main() {
     expect(a.add([10, 11, 12]), [9, 10, 11, 12]);
     expect(a.add([]), isEmpty);
   });
+
+  test('reconnection waits 1, 2, 3 s and then 5 s at most', () {
+    expect([1, 2, 3, 4, 5, 6, 40].map(retryDelay).toList(), [1, 2, 3, 4, 5, 5, 5]);
+  });
 }

@@ -85,6 +85,7 @@ class _HomePagerState extends State<HomePager> {
     SessionNotification.instance.stop();
     VoiceStore.instance.onNew = null;
     PcListener.instance.onEnd = null;
+    PcListener.instance.onChange = null;
     unawaited(PcListener.instance.stop());
     _pages.dispose();
     super.dispose();
@@ -100,9 +101,11 @@ class _HomePagerState extends State<HomePager> {
       if (mounted) setState(() {});
       return;
     }
+    PcListener.instance.onChange = () {
+      if (mounted) setState(() {});
+    };
     PcListener.instance.onEnd = (error) {
       if (!mounted) return;
-      setState(() {});
       messenger.showSnackBar(SnackBar(content: Text(error.isEmpty ? S.listenEnded : '${S.listenEnded} $error')));
     };
     try {
@@ -230,9 +233,13 @@ class _HomePagerState extends State<HomePager> {
             color: _alert == 'off' ? null : theme.colorScheme.primary,
           ),
           IconButton(
-            tooltip: PcListener.instance.active ? S.listenOn : S.listenOff,
+            tooltip: PcListener.instance.reconnecting ? S.listenReconnecting : PcListener.instance.active ? S.listenOn : S.listenOff,
             onPressed: _toggleListen,
-            icon: Icon(PcListener.instance.active ? Icons.speaker : Icons.speaker_outlined),
+            icon: Icon(PcListener.instance.reconnecting
+                ? Icons.wifi_off
+                : PcListener.instance.active
+                    ? Icons.speaker
+                    : Icons.speaker_outlined),
             color: PcListener.instance.active ? theme.colorScheme.primary : null,
           ),
           IconButton(

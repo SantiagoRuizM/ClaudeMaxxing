@@ -100,8 +100,9 @@ class S {
       'When an agent finishes and speaks on the PC, the phone rings like a call. Answer and it reads you what it said.');
   static String get listenOff => t('Escuchar lo que suena en el PC', 'Listen to what the PC plays');
   static String get listenOn => t('Escuchando el PC', 'Listening to the PC');
-  static String get listenOnHelp => t('Suena aquí todo lo que suena en el PC, también desde fuera de casa con Tailscale. Gasta unos 690 MB por hora. Toca otra vez para parar.',
-      'Everything the PC plays sounds here, also away from home with Tailscale. Uses about 690 MB an hour. Tap again to stop.');
+  static String get listenOnHelp => t('Suena aquí todo lo que suena en el PC, también desde fuera de casa con Tailscale. Gasta unos 690 MB por hora. Si la red falla, vuelvo a conectar solo. Toca otra vez para parar.',
+      'Everything the PC plays sounds here, also away from home with Tailscale. Uses about 690 MB an hour. If the network drops, I reconnect on my own. Tap again to stop.');
+  static String get listenReconnecting => t('Se cayó la conexión: reconectando con el PC', 'The connection dropped: reconnecting to the PC');
   static String get listenEnded => t('Dejé de escuchar el PC.', 'Stopped listening to the PC.');
   static String get speakOn => t('Hablo apenas un agente termine', "I'll speak as soon as an agent finishes");
   static String get speakOnHelp => t('Cuando un agente termine y hable en el PC, el celular dice lo mismo en voz alta, sin llamada. Toca otra vez para apagarlo.',

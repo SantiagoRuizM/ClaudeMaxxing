@@ -1296,10 +1296,42 @@ function Get-MobileSoundItems {
     $muted = [ClaudeTray.MobileAudio]::Muted
     MSwitch 'pc-mute' (L 'Silenciar el PC') (Tx 'Callan los altavoces del PC, tambi\u00e9n las voces de las sesiones. Con el altavoz de arriba en la app lo sigues oyendo aqu\u00ed.') $muted ([scriptblock]::Create("[ClaudeTray.MobileAudio]::Muted = `$$(-not $muted)"))
     MCaption 'CANCIONES'
+    $now = Get-MobileNowPlaying
+    if ($now) {
+        $by = @($now.Artist, $now.App | Where-Object { $_ }) -join (Tx ' \u00b7 ')
+        MRow $now.Title $by $(if ($now.Playing) { L 'Sonando' } else { L 'En pausa' }) '' $(if ($now.Playing) { 'ok' } else { '' })
+    } else { MText (Tx 'No suena nada que Windows sepa nombrar.') 'muted' }
     MText (Tx 'Como las teclas multimedia del teclado: obedece la app que tenga la m\u00fasica en el PC (el navegador, Spotify...).') 'muted'
     MButton 'media-play' (L 'Pausar o seguir') { [ClaudeTray.MobileAudio]::MediaKey(0xB3) } -Accent
     MButton 'media-next' (L 'Siguiente') { [ClaudeTray.MobileAudio]::MediaKey(0xB0) }
     MButton 'media-prev' (L 'Anterior') { [ClaudeTray.MobileAudio]::MediaKey(0xB1) }
+}
+
+# What Windows shows in its media flyout: @{ Title; Artist; App; Playing } of the current session, or $null (nothing
+# playing, or a Windows without it). WinRT's async calls are waited for here, 3 s at most; the manager is kept.
+function Get-MobileNowPlaying {
+    try {
+        if (-not $script:MobileMedia) {
+            Add-Type -AssemblyName System.Runtime.WindowsRuntime
+            $asTask = @([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+            $manager = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+            $props = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime]
+            $script:MobileMedia = @{ AsTask = $asTask; Props = $props; Manager = $null }
+            $script:MobileMedia.Manager = Wait-MobileWinRt ($manager::RequestAsync()) $manager
+        }
+        $session = $script:MobileMedia.Manager.GetCurrentSession()
+        if (-not $session) { return $null }
+        $p = Wait-MobileWinRt ($session.TryGetMediaPropertiesAsync()) $script:MobileMedia.Props
+        if (-not $p.Title) { return $null }
+        $app = [string]$session.SourceAppUserModelId -replace '^.*!', '' -replace '\.exe$', ''
+        @{ Title = [string]$p.Title; Artist = [string]$p.Artist; App = $app; Playing = ([string]$session.GetPlaybackInfo().PlaybackStatus -eq 'Playing') }
+    } catch { $script:MobileMedia = $null; $null }
+}
+
+function Wait-MobileWinRt($Operation, [type]$Type) {
+    $task = $script:MobileMedia.AsTask.MakeGenericMethod($Type).Invoke($null, @($Operation))
+    if (-not $task.Wait(3000)) { throw 'WinRT timeout' }
+    $task.Result
 }
 
 # The end of the panel, in red: every session closed, or Claude Code signed out on the PC. Registered under power, so
