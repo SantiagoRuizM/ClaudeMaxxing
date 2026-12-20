@@ -123,6 +123,10 @@ try {
     $deadline = (Get-Date).AddSeconds(10)
     while (-not $listen.IsCompleted -and (Get-Date) -lt $deadline) { Invoke-MobileTick; Start-Sleep -Milliseconds 20 }
     Assert-Equal '200 audio/L16; rate=48000; channels=2 4' $listen.Result 'e2e: /listen streams the speakers as PCM'
+    $listen = [MobileTestClient]::Listen("https://127.0.0.1:$port/listen?codec=aac", $token, $pin)
+    $deadline = (Get-Date).AddSeconds(10)
+    while (-not $listen.IsCompleted -and (Get-Date) -lt $deadline) { Invoke-MobileTick; Start-Sleep -Milliseconds 20 }
+    Assert-Equal '200 audio/aac 4' $listen.Result 'e2e: /listen?codec=aac streams the speakers as AAC'
     Assert-Equal $true ((Call 'GET' '/listen' '') -like '401 *') 'e2e: /listen needs a paired phone'
     $big = 'x' * (1024 * 1024 + 10)
     Assert-Equal $true ((Call 'POST' '/prompt' $token $big) -notlike '200 *') 'e2e: a body over 1 MB is refused'

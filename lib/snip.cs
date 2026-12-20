@@ -483,14 +483,115 @@ interface IMFSinkWriter {
     void DoFinalize();
 }
 
+[StructLayout(LayoutKind.Sequential)] struct MFT_OUTPUT_STREAM_INFO { public int Flags, Size, Alignment; }
+[StructLayout(LayoutKind.Sequential)] struct MFT_OUTPUT_DATA_BUFFER { public int StreamId; public IntPtr Sample; public int Status; public IntPtr Events; }
+
+[ComImport, Guid("bf94c121-5b05-4e6f-8000-ba598961414d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMFTransform {
+    void GetStreamLimits(); void GetStreamCount(); void GetStreamIDs(); void GetInputStreamInfo();
+    void GetOutputStreamInfo(int streamId, out MFT_OUTPUT_STREAM_INFO info);
+    void GetAttributes(); void GetInputStreamAttributes(); void GetOutputStreamAttributes(); void DeleteInputStream();
+    void AddInputStreams(); void GetInputAvailableType(); void GetOutputAvailableType();
+    void SetInputType(int streamId, IMFMediaType type, int flags);
+    void SetOutputType(int streamId, IMFMediaType type, int flags);
+    void GetInputCurrentType(); void GetOutputCurrentType(); void GetInputStatus(); void GetOutputStatus(); void SetOutputBounds();
+    void ProcessEvent();
+    void ProcessMessage(int message, IntPtr param);
+    [PreserveSig] int ProcessInput(int streamId, IMFSample sample, int flags);
+    [PreserveSig] int ProcessOutput(int flags, int count, [In, Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] MFT_OUTPUT_DATA_BUFFER[] buffers, out int status);
+}
+
+// The speakers for the phone on mobile data (lib\mobile.ps1 /listen?codec=aac): what Source captures, through
+// Windows' own AAC encoder (a Media Foundation transform) at 128 kbit/s, as ADTS frames a player reads one by one
+// (about 58 MB an hour instead of 690). Built on the first Next, on the thread that sends: never the tray's.
+public sealed class SnipAacStream {
+    static Guid AacPayload = new Guid("bfbabe79-7434-4d1c-94f0-72a3b9e17188");
+    const int NeedMoreInput = unchecked((int)0xC00D6D72);  // MF_E_TRANSFORM_NEED_MORE_INPUT
+    readonly SnipAudioSource source;
+    IMFTransform encoder;
+    int outputSize;
+    long frames;
+
+    public SnipAacStream(SnipAudioSource source) { this.source = source; }
+
+    void Open() {
+        SnipRecorder.Check(SnipRecorder.MFStartup(0x20070, 0));
+        encoder = (IMFTransform)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("93AF0C51-2275-45d2-A35B-F2BA21CAED00")));
+        IMFMediaType output = SnipRecorder.NewAudioType(SnipRecorder.Aac, true, 16000);
+        output.SetUINT32(ref AacPayload, 1);  // ADTS
+        encoder.SetOutputType(0, output, 0);
+        encoder.SetInputType(0, SnipRecorder.NewAudioType(SnipRecorder.Pcm, false), 0);
+        MFT_OUTPUT_STREAM_INFO info;
+        encoder.GetOutputStreamInfo(0, out info);
+        outputSize = Math.Max(info.Size, 8192);
+        encoder.ProcessMessage(0x10000000, IntPtr.Zero);  // MFT_MESSAGE_NOTIFY_BEGIN_STREAMING
+        encoder.ProcessMessage(0x10000003, IntPtr.Zero);  // MFT_MESSAGE_NOTIFY_START_OF_STREAM
+    }
+
+    // The AAC frames ready from what was captured since the last call; empty while the encoder gathers a frame.
+    public byte[] Next() {
+        if (encoder == null) Open();
+        byte[] pcm = source.TakePcm16();
+        if (pcm.Length == 0) return pcm;
+        IMFMediaBuffer input;
+        SnipRecorder.Check(SnipRecorder.MFCreateMemoryBuffer(pcm.Length, out input));
+        IntPtr at; int max, current;
+        input.Lock(out at, out max, out current);
+        Marshal.Copy(pcm, 0, at, pcm.Length);
+        input.Unlock();
+        input.SetCurrentLength(pcm.Length);
+        IMFSample sample;
+        SnipRecorder.Check(SnipRecorder.MFCreateSample(out sample));
+        sample.AddBuffer(input);
+        sample.SetSampleTime(frames * 10000000L / SnipAudioSource.Rate);
+        sample.SetSampleDuration(pcm.Length / 4 * 10000000L / SnipAudioSource.Rate);
+        frames += pcm.Length / 4;
+        SnipRecorder.Check(encoder.ProcessInput(0, sample, 0));
+        Marshal.ReleaseComObject(sample);
+        Marshal.ReleaseComObject(input);
+        var aac = new List<byte>();
+        while (true) {
+            IMFMediaBuffer buffer;
+            SnipRecorder.Check(SnipRecorder.MFCreateMemoryBuffer(outputSize, out buffer));
+            IMFSample result;
+            SnipRecorder.Check(SnipRecorder.MFCreateSample(out result));
+            result.AddBuffer(buffer);
+            var outputs = new MFT_OUTPUT_DATA_BUFFER[] { new MFT_OUTPUT_DATA_BUFFER { Sample = Marshal.GetComInterfaceForObject(result, typeof(IMFSample)) } };
+            int status;
+            int hr = encoder.ProcessOutput(0, 1, outputs, out status);
+            Marshal.Release(outputs[0].Sample);
+            if (outputs[0].Events != IntPtr.Zero) Marshal.Release(outputs[0].Events);
+            if (hr == 0) {
+                int length;
+                buffer.GetCurrentLength(out length);
+                buffer.Lock(out at, out max, out current);
+                byte[] chunk = new byte[length];
+                Marshal.Copy(at, chunk, 0, length);
+                buffer.Unlock();
+                aac.AddRange(chunk);
+            }
+            Marshal.ReleaseComObject(result);
+            Marshal.ReleaseComObject(buffer);
+            if (hr == NeedMoreInput) break;
+            SnipRecorder.Check(hr);
+        }
+        return aac.ToArray();
+    }
+
+    public void Stop() {
+        source.Stop();
+        if (encoder != null) { Marshal.ReleaseComObject(encoder); encoder = null; SnipRecorder.MFShutdown(); }
+    }
+}
+
 // Records a part of the screen, with the mouse pointer, to an MP4 file (H.264) on its own thread, and keeps a few
 // frames as PNG (one every FrameEverySeconds, at most MaxFrames) for Claude, which reads images and not video.
 public sealed class SnipRecorder {
-    [DllImport("mfplat.dll")] static extern int MFStartup(int version, int flags);
-    [DllImport("mfplat.dll")] static extern int MFShutdown();
-    [DllImport("mfplat.dll")] static extern int MFCreateMediaType(out IMFMediaType type);
-    [DllImport("mfplat.dll")] static extern int MFCreateSample(out IMFSample sample);
-    [DllImport("mfplat.dll")] static extern int MFCreateMemoryBuffer(int length, out IMFMediaBuffer buffer);
+    [DllImport("mfplat.dll")] internal static extern int MFStartup(int version, int flags);
+    [DllImport("mfplat.dll")] internal static extern int MFShutdown();
+    [DllImport("mfplat.dll")] internal static extern int MFCreateMediaType(out IMFMediaType type);
+    [DllImport("mfplat.dll")] internal static extern int MFCreateSample(out IMFSample sample);
+    [DllImport("mfplat.dll")] internal static extern int MFCreateMemoryBuffer(int length, out IMFMediaBuffer buffer);
     [DllImport("mfreadwrite.dll", CharSet = CharSet.Unicode)] static extern int MFCreateSinkWriterFromURL(string url, IntPtr byteStream, IntPtr attributes, out IMFSinkWriter writer);
     [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
     [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
@@ -513,8 +614,8 @@ public sealed class SnipRecorder {
     static Guid AspectRatio = new Guid("c6376a1e-8d0a-4027-be45-6d9a0ad39bb6");
 
     static Guid Audio = new Guid("73647561-0000-0010-8000-00AA00389B71");
-    static Guid Aac = new Guid("00001610-0000-0010-8000-00AA00389B71");
-    static Guid Pcm = new Guid("00000001-0000-0010-8000-00AA00389B71");
+    internal static Guid Aac = new Guid("00001610-0000-0010-8000-00AA00389B71");
+    internal static Guid Pcm = new Guid("00000001-0000-0010-8000-00AA00389B71");
     static Guid Channels = new Guid("37e48bf5-645e-4c5b-89de-ada9e29b696a");
     static Guid SampleRate = new Guid("5faeeae7-0290-4c31-9e8a-c534f68d9dba");
     static Guid BitsPerSample = new Guid("f2deb57f-40fa-4764-aa33-ed4f2d1ff669");
@@ -564,7 +665,7 @@ public sealed class SnipRecorder {
         return Error == null;
     }
 
-    static void Check(int hr) { if (hr < 0) Marshal.ThrowExceptionForHR(hr); }
+    internal static void Check(int hr) { if (hr < 0) Marshal.ThrowExceptionForHR(hr); }
 
     IMFMediaType NewType(Guid subtype) {
         IMFMediaType type;
@@ -578,8 +679,8 @@ public sealed class SnipRecorder {
         return type;
     }
 
-    // 48 kHz stereo, 16 bits: the PCM handed in, or the AAC written (24 000 bytes a second, 192 kbit/s).
-    static IMFMediaType NewAudioType(Guid subtype, bool compressed) {
+    // 48 kHz stereo, 16 bits: the PCM handed in, or the AAC written (24 000 bytes a second, 192 kbit/s, unless said).
+    internal static IMFMediaType NewAudioType(Guid subtype, bool compressed, int aacBytesPerSecond = 24000) {
         IMFMediaType type;
         Check(MFCreateMediaType(out type));
         type.SetGUID(ref MajorType, ref Audio);
@@ -587,7 +688,7 @@ public sealed class SnipRecorder {
         type.SetUINT32(ref Channels, 2);
         type.SetUINT32(ref SampleRate, SnipAudioSource.Rate);
         type.SetUINT32(ref BitsPerSample, 16);
-        type.SetUINT32(ref BytesPerSecond, compressed ? 24000 : SnipAudioSource.Rate * 4);
+        type.SetUINT32(ref BytesPerSecond, compressed ? aacBytesPerSecond : SnipAudioSource.Rate * 4);
         if (!compressed) type.SetUINT32(ref BlockAlign, 4);
         return type;
     }

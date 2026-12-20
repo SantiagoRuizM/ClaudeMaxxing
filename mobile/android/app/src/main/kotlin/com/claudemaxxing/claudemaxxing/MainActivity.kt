@@ -4,9 +4,7 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
@@ -21,9 +19,7 @@ private const val APK_URL = "https://github.com/SantiagoRuizM/ClaudeMaxxing/rele
 /** Hosts the app, and starts the call's service while on screen: Android allows the microphone only that way. */
 class MainActivity : FlutterActivity() {
     private var pending: Pair<MethodCall, MethodChannel.Result>? = null
-    private var listening: AudioTrack? = null
-    private var listenRate = 48000
-    private var listenWritten = 0L // frames since start
+    private var listening: PcSpeaker? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -57,42 +53,27 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
-        // Escuchar el PC (listen.dart): 16-bit stereo PCM as it arrives. Writes never block: what doesn't fit in the
-        // track's second is dropped, so a late burst from the network never puts the sound far behind the PC. The
-        // track plays once 0.3 s are waiting, and pauses when it runs dry (a network blip, the PC silent): after a gap
-        // the sound comes back whole instead of in crackles.
+        // Escuchar el PC (listen.dart): PcSpeaker plays it; metered says whether to ask the PC for AAC (mobile data).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "claudemaxxing/listen").setMethodCallHandler { call, result ->
             when (call.method) {
                 "start" -> {
                     stopListening()
-                    val rate = call.argument<Int>("rate") ?: 48000
-                    listenRate = rate
-                    listenWritten = 0
-                    val format = AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build()
-                    val min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
-                    listening = AudioTrack.Builder()
-                        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-                        .setAudioFormat(format)
-                        .setBufferSizeInBytes(maxOf(min, rate * 4))
-                        .setTransferMode(AudioTrack.MODE_STREAM)
-                        .build()
+                    listening = PcSpeaker(call.argument<Int>("rate") ?: 48000)
                     result.success(null)
                 }
                 "write" -> {
-                    val data = call.arguments as? ByteArray
-                    val track = listening
-                    if (data != null && track != null) {
-                        val playing = track.playState == AudioTrack.PLAYSTATE_PLAYING
-                        if (playing && listenWritten - (track.playbackHeadPosition.toLong() and 0xFFFFFFFFL) <= 0) track.pause()
-                        val n = track.write(data, 0, data.size, AudioTrack.WRITE_NON_BLOCKING)
-                        if (n > 0) listenWritten += n / 4
-                        val queued = listenWritten - (track.playbackHeadPosition.toLong() and 0xFFFFFFFFL)
-                        if (track.playState != AudioTrack.PLAYSTATE_PLAYING && queued >= listenRate * 3 / 10) track.play()
-                    }
+                    (call.arguments as? ByteArray)?.let { listening?.pcm(it) }
                     result.success(null)
                 }
+                "aac" -> {
+                    (call.arguments as? ByteArray)?.let { listening?.aac(it) }
+                    result.success(null)
+                }
+                "reset" -> {
+                    listening?.reset()
+                    result.success(null)
+                }
+                "metered" -> result.success((getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered)
                 "stop" -> {
                     stopListening()
                     result.success(null)
@@ -155,7 +136,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun stopListening() {
-        listening?.run { stop(); release() }
+        listening?.release()
         listening = null
     }
 

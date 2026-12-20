@@ -233,7 +233,11 @@ class _HomePagerState extends State<HomePager> {
             color: _alert == 'off' ? null : theme.colorScheme.primary,
           ),
           IconButton(
-            tooltip: PcListener.instance.reconnecting ? S.listenReconnecting : PcListener.instance.active ? S.listenOn : S.listenOff,
+            tooltip: PcListener.instance.reconnecting
+                ? S.listenReconnecting
+                : PcListener.instance.active
+                    ? (PcListener.instance.compressed ? S.listenOnData : S.listenOn)
+                    : S.listenOff,
             onPressed: _toggleListen,
             icon: Icon(PcListener.instance.reconnecting
                 ? Icons.wifi_off

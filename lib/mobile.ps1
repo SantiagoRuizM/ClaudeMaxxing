@@ -267,7 +267,8 @@ function Invoke-MobileTick {
             elseif ($answer.Bytes) { $request.AnswerBytes($answer.Bytes, $answer.Mime) }
             elseif ($answer.Stream) {
                 $src = $answer.Stream
-                $request.AnswerStream([Delegate]::CreateDelegate([Func[byte[]]], $src, 'TakePcm16'), [Delegate]::CreateDelegate([Action], $src, 'Stop'), $answer.Mime)
+                $next = if ($src -is [ClaudeTray.SnipAacStream]) { 'Next' } else { 'TakePcm16' }
+                $request.AnswerStream([Delegate]::CreateDelegate([Func[byte[]]], $src, $next), [Delegate]::CreateDelegate([Action], $src, 'Stop'), $answer.Mime)
             }
             else { $request.Answer([int]$answer.Status, (ConvertTo-Json -InputObject $answer.Body -Depth 10 -Compress)) }
         } catch {
@@ -332,19 +333,21 @@ function Invoke-MobileRequest($Request) {
         'GET /voices'   { return New-MobileAnswer 200 @{ voices = @(Get-MobileVoices ([string]$query['after'])) } }
         'GET /voice'    { return Get-MobileVoiceAnswer ([string]$query['id']) }
         'GET /file'     { return Get-MobileFileAnswer ([string]$query['id']) }
-        'GET /listen'   { return Get-MobileListenAnswer }
+        'GET /listen'   { return Get-MobileListenAnswer ([string]$query['codec']) }
         'POST /unpair'  { Remove-MobileDevice $device.id; return New-MobileAnswer 200 @{ ok = $true } }
     }
     New-MobileAnswer 404 @{ error = 'unknown route' }
 }
 
 # What the PC's speakers play, live, until the phone hangs up: lib\snip.cs's loopback capture as 16-bit PCM, 48 kHz
-# stereo (about 690 MB an hour). The PC keeps playing it too. The worker thread sends it (lib\mobile.cs WriteStream).
-function Get-MobileListenAnswer {
+# stereo (about 690 MB an hour), or with codec=aac as AAC at 128 kbit/s (about 58 MB, the phone on mobile data). The
+# PC keeps playing it too. The worker thread sends it (lib\mobile.cs WriteStream).
+function Get-MobileListenAnswer([string]$Codec) {
     Initialize-SnipNative
     $src = New-Object ClaudeTray.SnipAudioSource $true
     $src.Start()
-    Write-MobileLog 'listen: streaming the speakers'
+    Write-MobileLog "listen: streaming the speakers ($(if ($Codec -eq 'aac') { 'aac' } else { 'pcm' }))"
+    if ($Codec -eq 'aac') { return @{ Stream = (New-Object ClaudeTray.SnipAacStream $src); Mime = 'audio/aac' } }
     @{ Stream = $src; Mime = 'audio/L16;rate=48000;channels=2' }
 }
 

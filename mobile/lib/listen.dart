@@ -1,5 +1,6 @@
 // Escuchar el PC: what the PC's speakers play (lib\mobile.ps1 /listen) played on the phone as it arrives, through
-// an AudioTrack in MainActivity.kt. Not a call: the PC keeps playing it too.
+// PcSpeaker.kt. Not a call: the PC keeps playing it too. On a metered network (mobile data) it asks for AAC, about
+// 58 MB an hour instead of 690; decided again at each connection, so Wi-Fi gets the full sound back.
 import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
@@ -37,11 +38,15 @@ class PcListener {
   StreamSubscription<List<int>>? _sub;
   Timer? _retry;
   int _attempt = 0;
+  int _run = 0; // bumped by stop: a connection started before belongs to an old run
   DateTime _lastData = DateTime.now();
 
   /// On, from start until stop or giving up; reconnecting while on but the connection dropped.
   bool get active => _api != null;
   bool reconnecting = false;
+
+  /// The connection in use asks for AAC (a metered network).
+  bool compressed = false;
 
   /// Called when [active] or [reconnecting] change.
   void Function()? onChange;
@@ -55,18 +60,26 @@ class PcListener {
     _api = api;
     _attempt = 0;
     _lastData = DateTime.now();
-    _connect();
+    unawaited(_connect());
   }
 
-  void _connect() {
+  Future<void> _connect() async {
     final api = _api;
+    final run = _run;
     if (api == null) return;
+    final aac = await _channel.invokeMethod<bool>('metered') ?? false;
+    await _channel.invokeMethod('reset');
+    if (run != _run) return; // stopped meanwhile
+    if (aac != compressed) {
+      compressed = aac;
+      onChange?.call();
+    }
     final aligner = FrameAligner(4); // 16-bit stereo
     var got = false;
-    _sub = api.listen().listen(
+    _sub = api.listen(aac: aac).listen(
       (chunk) {
-        final frames = aligner.add(chunk);
-        if (frames.isEmpty) return;
+        final data = aac ? Uint8List.fromList(chunk) : aligner.add(chunk);
+        if (data.isEmpty) return;
         got = true;
         _attempt = 0;
         _lastData = DateTime.now();
@@ -74,7 +87,7 @@ class PcListener {
           reconnecting = false;
           onChange?.call();
         }
-        _channel.invokeMethod('write', frames);
+        _channel.invokeMethod(aac ? 'aac' : 'write', data);
       },
       onError: (Object e) => _dropped(e, got),
       onDone: () => _dropped(null, got),
@@ -99,11 +112,12 @@ class PcListener {
       reconnecting = true;
       onChange?.call();
     }
-    _retry = Timer(Duration(seconds: retryDelay(++_attempt)), _connect);
+    _retry = Timer(Duration(seconds: retryDelay(++_attempt)), () => unawaited(_connect()));
   }
 
   Future<void> stop() async {
     final sub = _sub;
+    _run++;
     _api = null;
     _sub = null;
     _retry?.cancel();
