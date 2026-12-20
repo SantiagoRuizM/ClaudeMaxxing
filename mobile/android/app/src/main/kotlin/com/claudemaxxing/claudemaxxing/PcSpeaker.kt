@@ -6,6 +6,7 @@ import android.media.AudioTrack
 import android.media.MediaCodec
 import android.media.MediaFormat
 import android.util.Log
+import java.nio.ByteBuffer
 
 /**
  * Escuchar el PC (listen.dart): the PC's sound as it arrives, 16-bit stereo PCM, or AAC in ADTS frames on mobile
@@ -63,18 +64,33 @@ class PcSpeaker(private val rate: Int) {
         }
     }
 
+    // Raw frames, their ADTS header taken off: Android's AAC decoder (C2SoftAacDec) refuses ADTS input with
+    // is-adts on some phones (a transport sync error each frame, silence out), as its own extractors never send it.
     private fun decode(data: ByteArray, at: Int, length: Int) {
-        val codec = decoder ?: MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_AAC).apply {
-            configure(MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, 2).apply {
-                setInteger(MediaFormat.KEY_IS_ADTS, 1)
-            }, null, null, 0)
-            start()
-        }.also { decoder = it }
+        val header = if (data[at + 1].toInt() and 1 == 1) 7 else 9 // protection_absent: no CRC
+        if (length <= header) return
+        val codec = decoder ?: newDecoder(data, at).also { decoder = it }
         drain()
         val index = codec.dequeueInputBuffer(10_000)
         if (index < 0) return // the decoder is full: this frame is dropped, like PCM that doesn't fit
-        codec.getInputBuffer(index)!!.apply { clear(); put(data, at, length) }
-        codec.queueInputBuffer(index, 0, length, 0, 0)
+        codec.getInputBuffer(index)!!.apply { clear(); put(data, at + header, length - header) }
+        codec.queueInputBuffer(index, 0, length - header, 0, 0)
+    }
+
+    // The decoder for the stream this ADTS header starts: its AudioSpecificConfig (object type, sample rate index,
+    // channels) as csd-0, as Android's AAC extractor builds it. The PC sends AAC-LC, 48 kHz, stereo: 0x11 0x90.
+    private fun newDecoder(h: ByteArray, at: Int): MediaCodec {
+        val objectType = ((h[at + 2].toInt() ushr 6) and 3) + 1
+        val rateIndex = (h[at + 2].toInt() ushr 2) and 0xF
+        val channels = ((h[at + 2].toInt() and 1) shl 2) or ((h[at + 3].toInt() ushr 6) and 3)
+        val csd = byteArrayOf(((objectType shl 3) or (rateIndex ushr 1)).toByte(), (((rateIndex and 1) shl 7) or (channels shl 3)).toByte())
+        val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, channels).apply {
+            setByteBuffer("csd-0", ByteBuffer.wrap(csd))
+        }
+        return MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_AAC).apply {
+            configure(format, null, null, 0)
+            start()
+        }
     }
 
     private fun drain() {
