@@ -19,8 +19,8 @@ namespace ClaudeWhisper
 {
     // ------------------------------------------------------------------ Core Audio interop
 
-    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
-    internal class MMDeviceEnumeratorCom { }
+    // MMDeviceEnumerator by CLSID, not a [ComImport] class: the CLR ties a CLSID to the first such class loaded, and the
+    // tray loads several (lib\mobile.cs, lib\snip.cs, lib\whisper.cs), so a second one fails its cast.
 
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     internal interface IMMDeviceEnumerator
@@ -166,7 +166,7 @@ namespace ClaudeWhisper
 
         void CaptureLoop()
         {
-            var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom();
+            var enumerator = (IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")));
             IMMDevice device;
             Check(enumerator.GetDefaultAudioEndpoint(loopback ? ERender : ECapture, EConsole, out device), "GetDefaultAudioEndpoint");
             string deviceId;
@@ -330,7 +330,7 @@ namespace ClaudeWhisper
             var names = new List<string>();
             try
             {
-                var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom();
+                var enumerator = (IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")));
                 IMMDevice device;
                 if (enumerator.GetDefaultAudioEndpoint(ECapture, EConsole, out device) < 0) return names.ToArray();
                 Guid iid = typeof(IAudioSessionManager2).GUID;

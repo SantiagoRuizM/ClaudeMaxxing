@@ -23,6 +23,7 @@ $MobilePairSeconds = 300
 $MobileFirewallGroup = 'ClaudeMaxxing Celular'
 $MobileApkUrl = 'https://github.com/SantiagoRuizM/ClaudeMaxxing/releases/latest/download/ClaudeMaxxing.apk'
 $MobilePowerLabel = Ux 'Energ\u00eda'
+$MobileSoundLabel = 'Sonido'
 $MobileShutdownSeconds = 60
 
 $script:Mobile = @{ Running = $false; Error = ''; Cert = $null; Pairing = $null; Devices = $null; Actions = @{}
@@ -553,7 +554,8 @@ function Get-MobileState {
     $sections = @(Get-HubVisibleSections | ForEach-Object { [ordered]@{ id = $_.Id; label = (L $_.Label) } })
     $sections += [ordered]@{ id = 'settings'; label = (L (Ux 'Configuraci\u00f3n')) }
     # Only on the phone: the dark screen and the shutdown, first so it is at hand when leaving; then the PC's windows.
-    $sections = @([ordered]@{ id = 'power'; label = (L $MobilePowerLabel) }; [ordered]@{ id = 'screen'; label = (L $MobileScreenLabel) }) + $sections
+    $sections = @([ordered]@{ id = 'power'; label = (L $MobilePowerLabel) }; [ordered]@{ id = 'sound'; label = (L $MobileSoundLabel) }
+        [ordered]@{ id = 'screen'; label = (L $MobileScreenLabel) }) + $sections
     [ordered]@{
         pc = $env:COMPUTERNAME; language = [string]$script:UiLanguage
         account = $script:Hub.Cache.Account
@@ -949,12 +951,13 @@ function MOpenOnPc([string]$Section) { MButton 'open-pc' (L 'Abrir en el PC') ([
 function Get-MobileSection([string]$Id) {
     Initialize-MobileHub
     $script:MobileSection = $Id
-    $visible = @(@(Get-HubVisibleSections | ForEach-Object { $_.Id }) + 'settings' + 'power' + 'screen')
+    $visible = @(@(Get-HubVisibleSections | ForEach-Object { $_.Id }) + 'settings' + 'power' + 'sound' + 'screen')
     if ($visible -notcontains $Id) { return [ordered]@{ id = $Id; title = ''; items = @(MText (Tx 'Esta parte no est\u00e1 disponible en este PC.') 'warn') } }
-    $title = if ($Id -eq 'power') { L $MobilePowerLabel } elseif ($Id -eq 'screen') { L $MobileScreenLabel } else { L (@($script:HubSections | Where-Object { $_.Id -eq $Id })[0]).Label }
+    $title = if ($Id -eq 'power') { L $MobilePowerLabel } elseif ($Id -eq 'sound') { L $MobileSoundLabel } elseif ($Id -eq 'screen') { L $MobileScreenLabel } else { L (@($script:HubSections | Where-Object { $_.Id -eq $Id })[0]).Label }
     $items = try {
         switch ($Id) {
             'power'    { Get-MobilePowerItems; [void]@(Get-MobileEndItems) }
+            'sound'    { Get-MobileSoundItems }
             'screen'   { Get-MobileScreenItems }
             'home'     { Get-MobileHomeItems }
             'business' { Get-MobileBusinessItems }
@@ -1274,10 +1277,6 @@ function Get-MobilePowerItems {
         MText (Tx 'Negro en todas las pantallas y el brillo al m\u00ednimo; las sesiones, la red y los servidores siguen. En el PC, Esc la quita.') 'muted'
         MButton 'dark-on' (L 'Oscurecer la pantalla') { Start-MobileDarkScreen; Set-HubMessage (L 'Pantalla oscura: el PC sigue trabajando. Esc en el PC la quita.') } -OnPc
     }
-    MCaption 'SONIDO'
-    Initialize-MobileNative
-    $muted = [ClaudeTray.MobileAudio]::Muted
-    MSwitch 'pc-mute' (L 'Silenciar el PC') (Tx 'Todo el sonido del PC, tambi\u00e9n las voces de las sesiones') $muted ([scriptblock]::Create("[ClaudeTray.MobileAudio]::Muted = `$$(-not $muted)"))
     MCaption 'APAGAR'
     $at = $script:Mobile.ShutdownAt
     if ($at -and $at -gt (Get-Date)) {
@@ -1287,6 +1286,20 @@ function Get-MobilePowerItems {
         MText (Tx 'Cierra todo, tambi\u00e9n las sesiones de Claude Code, y apaga el PC un minuto despu\u00e9s: hasta entonces puedes cancelarlo.') 'muted'
         MButton 'shutdown' (L 'Apagar el PC') { Start-MobileShutdown } -OnPc -Confirm ((Tx '\u00bfApagar {0}? Se cierra todo lo abierto, tambi\u00e9n las sesiones de Claude Code.') -f $env:COMPUTERNAME)
     }
+}
+
+# Sonido, only on the phone: the PC's speakers off (the phone's Escuchar el PC still hears everything: loopback
+# captures before the endpoint's mute) and the media keys, for the music that covers what you want to hear.
+function Get-MobileSoundItems {
+    Initialize-MobileNative
+    MCaption 'ALTAVOCES DEL PC'
+    $muted = [ClaudeTray.MobileAudio]::Muted
+    MSwitch 'pc-mute' (L 'Silenciar el PC') (Tx 'Callan los altavoces del PC, tambi\u00e9n las voces de las sesiones. Con el altavoz de arriba en la app lo sigues oyendo aqu\u00ed.') $muted ([scriptblock]::Create("[ClaudeTray.MobileAudio]::Muted = `$$(-not $muted)"))
+    MCaption 'CANCIONES'
+    MText (Tx 'Como las teclas multimedia del teclado: obedece la app que tenga la m\u00fasica en el PC (el navegador, Spotify...).') 'muted'
+    MButton 'media-play' (L 'Pausar o seguir') { [ClaudeTray.MobileAudio]::MediaKey(0xB3) } -Accent
+    MButton 'media-next' (L 'Siguiente') { [ClaudeTray.MobileAudio]::MediaKey(0xB0) }
+    MButton 'media-prev' (L 'Anterior') { [ClaudeTray.MobileAudio]::MediaKey(0xB1) }
 }
 
 # The end of the panel, in red: every session closed, or Claude Code signed out on the PC. Registered under power, so

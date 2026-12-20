@@ -243,8 +243,8 @@ public static class SnipWindow {
 
 // ---------------------------------------------------------------- audio (WASAPI, like lib\whisper.cs)
 
-[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
-class SnipDeviceEnumerator { }
+// MMDeviceEnumerator by CLSID, not a [ComImport] class: the CLR ties a CLSID to the first such class loaded, and the
+// tray loads several (lib\mobile.cs, lib\snip.cs, lib\whisper.cs), so a second one fails its cast.
 
 [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface ISnipDeviceEnumerator {
@@ -351,7 +351,7 @@ public sealed class SnipAudioSource {
     }
 
     void Loop() {
-        ISnipDeviceEnumerator enumerator = (ISnipDeviceEnumerator)new SnipDeviceEnumerator();
+        ISnipDeviceEnumerator enumerator = (ISnipDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")));
         ISnipDevice device;
         Check(enumerator.GetDefaultAudioEndpoint(loopback ? 0 : 1, 0, out device), "GetDefaultAudioEndpoint");
         Guid iidClient = typeof(ISnipAudioClient).GUID;

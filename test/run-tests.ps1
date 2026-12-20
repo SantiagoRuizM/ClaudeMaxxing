@@ -2321,6 +2321,10 @@ try {
     Assert-Equal 'dark-on,shutdown-cancel' (@(Get-MobilePowerItems | Where-Object { $_.t -eq 'button' } | ForEach-Object { $_.id }) -join ',') 'mobile: a pending shutdown offers its cancel'
     $script:Mobile.ShutdownAt = $null
 
+    # Sonido: the PC's mute and the media keys, in a section of their own
+    $script:MobileSection = 'sound'
+    Assert-Equal 'pc-mute,media-play,media-next,media-prev' (@(Get-MobileSoundItems | Where-Object { $_.id } | ForEach-Object { $_.id }) -join ',') 'mobile: Sonido has the mute and the media keys'
+
     # the end of the panel, in red: close every session (only with some open) and sign Claude out, both asking first
     Assert-Equal 'account-switch' (@(Get-MobileEndItems 0 | ForEach-Object { $_.id }) -join ',') 'mobile: no session open, only signing out at the end of the panel'
     $end = @(Get-MobileEndItems 2)

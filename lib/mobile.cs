@@ -63,8 +63,8 @@ namespace ClaudeTray
     }
 
     // The PC's sound on or off from the phone (Energia): the mute of the default output, as its key on the keyboard.
-    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
-    class MobileDeviceEnumerator { }
+    // MMDeviceEnumerator by CLSID, not a [ComImport] class: the CLR ties a CLSID to the first such class loaded, and the
+    // tray loads several (lib\mobile.cs, lib\snip.cs, lib\whisper.cs), so a second one fails its cast.
 
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IMobileDeviceEnumerator
@@ -102,11 +102,17 @@ namespace ClaudeTray
         static IMobileEndpointVolume Endpoint()
         {
             IMobileDevice device;
-            if (((IMobileDeviceEnumerator)new MobileDeviceEnumerator()).GetDefaultAudioEndpoint(0 /* eRender */, 1 /* eMultimedia */, out device) != 0) return null;
+            if (((IMobileDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")))).GetDefaultAudioEndpoint(0 /* eRender */, 1 /* eMultimedia */, out device) != 0) return null;
             Guid iid = typeof(IMobileEndpointVolume).GUID;
             object volume;
             return device.Activate(ref iid, 23 /* CLSCTX_ALL */, IntPtr.Zero, out volume) == 0 ? (IMobileEndpointVolume)volume : null;
         }
+
+        [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+
+        // A media key (0xB0 next, 0xB1 previous, 0xB3 play/pause), as pressed on the keyboard: the app that holds
+        // Windows' media session (a browser, Spotify) obeys it. KEYEVENTF_EXTENDEDKEY, then with KEYEVENTF_KEYUP.
+        public static void MediaKey(byte vk) { keybd_event(vk, 0, 1, UIntPtr.Zero); keybd_event(vk, 0, 3, UIntPtr.Zero); }
 
         // False with no output device too: there is nothing to unmute then.
         public static bool Muted
