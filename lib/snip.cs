@@ -281,8 +281,8 @@ interface ISnipCaptureClient {
 }
 
 // One shared-mode endpoint (what the speakers play, in loopback, or the default microphone) captured on its own MTA
-// thread and turned into 48 kHz stereo float, waiting for the recorder to mix it in.
-sealed class SnipAudioSource {
+// thread and turned into 48 kHz stereo float, waiting for the recorder to mix it in (or for the phone's /listen).
+public sealed class SnipAudioSource {
     public const int Rate = 48000;
     readonly bool loopback;
     readonly List<float> buffer = new List<float>();
@@ -324,6 +324,25 @@ sealed class SnipAudioSource {
     }
 
     public void Clear() { lock (gate) buffer.Clear(); }
+
+    // Everything waiting as 16-bit stereo PCM, little endian (lib\mobile.ps1's /listen): at most the newest half
+    // second, so a slow network drops sound instead of falling behind. Throws once the capture failed.
+    public byte[] TakePcm16() {
+        if (Error != null) throw new InvalidOperationException(Error);
+        float[] samples;
+        lock (gate) {
+            int skip = Math.Max(0, buffer.Count - Rate);
+            samples = buffer.GetRange(skip, buffer.Count - skip).ToArray();
+            buffer.Clear();
+        }
+        byte[] pcm = new byte[samples.Length * 2];
+        for (int i = 0; i < samples.Length; i++) {
+            int v = (int)Math.Round(Math.Max(-1f, Math.Min(1f, samples[i])) * 32767);
+            pcm[2 * i] = (byte)v;
+            pcm[2 * i + 1] = (byte)(v >> 8);
+        }
+        return pcm;
+    }
 
     static void Check(int hr, string what) { if (hr < 0) throw new COMException(what + " failed (0x" + hr.ToString("X8") + ")", hr); }
 

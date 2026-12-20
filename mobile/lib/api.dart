@@ -175,4 +175,22 @@ class Api {
   /// A file the PC offers (a chat attachment, a window of Pantalla), by the id it gave.
   Future<Uint8List> file(String id) async => (await call('GET', '/file', query: {'id': id}, binary: true)) as Uint8List;
   Future<Map<String, dynamic>> voice(String id) async => (await call('GET', '/voice', query: {'id': id})) as Map<String, dynamic>;
+
+  /// What the PC's speakers play, live: 16-bit PCM, 48 kHz stereo, until the PC stops or the listener cancels.
+  Stream<List<int>> listen() async* {
+    final host = pc.lastHost ?? await reachable(pc.pin, pc.hosts, pc.port);
+    if (host == null) throw ApiError(0, pc.hosts.join(', '));
+    pc.lastHost = host;
+    final client = _client(pc.pin);
+    try {
+      final req = await client.getUrl(Uri(scheme: 'https', host: host, port: pc.port, path: '/listen')).timeout(const Duration(seconds: 6));
+      req.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${pc.token}');
+      final res = await req.close().timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) throw ApiError(res.statusCode, 'HTTP ${res.statusCode}');
+      // The PC sends a frame a second even in silence: a longer gap is a dead connection.
+      yield* res.timeout(const Duration(seconds: 5));
+    } finally {
+      client.close(force: true);
+    }
+  }
 }

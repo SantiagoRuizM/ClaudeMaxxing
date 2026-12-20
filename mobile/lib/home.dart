@@ -17,6 +17,7 @@ import 'chat_style.dart';
 import 'eggs.dart';
 import 'files.dart';
 import 'items.dart';
+import 'listen.dart';
 import 'logic.dart';
 import 'notify.dart';
 import 'store.dart';
@@ -83,11 +84,35 @@ class _HomePagerState extends State<HomePager> {
     if (SessionNotification.instance.onAnswer == _answer) SessionNotification.instance.onAnswer = null;
     SessionNotification.instance.stop();
     VoiceStore.instance.onNew = null;
+    PcListener.instance.onEnd = null;
+    unawaited(PcListener.instance.stop());
     _pages.dispose();
     super.dispose();
   }
 
   static const _ringKey = 'ringOnSpeech';
+
+  /// Escuchar el PC: on until tapped again or the PC goes away.
+  Future<void> _toggleListen() async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (PcListener.instance.active) {
+      await PcListener.instance.stop();
+      if (mounted) setState(() {});
+      return;
+    }
+    PcListener.instance.onEnd = (error) {
+      if (!mounted) return;
+      setState(() {});
+      messenger.showSnackBar(SnackBar(content: Text(error.isEmpty ? S.listenEnded : '${S.listenEnded} $error')));
+    };
+    try {
+      await PcListener.instance.start(_api);
+      messenger.showSnackBar(SnackBar(content: Text(S.listenOnHelp)));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('${S.listenEnded} $e')));
+    }
+    if (mounted) setState(() {});
+  }
 
   Future<void> _toggleRing() async {
     final next = switch (_alert) { 'off' => 'ring', 'ring' => 'speak', _ => 'off' };
@@ -203,6 +228,12 @@ class _HomePagerState extends State<HomePager> {
             onPressed: _toggleRing,
             icon: Icon(switch (_alert) { 'ring' => Icons.ring_volume, 'speak' => Icons.record_voice_over, _ => Icons.ring_volume_outlined }),
             color: _alert == 'off' ? null : theme.colorScheme.primary,
+          ),
+          IconButton(
+            tooltip: PcListener.instance.active ? S.listenOn : S.listenOff,
+            onPressed: _toggleListen,
+            icon: Icon(PcListener.instance.active ? Icons.speaker : Icons.speaker_outlined),
+            color: PcListener.instance.active ? theme.colorScheme.primary : null,
           ),
           IconButton(
             tooltip: S.voiceNotes,

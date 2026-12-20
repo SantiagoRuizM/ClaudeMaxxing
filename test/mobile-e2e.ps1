@@ -9,6 +9,7 @@ Add-Type -AssemblyName System.Windows.Forms
 . (Join-Path $TrayRoot 'lib\common.ps1')
 . (Join-Path $TrayRoot 'lib\bridge.ps1')
 . (Join-Path $TrayRoot 'lib\mobile.ps1')
+. (Join-Path $TrayRoot 'lib\snip.ps1')
 
 $script:Failures = 0
 function Assert-Equal($Expected, $Actual, [string]$Name) {
@@ -40,6 +41,32 @@ public static class MobileTestClient {
                     if (body != "") request.Content = new StringContent(body, Encoding.UTF8, "application/json");
                     var response = client.SendAsync(request).Result;
                     return ((int)response.StatusCode) + " " + response.Content.ReadAsStringAsync().Result;
+                }
+            } catch (Exception e) { return "ERR " + (e.InnerException != null ? e.InnerException.Message : e.Message); }
+        });
+    }
+    // A body with no end (/listen): its status, type and whether a first frame (4 bytes) came, then hangs up.
+    public static Task<string> Listen(string url, string token, string pin) {
+        return Task.Run(() => {
+            var handler = new HttpClientHandler();
+            handler.ServerCertificateCustomValidationCallback = (m, cert, chain, errors) => {
+                using (var sha = SHA256.Create()) {
+                    return BitConverter.ToString(sha.ComputeHash(cert.RawData)).Replace("-", "").ToLowerInvariant() == pin;
+                }
+            };
+            try {
+                using (var client = new HttpClient(handler)) {
+                    var request = new HttpRequestMessage(HttpMethod.Get, url);
+                    if (token != "") request.Headers.Add("Authorization", "Bearer " + token);
+                    using (var response = client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead).Result) {
+                        string head = ((int)response.StatusCode) + " " + response.Content.Headers.ContentType;
+                        if (!response.IsSuccessStatusCode) return head;
+                        var body = response.Content.ReadAsStreamAsync().Result;
+                        var frame = new byte[4];
+                        int got = 0;
+                        while (got < 4) { int n = body.Read(frame, got, 4 - got); if (n <= 0) break; got += n; }
+                        return head + " " + got;
+                    }
                 }
             } catch (Exception e) { return "ERR " + (e.InnerException != null ? e.InnerException.Message : e.Message); }
         });
@@ -91,6 +118,12 @@ try {
     Assert-Equal '200 captura' (Call 'GET' '/file?id=e2e-shot' $token) 'e2e: /file sends what a section file provides'
     Assert-Equal $true ((Call 'GET' '/file?id=f-nope' $token) -like '404 *') 'e2e: /file refuses an id it never gave'
     Assert-Equal $true ((Call 'GET' "/file?id=$($marked.id)" '') -like '401 *') 'e2e: /file needs a paired phone'
+    # The speakers, live: a frame arrives within a second even when nothing plays.
+    $listen = [MobileTestClient]::Listen("https://127.0.0.1:$port/listen", $token, $pin)
+    $deadline = (Get-Date).AddSeconds(10)
+    while (-not $listen.IsCompleted -and (Get-Date) -lt $deadline) { Invoke-MobileTick; Start-Sleep -Milliseconds 20 }
+    Assert-Equal '200 audio/L16; rate=48000; channels=2 4' $listen.Result 'e2e: /listen streams the speakers as PCM'
+    Assert-Equal $true ((Call 'GET' '/listen' '') -like '401 *') 'e2e: /listen needs a paired phone'
     $big = 'x' * (1024 * 1024 + 10)
     Assert-Equal $true ((Call 'POST' '/prompt' $token $big) -notlike '200 *') 'e2e: a body over 1 MB is refused'
 } finally {

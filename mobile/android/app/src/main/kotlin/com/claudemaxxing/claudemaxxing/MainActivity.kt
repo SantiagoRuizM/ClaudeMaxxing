@@ -4,6 +4,9 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
@@ -18,6 +21,7 @@ private const val APK_URL = "https://github.com/SantiagoRuizM/ClaudeMaxxing/rele
 /** Hosts the app, and starts the call's service while on screen: Android allows the microphone only that way. */
 class MainActivity : FlutterActivity() {
     private var pending: Pair<MethodCall, MethodChannel.Result>? = null
+    private var listening: AudioTrack? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -49,6 +53,38 @@ class MainActivity : FlutterActivity() {
                 } catch (e: Exception) {
                     result.success(false)
                 }
+            }
+        }
+        // Escuchar el PC (listen.dart): 16-bit stereo PCM as it arrives. Writes never block: what doesn't fit in the
+        // track's half second is dropped, so a late burst from the network never puts the sound behind the PC.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "claudemaxxing/listen").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "start" -> {
+                    stopListening()
+                    val rate = call.argument<Int>("rate") ?: 48000
+                    val format = AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build()
+                    val min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
+                    listening = AudioTrack.Builder()
+                        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                        .setAudioFormat(format)
+                        .setBufferSizeInBytes(maxOf(min, rate * 4 / 2))
+                        .setTransferMode(AudioTrack.MODE_STREAM)
+                        .build()
+                        .apply { play() }
+                    result.success(null)
+                }
+                "write" -> {
+                    val data = call.arguments as? ByteArray
+                    if (data != null) listening?.write(data, 0, data.size, AudioTrack.WRITE_NON_BLOCKING)
+                    result.success(null)
+                }
+                "stop" -> {
+                    stopListening()
+                    result.success(null)
+                }
+                else -> result.notImplemented()
             }
         }
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "claudemaxxing/call")
@@ -105,7 +141,13 @@ class MainActivity : FlutterActivity() {
         return true
     }
 
+    private fun stopListening() {
+        listening?.run { stop(); release() }
+        listening = null
+    }
+
     override fun onDestroy() {
+        stopListening()
         // Without the engine nobody would hang up: never leave the microphone's service behind.
         stopService(Intent(this, CallService::class.java))
         CallService.channel = null

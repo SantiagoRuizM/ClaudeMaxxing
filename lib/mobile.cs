@@ -46,6 +46,11 @@ namespace ClaudeTray
         // A null JSON body tells the worker to send the file instead.
         public void AnswerBytes(byte[] data, string mime) { ReplyBytes = data; ReplyMime = mime; Done.TrySetResult(new string[] { "200", null }); }
         public void AnswerFile(string path, string mime) { ReplyFile = path; ReplyMime = mime; Done.TrySetResult(new string[] { "200", null }); }
+
+        // A body with no end (/listen): the worker thread sends what Next gives until the phone goes away, then calls End.
+        internal Func<byte[]> ReplyNext;
+        internal Action ReplyEnd;
+        public void AnswerStream(Func<byte[]> next, Action end, string mime) { ReplyNext = next; ReplyEnd = end; ReplyMime = mime; if (!Done.TrySetResult(new string[] { "200", null })) end(); }
     }
 
     // The dark screen (lib\mobile.ps1): asks Windows to keep the PC and its display on, so Modern Standby never
@@ -219,9 +224,12 @@ namespace ClaudeTray
                     {
                         request.Remote = remote.Address.IsIPv4MappedToIPv6 ? remote.Address.MapToIPv4().ToString() : remote.Address.ToString();
                         queue.Enqueue(request);
-                        answer = request.Done.Task.Wait(AnswerTimeoutMs) ? request.Done.Task.Result : new string[] { "503", "{\"error\":\"busy\"}" };
+                        // Settled on time out too, so an answer coming later finds it taken (AnswerStream then lets go of its source).
+                        if (!request.Done.Task.Wait(AnswerTimeoutMs)) request.Done.TrySetResult(new string[] { "503", "{\"error\":\"busy\"}" });
+                        answer = request.Done.Task.Result;
                     }
-                    if (answer[1] == null) WriteFile(ssl, request);
+                    if (answer[1] == null && request.ReplyNext != null) WriteStream(ssl, request);
+                    else if (answer[1] == null) WriteFile(ssl, request);
                     else Write(ssl, int.Parse(answer[0]), answer[1]);
                 }
             }
@@ -291,6 +299,28 @@ namespace ClaudeTray
             try { body = request.ReplyBytes ?? File.ReadAllBytes(request.ReplyFile); }
             catch (Exception e) { Write(stream, 404, "{\"error\":" + JsonString(e.Message) + "}"); return; }
             Write(stream, 200, request.ReplyMime, body);
+        }
+
+        // No length: the body ends when the connection closes. While Next has nothing (the speakers are silent), one
+        // empty frame a second shows the phone the PC is still there, and a write fails soon after the phone left.
+        static void WriteStream(Stream stream, MobileRequest request)
+        {
+            try
+            {
+                byte[] head = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: " + request.ReplyMime +
+                    "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n");
+                stream.Write(head, 0, head.Length);
+                stream.Flush();
+                var idle = System.Diagnostics.Stopwatch.StartNew();
+                while (running)
+                {
+                    byte[] chunk = request.ReplyNext();
+                    if (chunk.Length == 0 && idle.ElapsedMilliseconds >= 1000) chunk = new byte[4];
+                    if (chunk.Length > 0) { stream.Write(chunk, 0, chunk.Length); stream.Flush(); idle.Restart(); }
+                    Thread.Sleep(20);
+                }
+            }
+            finally { request.ReplyEnd(); }
         }
 
         static string JsonString(string text)
