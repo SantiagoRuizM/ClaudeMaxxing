@@ -62,15 +62,22 @@ namespace ClaudeTray
         public static void KeepAwake(bool on) { SetThreadExecutionState(on ? 0x80000003u : 0x80000000u); }
     }
 
-    // The PC's sound on or off from the phone (Energia): the mute of the default output, as its key on the keyboard.
+    // The PC's sound on or off from the phone (Sonido): the mute of every active output, as its key on the keyboard
+    // does for one. Every one: an app may play through another (a monitor's speakers as the communications default).
     // MMDeviceEnumerator by CLSID, not a [ComImport] class: the CLR ties a CLSID to the first such class loaded, and the
     // tray loads several (lib\mobile.cs, lib\snip.cs, lib\whisper.cs), so a second one fails its cast.
 
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IMobileDeviceEnumerator
     {
-        int NotUsed_EnumAudioEndpoints();
-        [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IMobileDevice device);
+        [PreserveSig] int EnumAudioEndpoints(int dataFlow, int stateMask, out IMobileDeviceCollection devices);
+    }
+
+    [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMobileDeviceCollection
+    {
+        [PreserveSig] int GetCount(out int count);
+        [PreserveSig] int Item(int index, out IMobileDevice device);
     }
 
     [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -99,13 +106,21 @@ namespace ClaudeTray
 
     public static class MobileAudio
     {
-        static IMobileEndpointVolume Endpoint()
+        static List<IMobileEndpointVolume> Endpoints()
         {
-            IMobileDevice device;
-            if (((IMobileDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")))).GetDefaultAudioEndpoint(0 /* eRender */, 1 /* eMultimedia */, out device) != 0) return null;
+            var result = new List<IMobileEndpointVolume>();
+            var enumerator = (IMobileDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")));
+            IMobileDeviceCollection devices;
+            int count;
+            if (enumerator.EnumAudioEndpoints(0 /* eRender */, 1 /* DEVICE_STATE_ACTIVE */, out devices) != 0 || devices.GetCount(out count) != 0) return result;
             Guid iid = typeof(IMobileEndpointVolume).GUID;
-            object volume;
-            return device.Activate(ref iid, 23 /* CLSCTX_ALL */, IntPtr.Zero, out volume) == 0 ? (IMobileEndpointVolume)volume : null;
+            for (int i = 0; i < count; i++)
+            {
+                IMobileDevice device;
+                object volume;
+                if (devices.Item(i, out device) == 0 && device.Activate(ref iid, 23 /* CLSCTX_ALL */, IntPtr.Zero, out volume) == 0) result.Add((IMobileEndpointVolume)volume);
+            }
+            return result;
         }
 
         [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
@@ -114,11 +129,22 @@ namespace ClaudeTray
         // Windows' media session (a browser, Spotify) obeys it. KEYEVENTF_EXTENDEDKEY, then with KEYEVENTF_KEYUP.
         public static void MediaKey(byte vk) { keybd_event(vk, 0, 1, UIntPtr.Zero); keybd_event(vk, 0, 3, UIntPtr.Zero); }
 
-        // False with no output device too: there is nothing to unmute then.
+        // Muted while no output sounds; false with no output device too: there is nothing to unmute then.
         public static bool Muted
         {
-            get { var e = Endpoint(); bool mute; return e != null && e.GetMute(out mute) == 0 && mute; }
-            set { var e = Endpoint(); if (e == null) throw new InvalidOperationException("no sound output"); Guid none = Guid.Empty; Marshal.ThrowExceptionForHR(e.SetMute(value, ref none)); }
+            get
+            {
+                var all = Endpoints();
+                bool mute;
+                return all.Count > 0 && all.TrueForAll(e => e.GetMute(out mute) == 0 && mute);
+            }
+            set
+            {
+                var all = Endpoints();
+                if (all.Count == 0) throw new InvalidOperationException("no sound output");
+                Guid none = Guid.Empty;
+                foreach (var e in all) Marshal.ThrowExceptionForHR(e.SetMute(value, ref none));
+            }
         }
     }
 
