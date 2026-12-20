@@ -100,8 +100,9 @@ namespace ClaudeTray
         int NotUsed_SetChannelVolumeLevelScalar();
         int NotUsed_GetChannelVolumeLevel();
         int NotUsed_GetChannelVolumeLevelScalar();
-        [PreserveSig] int SetMute(bool mute, ref Guid eventContext);
-        [PreserveSig] int GetMute(out bool mute);
+        // BOOL, not the VARIANT_BOOL (-1) COM interop sends by default: some drivers refuse that with E_INVALIDARG.
+        [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, ref Guid eventContext);
+        [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
     }
 
     public static class MobileAudio
@@ -143,7 +144,10 @@ namespace ClaudeTray
                 var all = Endpoints();
                 if (all.Count == 0) throw new InvalidOperationException("no sound output");
                 Guid none = Guid.Empty;
-                foreach (var e in all) Marshal.ThrowExceptionForHR(e.SetMute(value, ref none));
+                // One output refusing must not leave the others as they were: all are tried, then the first error.
+                int failed = 0;
+                foreach (var e in all) { int hr = e.SetMute(value, ref none); if (hr < 0 && failed == 0) failed = hr; }
+                Marshal.ThrowExceptionForHR(failed);
             }
         }
     }
