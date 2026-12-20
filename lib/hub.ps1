@@ -213,6 +213,7 @@ function Update-HubCache([switch]$Full) {
         $c.SessionLimit = Test-SessionLimit
         $c.PerScreen = Get-SessionsPerScreen
         $c.SessionWorktrees = Test-SessionWorktrees
+        $c.RemoteControl = Test-RemoteControlAtStartup
         $c.Activity = Get-SessionActivity
         $c.SnipEnabled = (Get-SnipSettings).Enabled
         $c.VoiceInstalled = Test-Path -LiteralPath (Join-Path $TrayRoot 'voice\hooks\speak.ps1')
@@ -465,6 +466,16 @@ function Set-HubSessionWorktrees([bool]$On) {
     Set-HubMessage $(if ($On) { Tx 'La segunda sesi\u00f3n de un repo abrir\u00e1 su propio worktree.' } else { Tx 'Las sesiones nuevas trabajan todas en la carpeta del repo.' })
     Update-HubNow
 }
+
+function Set-HubRemoteControl([bool]$On) {
+    if ($script:Hub.Preview) { return }
+    try { Set-RemoteControlAtStartup $On } catch { Set-HubMessage ((L 'No se pudo guardar: ') + $_.Exception.Message) -Failed; return }
+    $script:Hub.Cache.RemoteControl = $On
+    Set-HubMessage $(if ($On) { L 'Las sesiones nuevas empiezan con Remote Control.' } else { L 'Las sesiones nuevas empiezan sin Remote Control.' })
+    Update-HubNow
+}
+
+$HubRemoteControlSub = Ux 'Cada sesi\u00f3n nueva aparece sola en la app de Claude y en claude.ai/code.'
 
 # Sesiones por pantalla: 1, 2 or 4, stepped by the dropdown (Draw-HubCodeSection).
 $HubWorktreeSub = Ux 'La segunda sesi\u00f3n de un repo trabaja aparte, en su rama. Apagado: todas en la misma carpeta.'
@@ -2355,7 +2366,7 @@ function Draw-HubCodeSection($G, $Map, $Hover, [int]$X0, [int]$Inner) {
     # Settings of the sessions: one row each, what it does and its control.
     $y = [Math]::Max($y, (Px 384) + $dy)
     Draw-HubCaption $G 'AJUSTES DE LAS SESIONES' $X0 $y $Inner ''
-    $scard = New-Rect $X0 ($y + (Px 22)) $Inner (Px 186)
+    $scard = New-Rect $X0 ($y + (Px 22)) $Inner (Px 232)
     Draw-HubCard $G $scard
     $rowX = $scard.X + (Px 6)
     $rowW = $scard.Width - (Px 12)
@@ -2364,18 +2375,20 @@ function Draw-HubCodeSection($G, $Map, $Hover, [int]$X0, [int]$Inner) {
     Draw-HubToggleRow $G $Map $Hover 'code-limit' (New-Rect $rowX ($scard.Y + (Px 6)) $rowW (Px 42)) ((Tx 'Una sesi\u00f3n por hueco, hasta {0} ({1})') -f $slots, $screensText) $limitSub $limit ([scriptblock]::Create("Set-HubSessionLimit `$$(-not $limit)"))
     $wt = [bool]$c.SessionWorktrees
     Draw-HubToggleRow $G $Map $Hover 'code-worktree' (New-Rect $rowX ($scard.Y + (Px 52)) $rowW (Px 42)) (Tx 'Un worktree por sesi\u00f3n en el mismo repo') $HubWorktreeSub $wt ([scriptblock]::Create("Set-HubSessionWorktrees `$$(-not $wt)"))
+    $rc = [bool]$c.RemoteControl
+    Draw-HubToggleRow $G $Map $Hover 'code-remote' (New-Rect $rowX ($scard.Y + (Px 98)) $rowW (Px 42)) (Tx 'Empezar cada sesi\u00f3n con /remote-control') $HubRemoteControlSub $rc ([scriptblock]::Create("Set-HubRemoteControl `$$(-not $rc)"))
     $cm = $c.ContextMode
     $job = $c.MaxxStatus
     $busy = $job -and $job.state -eq 'running'
     $sub = if ($busy) { Tx 'Aplicando el cambio con claude plugin\u2026' }
         elseif ($job -and $job.state -eq 'error' -and $job.action -like 'contextmode*') { [string]$job.message }
         else { Tx 'Deja fuera del contexto las salidas largas de las herramientas: la cuota dura m\u00e1s.' }
-    Draw-HubToggleRow $G $Map $Hover 'maxx-cm' (New-Rect $rowX ($scard.Y + (Px 98)) $rowW (Px 42)) 'Ahorro de contexto (context-mode)' $sub ([bool]($cm -and $cm.Enabled)) ([scriptblock]::Create("Set-HubContextMode `$$(-not ($cm -and $cm.Enabled))")) (-not $busy)
+    Draw-HubToggleRow $G $Map $Hover 'maxx-cm' (New-Rect $rowX ($scard.Y + (Px 144)) $rowW (Px 42)) 'Ahorro de contexto (context-mode)' $sub ([bool]($cm -and $cm.Enabled)) ([scriptblock]::Create("Set-HubContextMode `$$(-not ($cm -and $cm.Enabled))")) (-not $busy)
     # Where the session eggs go: the taskbar, or a strip stuck to one edge of the screen (lib\traysessions.ps1).
     # In $EggDockEdges' order, the one Step-HubEggDock steps through (the labels' table has none).
     $eggs = [ordered]@{}
     foreach ($edge in $EggDockEdges) { $eggs[$edge] = $script:EggDockLabels[$edge] }
-    Draw-HubDropdown $G $Map $Hover 'code-eggs' (New-Rect $rowX ($scard.Y + (Px 148)) $rowW (Px 30)) (Tx 'Posici\u00f3n del icono') $eggs (Get-EggDock).Edge 'Step-HubEggDock'
+    Draw-HubDropdown $G $Map $Hover 'code-eggs' (New-Rect $rowX ($scard.Y + (Px 194)) $rowW (Px 30)) (Tx 'Posici\u00f3n del icono') $eggs (Get-EggDock).Edge 'Step-HubEggDock'
 
     $fy = $scard.Bottom + (Px 6)
     if (Test-HubModule 'freellm') { Draw-HubFreeLlmCard $G $Map $Hover (New-Rect $X0 $fy $Inner (Px 84)) }

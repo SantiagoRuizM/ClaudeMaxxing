@@ -225,11 +225,11 @@ function Invoke-CatalogMcpSync([scriptblock]$Claude, $Settings, $Targets, $Items
 
 # The JSON text with its top-level key $Name set to $Value (written compact) or, with $null, removed. Edited as
 # text, so the rest of a settings file keeps its formatting. The value it replaces must be flat (an object of plain
-# values, or an array of those). $null when the result would not parse.
+# values, an array of those, or a plain value). $null when the result would not parse.
 function Set-JsonKeyText([string]$Text, [string]$Name, $Value) {
     if (-not $Text.Trim()) { $Text = '{}' }
     $json = if ($null -eq $Value) { '' } else { ConvertTo-Json -InputObject $Value -Compress -Depth 4 }
-    $found = ([regex]('(\s*)"' + [regex]::Escape($Name) + '"\s*:\s*(\{[^{}]*\}|\[[^\[\]]*\])')).Match($Text)
+    $found = ([regex]('(\s*)"' + [regex]::Escape($Name) + '"\s*:\s*(\{[^{}]*\}|\[[^\[\]]*\]|"(?:[^"\\]|\\.)*"|[-\w.+]+)')).Match($Text)
     if ($found.Success) {
         $before = $Text.Substring(0, $found.Index)
         $after = $Text.Substring($found.Index + $found.Length)
@@ -265,6 +265,21 @@ function Set-CatalogSkillOff([string]$Key, [bool]$Off, [string]$SettingsPath = $
     if ($saved -and $saved.skillOverrides -is [pscustomobject]) { foreach ($p in $saved.skillOverrides.PSObject.Properties) { if ($p.Name -ne $Key) { $map[$p.Name] = $p.Value } } }
     if ($Off) { $map[$Key] = 'off' }
     $new = Set-JsonKeyText $text 'skillOverrides' $(if ($map.Count) { $map })
+    if ($null -eq $new) { throw "could not edit $SettingsPath" }
+    if ($new -ne $text) { Write-SettingsText $SettingsPath $new }
+}
+
+# Remote Control in every new Claude Code session (remoteControlAtStartup, the "Enable Remote Control for all sessions" of
+# /config): each one shows up in the Claude app and claude.ai/code without typing /remote-control. User scope only:
+# Claude Code ignores it in a repository's settings. Off removes the key, so Claude Code's own default applies.
+function Test-RemoteControlAtStartup([string]$SettingsPath = $ClaudeSettingsFile) {
+    $saved = Read-JsonFile $SettingsPath
+    [bool]($saved -and $saved.remoteControlAtStartup -eq $true)
+}
+
+function Set-RemoteControlAtStartup([bool]$On, [string]$SettingsPath = $ClaudeSettingsFile) {
+    $text = if (Test-Path -LiteralPath $SettingsPath) { [IO.File]::ReadAllText($SettingsPath) } else { '{}' }
+    $new = Set-JsonKeyText $text 'remoteControlAtStartup' $(if ($On) { $true })
     if ($null -eq $new) { throw "could not edit $SettingsPath" }
     if ($new -ne $text) { Write-SettingsText $SettingsPath $new }
 }

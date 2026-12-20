@@ -1514,6 +1514,10 @@
     "La segunda sesión de un repo trabaja aparte, en su rama. Apagado: todas en la misma carpeta.": "A repo's second session works apart, on its own branch. Off: all in the same folder.",
     "La segunda sesión de un repo abrirá su propio worktree.": "A repo's second session will open its own worktree.",
     "Las sesiones nuevas trabajan todas en la carpeta del repo.": "New sessions all work in the repo's folder.",
+    "Empezar cada sesión con /remote-control": "Start every session with /remote-control",
+    "Cada sesión nueva aparece sola en la app de Claude y en claude.ai/code.": "Every new session shows up on its own in the Claude app and on claude.ai/code.",
+    "Las sesiones nuevas empiezan con Remote Control.": "New sessions start with Remote Control.",
+    "Las sesiones nuevas empiezan sin Remote Control.": "New sessions start without Remote Control.",
     "Ese archivo ya no está en el PC.": "That file is no longer on the PC.",
     "El archivo pesa más de 25 MB: ábrelo en el PC.": "The file is over 25 MB: open it on the PC."
   }

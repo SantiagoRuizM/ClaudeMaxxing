@@ -1138,6 +1138,7 @@ function Get-MobileCodeItems {
     MChoice 'code-per' (L 'Por pantalla') $HubPerScreenOptions ([string]$per) 'Step-HubPerScreen'
     MSwitch 'code-limit' ((Tx 'Una sesi\u00f3n por hueco, hasta {0}') -f $slots) $(if ($limit) { '' } else { (Tx 'Sin l\u00edmite: desde la {0}\u00aa se superponen.') -f ($slots + 1) }) $limit ([scriptblock]::Create("Set-HubSessionLimit `$$(-not $limit)"))
     MSwitch 'code-worktree' (Tx 'Un worktree por sesi\u00f3n en el mismo repo') $HubWorktreeSub ([bool]$c.SessionWorktrees) ([scriptblock]::Create("Set-HubSessionWorktrees `$$(-not $c.SessionWorktrees)"))
+    MSwitch 'code-remote' (Tx 'Empezar cada sesi\u00f3n con /remote-control') $HubRemoteControlSub ([bool]$c.RemoteControl) ([scriptblock]::Create("Set-HubRemoteControl `$$(-not $c.RemoteControl)"))
     $cm = $c.ContextMode
     $busy = $c.MaxxStatus -and $c.MaxxStatus.state -eq 'running'
     MSwitch 'maxx-cm' (L 'Ahorro de contexto (context-mode)') (Tx 'Deja fuera del contexto las salidas largas de las herramientas: la cuota dura m\u00e1s.') ([bool]($cm -and $cm.Enabled)) ([scriptblock]::Create("Set-HubContextMode `$$(-not ($cm -and $cm.Enabled))")) (-not $busy)

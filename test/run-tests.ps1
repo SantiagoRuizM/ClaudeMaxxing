@@ -1133,6 +1133,14 @@ try {
     Set-CatalogSkillOff 'p:tool' $false "$catHome\settings.json"
     Assert-Equal "{`n  `"model`": `"opus`"`n}" ([IO.File]::ReadAllText("$catHome\settings.json")) 'skill off: back on leaves the file as it was'
     Assert-Equal $null (Set-JsonKeyText '{ "a": [1, 2 }' 'b' 'x') 'json text: a result that would not parse is refused'
+    Assert-Equal '{ "a": false, "b": "x" }' (Set-JsonKeyText '{ "a": true, "b": "x" }' 'a' $false) 'json text: a plain value is replaced, not added twice'
+
+    # Remote Control in every new session: remoteControlAtStartup in settings.json; off removes the key.
+    Set-RemoteControlAtStartup $true "$catHome\settings.json"
+    Set-RemoteControlAtStartup $true "$catHome\settings.json"
+    Assert-Equal 'True|opus' ('{0}|{1}' -f (Test-RemoteControlAtStartup "$catHome\settings.json"), (Read-JsonFile "$catHome\settings.json").model) 'remote control: on in settings.json, the rest stays'
+    Set-RemoteControlAtStartup $false "$catHome\settings.json"
+    Assert-Equal "{`n  `"model`": `"opus`"`n}" ([IO.File]::ReadAllText("$catHome\settings.json")) 'remote control: off leaves the file as it was'
 
     # Claude Ship: the env switch keeps the other variables; ship-local and steward go through skillOverrides.
     Write-SkillFixture "$catHome\settings.json" "{`n  `"env`": { `"A`": `"1`" },`n  `"model`": `"opus`"`n}"
