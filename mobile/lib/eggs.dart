@@ -1,8 +1,10 @@
 ﻿import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'api.dart';
 import 'items.dart';
@@ -70,12 +72,45 @@ class EggCache {
     final key = (api.pc.pin, color, symbol);
     return _frames.putIfAbsent(key, () async {
       try {
-        return EggFrames.fromJson(await api.eggs(color, symbol));
+        return await _load(api, color, symbol ?? _symbols[api.pc.pin]);
       } catch (_) {
         _frames.remove(key);
         rethrow;
       }
     });
+  }
+
+  /// Kept on the phone (some 200 KB each), so the app opens with them drawn; asked again after a week, in case the PC
+  /// draws them another way.
+  static Future<EggFrames> _load(Api api, String color, String? symbol) async {
+    File? file;
+    try {
+      if (symbol != null) file = File('${(await getTemporaryDirectory()).path}/egg-$symbol-${color.replaceAll('#', '')}.json');
+    } on Object {
+      // Nowhere to keep it.
+    }
+    EggFrames? kept;
+    if (file != null && file.existsSync()) {
+      try {
+        kept = EggFrames.fromJson(jsonDecode(file.readAsStringSync()) as Map<String, dynamic>);
+        if (DateTime.now().difference(file.lastModifiedSync()) < const Duration(days: 7)) return kept;
+      } on Object {
+        // Cut short while it was written: asked for again.
+      }
+    }
+    try {
+      final now = await api.eggs(color, symbol);
+      final frames = EggFrames.fromJson(now);
+      try {
+        file?.writeAsStringSync(jsonEncode(now));
+      } on Object {
+        // No room.
+      }
+      return frames;
+    } on ApiError {
+      if (kept != null) return kept;
+      rethrow;
+    }
   }
 }
 

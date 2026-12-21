@@ -40,7 +40,7 @@ class _HomeState extends State<Home> {
       ..onRevoked = widget.onRevoked
       ..onState = _news
       // The voice notes are saved on the phone as soon as the PC has them, whichever screen is open.
-      ..onAnswer = (() => unawaited(VoiceStore.instance.sync(link.api)))
+      ..onAnswer = (() => unawaited(VoiceStore.instance.sync(link.api, newest: link.state?['voice'] as String?)))
       ..start();
     SessionNotification.instance.update(link.api, const []);
     unawaited(VoiceStore.instance.open(widget.pc));

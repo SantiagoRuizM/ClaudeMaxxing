@@ -88,10 +88,11 @@ class VoiceStore {
   }
 
   /// Downloads what the PC said since the last note kept here. One at a time, in order: a failure leaves the rest
-  /// for the next try.
-  Future<void> sync(Api api) async {
+  /// for the next try. [newest] is the PC's last one, when it says so (/state): without a newer one, nothing is asked.
+  Future<void> sync(Api api, {String? newest}) async {
     final dir = _dir;
     if (_syncing || dir == null || _pc != api.pc.pin.substring(0, 16)) return;
+    if (newest != null && newest.compareTo(_cursor) <= 0) return;
     _syncing = true;
     AudioPlayer? probe;
     try {

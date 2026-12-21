@@ -2443,6 +2443,8 @@ try {
         Write-JsonFile (Join-Path $voiceDir "$($v[0])-$sid.json") ([ordered]@{ time = '2026-11-21T09:34:53'; session = $sid; name = 'Ana'; text = $v[1]; audio = '' })
         if ($v[2]) { [IO.File]::WriteAllBytes((Join-Path $voiceDir "$($v[0])-$sid.mp3"), [byte[]](1, 2, 3)) }
     }
+    Assert-Equal "20261121-093453-400-$sid" (Get-MobileNewestVoice $voiceDir) 'mobile voices: the newest one with audio'
+    Assert-Equal '' (Get-MobileNewestVoice (Join-Path $mobileRoot 'none')) 'mobile voices: none yet'
     Assert-Equal 'uno,dos' (@(Get-MobileVoices '' $voiceDir | ForEach-Object { $_.text }) -join ',') 'mobile voices: oldest first, only lines with audio'
     Assert-Equal 'dos' (@(Get-MobileVoices "20261121-093306-695-$sid" $voiceDir | ForEach-Object { $_.text }) -join ',') 'mobile voices: only the ones newer than the last the phone has'
     Assert-Equal $true ((@(Get-MobileVoices '' $voiceDir))[0].at -match '^2026-11-21T09:34:53(\.0+)?[+-]\d\d:\d\d$') 'mobile voices: the time carries the PC offset'
@@ -2555,6 +2557,7 @@ try {
     }
     foreach ($id in 'egg', 'ring') { [IO.File]::WriteAllBytes("$symTmp\eggs\$id\blue.png", [byte[]](137, 80, 78, 71)) }
     $TrayRoot = $symTmp
+    $MobileHome = "$symTmp\mobile"
     $SymbolFile = "$symTmp\symbol.json"
     $TerminalFragmentFile = "$symTmp\fragment\sessions.json"
     # Away from the real Windows Terminal settings, whose timestamp writing the profiles touches.
@@ -2567,6 +2570,14 @@ try {
     $script:SessionIcons = @([pscustomobject]@{ Icon = (Get-SessionIcon 1) })
     $iconBefore = $script:SessionIcons[0].Icon
     $phoneBefore = (Get-MobileEggsAnswer '#16A34A').Body.still
+    # Marked on disk: the mark comes back if they were read, not drawn.
+    $keptFile = "$symTmp\mobile\eggs\egg-16a34a.json"
+    $kept = Read-JsonFile $keptFile; $kept.eggs.still = 'kept'; Write-JsonFile $keptFile $kept
+    $script:Mobile.Eggs = @{}
+    Assert-Equal 'kept|9|8' ((Get-MobileEggsAnswer '#16A34A').Body | ForEach-Object { "$($_.still)|$($_.thinking.Count)|$($_.speaking.Count)" }) 'symbols: the phone''s icons are drawn once, also after the tray restarts'
+    (Get-Item -LiteralPath "$symTmp\symbols\egg\still.png").LastWriteTime = Get-Date
+    $script:Mobile.Eggs = @{}
+    Assert-Equal $phoneBefore (Get-MobileEggsAnswer '#16A34A').Body.still 'symbols: and again when the symbol''s images change'
     Assert-Equal 'egg,ring' (@((Get-SessionSymbols $symTmp).Keys) -join ',') 'symbols: a folder is one more option'
     Assert-Equal 'egg' (Get-SavedSymbol $symTmp) 'symbols: the egg until one is chosen'
 

@@ -27,7 +27,7 @@ $MobileSoundLabel = 'Sonido'
 $MobileShutdownSeconds = 60
 
 $script:Mobile = @{ Running = $false; Error = ''; Cert = $null; Pairing = $null; Devices = $null; Actions = @{}
-    Dirty = $false; FirewallAt = [datetime]::MinValue; Firewall = $false; FirewallProcess = $null; CacheAt = [datetime]::MinValue
+    Dirty = $false; FirewallAt = [datetime]::MinValue; Firewall = $false; FirewallProcess = $null; CacheAt = [datetime]::MinValue; LightAt = [datetime]::MinValue
     TranscriptPaths = @{}; SeenSaved = [datetime]::MinValue; Files = @{} }
 
 function Write-MobileLog([string]$Message) {
@@ -250,6 +250,20 @@ function Start-MobileTimer {
     $script:MobileTimer.Start()
 }
 
+# A few seconds after the tray starts, with a phone paired: PowerShell compiles each function on its first call, and the
+# phone's first request would otherwise wait 3 seconds for it.
+function Start-MobileWarmup {
+    if (-not $script:Mobile.Running -or -not @(Get-MobileDevices).Count) { return }
+    $script:MobileWarmup = New-Object System.Windows.Forms.Timer
+    $script:MobileWarmup.Interval = 6000
+    $script:MobileWarmup.Add_Tick({
+        $this.Stop()
+        $this.Dispose()
+        try { Initialize-MobileHub; [void](ConvertTo-Json -InputObject (Get-MobilePanelState) -Depth 10 -Compress) } catch { Write-MobileLog "warm-up: $($_.Exception.Message)" }
+    })
+    $script:MobileWarmup.Start()
+}
+
 function Stop-MobileTimer {
     if ($script:MobileTimer) { $script:MobileTimer.Stop(); $script:MobileTimer.Dispose(); $script:MobileTimer = $null }
     Stop-MobileServer
@@ -360,16 +374,30 @@ function Get-MobileListenAnswer([string]$Codec) {
     @{ Stream = $src; Mime = 'audio/L16;rate=48000;channels=2' }
 }
 
+# Changes with the symbol's images and with the code that draws them.
+function Get-MobileEggStamp([string]$Symbol) {
+    $files = @(Get-ChildItem -LiteralPath (Join-Path $TrayRoot "symbols\$Symbol") -File -ErrorAction SilentlyContinue | Sort-Object Name) +
+        @('lib\traysessions.ps1', 'lib\theme.ps1' | ForEach-Object { Get-Item -LiteralPath (Join-Path $TrayRoot $_) -ErrorAction SilentlyContinue })
+    @($files | ForEach-Object { "$($_.Name) $($_.Length) $($_.LastWriteTimeUtc.Ticks)" }) -join '|'
+}
+
 # The eggs of the tray for one session color, drawn by the tray's own functions (lib\traysessions.ps1): still, the
-# 9 frames of thinking and the 8 of speaking, as PNG in base64, and the tray's 120 ms per frame. Cached per color
-# until the symbol changes (Set-SessionSymbol). With $Symbol, that one's instead (the app's list of symbols).
+# 9 frames of thinking and the 8 of speaking, as PNG in base64, and the tray's 120 ms per frame. With $Symbol, that
+# one's instead of the one on (the app's list of symbols). Drawing them takes a second or two with the tray standing
+# still, so they are kept in mobile\eggs until the symbol's images or the code that draws them change.
 function Get-MobileEggsAnswer([string]$Hex, [string]$Symbol) {
     if ($Hex -notmatch '^#[0-9a-fA-F]{6}$') { return New-MobileAnswer 400 @{ error = 'bad color' } }
     # It names a folder: only one of the list gets through.
     if ($Symbol -and -not (Get-SessionSymbols $TrayRoot).Contains($Symbol)) { return New-MobileAnswer 400 @{ error = 'bad symbol' } }
     if (-not $script:Mobile.Eggs) { $script:Mobile.Eggs = @{} }
+    if (-not $Symbol) { $Symbol = Get-SessionSymbol }
     $key = $Hex.ToLowerInvariant() + '/' + $Symbol.ToLowerInvariant()
-    if (-not $script:Mobile.Eggs.ContainsKey($key)) {
+    if ($script:Mobile.Eggs.ContainsKey($key)) { return New-MobileAnswer 200 $script:Mobile.Eggs[$key] }
+    $file = Join-Path $MobileHome ('eggs\' + $Symbol.ToLowerInvariant() + '-' + $Hex.Substring(1).ToLowerInvariant() + '.json')
+    $stamp = Get-MobileEggStamp $Symbol
+    $saved = Read-JsonFile $file
+    if ($saved -and $saved.stamp -eq $stamp -and $saved.eggs.still) { $script:Mobile.Eggs[$key] = $saved.eggs }
+    else {
         $size = 96
         $png = { param($Bitmap) $ms = New-Object IO.MemoryStream; $Bitmap.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png); $Bitmap.Dispose(); [Convert]::ToBase64String($ms.ToArray()) }
         $script:Mobile.Eggs[$key] = [ordered]@{
@@ -378,6 +406,7 @@ function Get-MobileEggsAnswer([string]$Hex, [string]$Symbol) {
             thinking = @(for ($f = 0; $f -lt (Get-EggFrameCount); $f++) { & $png (New-SessionIconBitmap $Hex $size $f $Symbol) })
             speaking = @(for ($f = 0; $f -lt $script:SpeakFrameCount; $f++) { & $png (New-SpeakingIconBitmap $Hex $size $f $Symbol) })
         }
+        try { Write-JsonFile $file ([ordered]@{ stamp = $stamp; eggs = $script:Mobile.Eggs[$key] }) } catch { Write-MobileLog "eggs: $($_.Exception.Message)" }
     }
     New-MobileAnswer 200 $script:Mobile.Eggs[$key]
 }
@@ -432,16 +461,24 @@ function Invoke-MobilePair($Body, [string]$Remote) {
 # The hub's functions keep their data in $script:Hub; with the window never opened the phone gets its own. $MaxAge: the
 # seconds its data may be old. Reading it all takes about 90 ms of the tray's UI thread, and /state, which every phone
 # asks for every 2 seconds, uses little of it.
-function Initialize-MobileHub([int]$MaxAge = 2) {
+# -Light: only what /state shows of it. The rest takes half a second, and the tray stands still meanwhile.
+function Initialize-MobileHub([switch]$Light) {
     if (-not $script:Hub) {
         $script:Hub = @{ Section = 'home'; Cache = @{}; SlowAt = [datetime]::MinValue; Message = ''; MessageAt = [datetime]::MinValue
             Preview = $false; Timer = $null; Error = ''; StatsTab = 'summary'; StatsRange = 'recent'; StatsError = ''; PlanPreview = ''
             EnvsPreview = ''; W = 0; H = 0; Zoom = 1.0; FullScale = 1.0; Normal = $null; CodeHelp = $false; Visits = $null; SkillsTab = 'installed' }
     }
     if (-not $script:Hub.Languages) { try { $script:Hub.Languages = Get-UiLanguages } catch { } }
-    if (-not $script:HubDialog -and ((Get-Date) - $script:Mobile.CacheAt).TotalSeconds -ge $MaxAge) {
-        $script:Mobile.CacheAt = Get-Date
-        try { Update-HubCache -Full:($script:Hub.Cache.Count -eq 0) } catch { }
+    if ($script:HubDialog) { return }  # the window keeps it fresh
+    $now = Get-Date
+    if ($Light) {
+        if (($now - $script:Mobile.LightAt).TotalSeconds -lt 20) { return }
+        $script:Mobile.LightAt = $now
+        Update-HubAccount
+        try { $script:Hub.Cache.Harness = Get-HarnessState } catch { }
+    } elseif (($now - $script:Mobile.CacheAt).TotalSeconds -ge 2) {
+        $script:Mobile.CacheAt = $now
+        try { Update-HubCache -Full:(-not $script:Hub.Cache.ContainsKey('CodeSessions')) } catch { }
     }
 }
 
@@ -585,7 +622,7 @@ function Get-MobileWindow($Window) {
 $MobileHiddenSections = 'self', 'home', 'plan', 'anthropic'
 
 function Get-MobileState {
-    Initialize-MobileHub 20
+    Initialize-MobileHub -Light
     $view = $script:View
     $sections = @(Get-HubVisibleSections | ForEach-Object { [ordered]@{ id = $_.Id; label = (L $_.Label) } })
     $sections += [ordered]@{ id = 'settings'; label = (L (Ux 'Configuraci\u00f3n')) }
@@ -612,6 +649,7 @@ function Get-MobilePanelState {
     $script:MobileSection = 'power'
     $state.endItems = @(Get-MobileEndItems (@($state.sessions).Count))
     $state.sound = Get-MobileSoundState
+    $state.voice = Get-MobileNewestVoice
     $at = $script:Mobile.ShutdownAt
     $state.power = [ordered]@{ dark = [bool]$script:MobileDark
         shutdown = $(if ($at -and $at -gt (Get-Date)) { [int][Math]::Ceiling(($at - (Get-Date)).TotalSeconds) } else { $null }) }
@@ -631,7 +669,7 @@ function Get-MobileSoundState {
 # The phone's pull to refresh: the hub read again and the plan asked to Anthropic now, 30 s apart at most. The plan's
 # answer comes in the background, so the next poll shows it.
 function Request-MobileRefresh {
-    $script:Mobile.CacheAt = [datetime]::MinValue
+    $script:Mobile.CacheAt = $script:Mobile.LightAt = [datetime]::MinValue
     if ((Get-Command Start-UsageRefresh -ErrorAction SilentlyContinue) -and ((Get-Date) - $script:LastRefreshAt).TotalSeconds -ge 30) { Start-UsageRefresh }
 }
 
@@ -884,6 +922,17 @@ function Get-MobileVoices([string]$After, [string]$Dir = $MobileVoiceDir) {
 }
 
 # One spoken line's audio, as base64 (an mp3 of a sentence is tens of KB).
+# The id of the last one, so the phone asks for the list only when there is something new; '' without any.
+function Get-MobileNewestVoice([string]$Dir = $MobileVoiceDir) {
+    if (-not [IO.Directory]::Exists($Dir)) { return '' }
+    $files = [IO.Directory]::GetFiles($Dir, '*.json')
+    [Array]::Sort($files, [StringComparer]::Ordinal)
+    for ($i = $files.Count - 1; $i -ge 0; $i--) {
+        if ([IO.File]::Exists([IO.Path]::ChangeExtension($files[$i], 'mp3'))) { return [IO.Path]::GetFileNameWithoutExtension($files[$i]) }
+    }
+    ''
+}
+
 function Get-MobileVoiceAnswer([string]$Id, [string]$Dir = $MobileVoiceDir) {
     if ($Id -notmatch $MobileVoiceIdPattern) { return New-MobileAnswer 400 @{ error = 'bad id' } }
     $path = Join-Path $Dir "$Id.mp3"
@@ -999,7 +1048,7 @@ function MChoice([string]$Id, [string]$Label, $Options, [string]$Current, [strin
 function MOpenOnPc([string]$Section) { MButton 'open-pc' (L 'Abrir en el PC') ([scriptblock]::Create("Show-HubDialog '$Section'")) -OnPc }
 
 function Get-MobileSection([string]$Id) {
-    Initialize-MobileHub
+    Initialize-MobileHub -Light:($Id -in 'sound', 'power', 'screen')
     $script:MobileSection = $Id
     $visible = @(@(Get-HubVisibleSections | ForEach-Object { $_.Id }) + 'settings' + 'power' + 'sound' + 'screen')
     if ($visible -notcontains $Id) { return [ordered]@{ id = $Id; title = ''; items = @(MText (Tx 'Esta parte no est\u00e1 disponible en este PC.') 'warn') } }
@@ -1041,7 +1090,7 @@ function Invoke-MobileAction([string]$Section, [string]$Id, $Arg) {
     $step = [Math]::Max(-50, [Math]::Min(50, $step))
     try { if ($null -ne $Arg) { & $action $step } else { & $action } }
     catch { Write-MobileLog "action ${key}: $($_.Exception.Message)"; return New-MobileAnswer 500 @{ error = $_.Exception.Message } }
-    $script:Mobile.CacheAt = [datetime]::MinValue
+    $script:Mobile.CacheAt = $script:Mobile.LightAt = [datetime]::MinValue
     $message = if ($script:Hub.MessageAt -ne $before) { [string]$script:Hub.Message } else { '' }
     New-MobileAnswer 200 @{ ok = $true; message = $message; section = (Get-MobileSection $Section) }
 }

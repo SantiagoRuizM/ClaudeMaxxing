@@ -709,6 +709,7 @@ if (Test-HubModule 'bridge') { $script:BridgeTimer.Start() }
 # The phone app (lib\mobile.ps1): its HTTPS server when Celular is on, and the queue its requests wait in.
 Start-MobileTimer
 Update-MobileServer
+Start-MobileWarmup
 $script:MusicTimer.Start()
 Update-UsageBarsIcon $script:UsageBars $script:View
 # Right end first: Windows puts each new icon at the left end, so the bars line up left to right next to Claude,

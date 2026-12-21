@@ -281,6 +281,9 @@ class PcLink extends ChangeNotifier {
       final saved = jsonDecode(await (await _file(pc)).readAsString()) as Json;
       if (_disposed || state != null) return;
       state = saved['state'] as Json;
+      for (final MapEntry(:key, :value) in (saved['sections'] as Json? ?? const {}).entries) {
+        sections.putIfAbsent(key, () => (value as List).cast<Json>());
+      }
       lastSeen = DateTime.tryParse('${saved['at']}');
       EggCache.use(pc.pin, '${state!['symbol'] ?? 'egg'}');
       notifyListeners();
@@ -292,7 +295,7 @@ class PcLink extends ChangeNotifier {
   Future<void> _save() async {
     if (state == null || lastSeen == null) return;
     _savedAt = DateTime.now();
-    final text = jsonEncode({'at': lastSeen!.toIso8601String(), 'state': state});
+    final text = jsonEncode({'at': lastSeen!.toIso8601String(), 'state': state, 'sections': sections});
     try {
       await (await _file(pc)).writeAsString(text);
     } on Object {
