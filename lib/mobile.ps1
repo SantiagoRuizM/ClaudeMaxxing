@@ -338,6 +338,7 @@ function Invoke-MobileRequest($Request) {
         'POST /music'   { return Set-MobileMusic ([bool]$body.on) }
         'POST /dictate' { return Start-MobileDictation ([string]$body.text) }
         'GET /dictate'  { return Get-MobileDictationAnswer ([string]$query['id']) }
+        'POST /dictate-trace' { $said = [string]$body.text -replace '[^\x20-\x7e]', ' '; Write-MobileLog "dictate: phone: $($said.Substring(0, [Math]::Min(700, $said.Length)))"; return New-MobileAnswer 200 @{ ok = $true } }
         'POST /dictate-confirm' { return Confirm-MobileDictation ([string]$body.id) }
         'POST /unpair'  { Remove-MobileDevice $device.id; return New-MobileAnswer 200 @{ ok = $true } }
     }

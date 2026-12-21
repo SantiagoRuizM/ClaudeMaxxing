@@ -115,7 +115,8 @@ class S {
   static String get answer => t('Contestar', 'Answer');
   static String get decline => t('Rechazar', 'Decline');
   static String get dictateTitle => t('Te escucho', 'Listening to you');
-  static String get dictateThinking => t('Un momento.', 'One moment.');
+  static String dictateHeard(String text) => t('Te oí: $text.', 'I heard: $text.');
+  static String get dictateFailed => t('Falló el dictado, y no envié nada.', 'Dictation failed, and I sent nothing.');
   static String get dictateSending => t('Enviando.', 'Sending.');
   static String get dictateHeardNothing => t('No te oí, y no envié nada.', "I didn't hear you, and sent nothing.");
   static String get dictateNotSent => t('No lo envié.', "I didn't send it.");

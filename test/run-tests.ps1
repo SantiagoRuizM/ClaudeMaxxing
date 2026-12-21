@@ -2353,6 +2353,7 @@ try {
     $route = { param($Kind, $Target, $Said = '') Read-MobileDictateRoute (ConvertTo-Json @{ is_error = $false; structured_output = @{ kind = $Kind; target = $Target; text = $Said } }) $two @('D:\a', 'D:\b') $true }
     Assert-Equal '2' (& $route 'session' 's2').Session.id 'dictate: a session by its key'
     Assert-Equal 'D:\b' (& $route 'new' 'f2').Dir 'dictate: a new session in a folder of the list'
+    Assert-Equal 'unclear' (& $route 'unclear' '').Kind 'dictate: a fragment opens nothing'
     Assert-Equal $null (@((& $route 'session' 's3'), (& $route 'session' 'f1'), (& $route 'new' 'D:\c'), (& $route 'whatsapp' 'Ana')) | Where-Object { $_ }) 'dictate: anything out of the list, or a WhatsApp with no text, is refused'
     Assert-Equal $null (Read-MobileDictateRoute (ConvertTo-Json @{ structured_output = @{ kind = 'whatsapp'; target = 'Ana'; text = 'hola' } }) $two @() $false) 'dictate: no WhatsApp without its script'
 

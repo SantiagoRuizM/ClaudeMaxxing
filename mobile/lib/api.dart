@@ -174,6 +174,7 @@ class Api {
   /// Something dictated, for the PC to send where it goes; [dictation] says how it is going.
   Future<String> dictate(String text) async => '${(await call('POST', '/dictate', body: {'text': text}) as Map)['id']}';
   Future<Map<String, dynamic>> dictation(String id) async => (await call('GET', '/dictate', query: {'id': id})) as Map<String, dynamic>;
+  Future<void> dictateTrace(String text) => call('POST', '/dictate-trace', body: {'text': text});
   Future<void> confirmDictation(String id) => call('POST', '/dictate-confirm', body: {'id': id});
   Future<void> unpair() => call('POST', '/unpair');
   Future<Map<String, dynamic>> voices(String after) async =>

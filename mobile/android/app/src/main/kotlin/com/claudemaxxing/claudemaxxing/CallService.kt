@@ -5,7 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
@@ -67,12 +70,32 @@ class CallService : Service() {
     private var quietRounds = 0
     private var failures = 0
     private var listenUntil = 0L
+    private var cued = false
+    private var loudest = 0f
+
+    // How the microphone went, step by step and with no words: the PC logs it, as a headphone's failure can't be seen.
+    private val startedAt = SystemClock.elapsedRealtime()
+    private val trace = StringBuilder()
+    private fun trace(step: String) {
+        if (trace.length < 600) trace.append("${(SystemClock.elapsedRealtime() - startedAt) / 100 / 10.0}s $step; ")
+    }
+
+    private val scoChanged = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, intent: Intent) {
+            if (isInitialStickyBroadcast) return
+            val state = intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, -1)
+            trace("sco $state")
+            if (state == AudioManager.SCO_AUDIO_STATE_CONNECTED) onSco?.invoke()
+        }
+    }
+    private var onSco: (() -> Unit)? = null
 
     // A real call rings or is under way. This service never changes the audio mode, so any other mode is another app's.
     private val watchCalls = object : Runnable {
         override fun run() {
             val busy = audio.mode in listOf(AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION)
             if (busy != interrupted) {
+                trace("audio mode ${audio.mode}")
                 interrupted = busy
                 if (busy) {
                     hush()
@@ -94,6 +117,8 @@ class CallService : Service() {
     override fun onCreate() {
         super.onCreate()
         audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        val sco = IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(scoChanged, sco, Context.RECEIVER_NOT_EXPORTED) else registerReceiver(scoChanged, sco)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -148,6 +173,9 @@ class CallService : Service() {
         }
         requestFocus()
         playSilence(AudioAttributes.USAGE_MEDIA)
+        // A dictation listens first, and the voice gets ready meanwhile.
+        val brief = labels.getString("brief") != null
+        if (brief) main.post { emit("ready") }
         tts = TextToSpeech(this) { code ->
             main.post {
                 val engine = tts ?: return@post
@@ -165,7 +193,7 @@ class CallService : Service() {
                     return@post
                 }
                 main.post(watchCalls)
-                emit("ready")
+                if (!brief) emit("ready")
             }
         }
     }
@@ -238,7 +266,7 @@ class CallService : Service() {
 
     private fun beep(tone: Int) {
         try {
-            val generator = ToneGenerator(if (headsetMic) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_MUSIC, 70)
+            val generator = ToneGenerator(if (headsetMic) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_MUSIC, 85)
             generator.startTone(tone, 250)
             main.postDelayed({ generator.release() }, 500)
         } catch (e: RuntimeException) {
@@ -262,16 +290,27 @@ class CallService : Service() {
         quietRounds = 0
         failures = 0
         listenUntil = SystemClock.elapsedRealtime() + MAX_LISTEN_MS
+        cued = false
+        loudest = 0f
         headsetMic = useHeadsetMic()
+        trace(if (headsetMic) "headset microphone" else "phone microphone")
         // The route to a headset only holds while this app plays voice-call audio.
         if (headsetMic) playSilence(AudioAttributes.USAGE_VOICE_COMMUNICATION)
         val mine = ++round
+        val start = { if (listening && mine == round) recognize() }
+        if (!headsetMic) return start()
+        // The headset takes a moment to change to its microphone, not always the same: what was said before is lost.
+        onSco = {
+            onSco = null
+            main.postDelayed(start, 300)
+        }
         main.postDelayed({
-            if (listening && mine == round) {
-                beep(ToneGenerator.TONE_PROP_BEEP)
-                main.postDelayed({ if (listening && mine == round) recognize() }, 300)
+            if (mine == round && onSco != null) {
+                onSco = null
+                trace("no sco")
+                start()
             }
-        }, if (headsetMic) 1200L else 100L)
+        }, 3000)
     }
 
     // Android's recognizer ends at each pause, so rounds are joined until one brings no words.
@@ -296,6 +335,7 @@ class CallService : Service() {
 
                 override fun onError(error: Int) {
                     if (!current()) return
+                    trace("error $error")
                     when {
                         error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> roundEnded(partial)
                         finishing -> roundEnded(partial)
@@ -312,9 +352,22 @@ class CallService : Service() {
                     }
                 }
 
-                override fun onReadyForSpeech(params: Bundle?) {}
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
+                // The beep means "talk now", so it waits until something is listening.
+                override fun onReadyForSpeech(params: Bundle?) {
+                    if (!current() || cued) return
+                    cued = true
+                    trace("ready")
+                    beep(ToneGenerator.TONE_PROP_BEEP2)
+                }
+
+                override fun onBeginningOfSpeech() {
+                    if (current()) trace("speech")
+                }
+
+                override fun onRmsChanged(rmsdB: Float) {
+                    loudest = maxOf(loudest, rmsdB)
+                }
+
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -353,6 +406,7 @@ class CallService : Service() {
     private fun endListening(ok: Boolean) {
         val text = heard
         val headset = headsetMic
+        trace("${text.split(' ').count { it.isNotEmpty() }} words, loudest ${loudest.toInt()}")
         stopRecognizer()
         emit("heard", mapOf("ok" to ok, "text" to text, "headset" to headset))
     }
@@ -360,6 +414,7 @@ class CallService : Service() {
     private fun stopRecognizer() {
         if (!listening) return
         listening = false
+        onSco = null
         round++
         recognizer?.destroy()
         recognizer = null
@@ -518,8 +573,10 @@ class CallService : Service() {
     }
 
     override fun onDestroy() {
+        unregisterReceiver(scoChanged)
         if (instance == this) {
             hush()
+            emit("trace", trace.toString())
             instance = null
             emit("hangup")
         }

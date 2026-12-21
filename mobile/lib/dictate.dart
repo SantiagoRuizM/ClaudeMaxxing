@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'call.dart';
 import 'listen.dart';
+import 'logic.dart';
 import 'strings.dart';
 
 enum DictationStep { off, starting, listening, routing, confirming, sending, closing }
@@ -97,6 +98,14 @@ class Dictation {
   }
 
   Future<void> _event(MethodCall call) async {
+    if (call.method == 'trace') {
+      try {
+        await _api?.dictateTrace('${call.arguments}');
+      } on ApiError catch (_) {
+        // Only for the PC's log.
+      }
+      return;
+    }
     if (!active) return;
     final args = call.arguments is Map ? call.arguments as Map : const {};
     switch (call.method) {
@@ -107,6 +116,8 @@ class Dictation {
         final text = '${args['text'] ?? ''}'.trim();
         if (args['ok'] == true && text.isNotEmpty) {
           await _route(text);
+        } else if (args['ok'] != true) {
+          _say(S.dictateFailed, DictationStep.closing);
         } else {
           _say(S.dictateHeardNothing, DictationStep.closing);
         }
@@ -146,7 +157,7 @@ class Dictation {
 
   Future<void> _route(String text) async {
     final run = _run;
-    _say(S.dictateThinking, DictationStep.routing);
+    _say(S.dictateHeard(speakable(text, 220)), DictationStep.routing);
     await _follow(run, () async => _id = await _api!.dictate(text));
   }
 

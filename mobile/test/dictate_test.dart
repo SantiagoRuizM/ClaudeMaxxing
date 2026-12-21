@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:claudemaxxing/api.dart';
 import 'package:claudemaxxing/call.dart';
 import 'package:claudemaxxing/dictate.dart';
@@ -7,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 class _FakeApi extends Api {
   _FakeApi() : super(Pc(name: 'PC', hosts: [], port: 1, pin: '', token: ''));
   final dictated = <String>[];
+  final traces = <String>[];
   var confirmed = 0;
   var jobs = <Map<String, dynamic>>[];
 
@@ -18,6 +21,9 @@ class _FakeApi extends Api {
 
   @override
   Future<Map<String, dynamic>> dictation(String id) async => jobs.length > 1 ? jobs.removeAt(0) : jobs.first;
+
+  @override
+  Future<void> dictateTrace(String text) async => traces.add(text);
 
   @override
   Future<void> confirmDictation(String id) async {
@@ -86,6 +92,18 @@ void main() {
     expect(api.confirmed, 1);
     await event('said', {'ok': true});
     expect(dictation.active, isFalse);
+  });
+
+  test('what was understood is said back, and how the microphone went is told to the PC, also once it is over', () async {
+    api.jobs = [
+      {'state': 'routing'}
+    ];
+    unawaited(event('heard', {'ok': true, 'text': 'revisa el login'}));
+    await Future<void>.delayed(Duration.zero);
+    expect(lastSaid(), contains('revisa el login'));
+    await event('hangup');
+    await event('trace', '1.2s ready; ');
+    expect(api.traces, ['1.2s ready; ']);
   });
 
   test('next says it again instead of sending it', () async {
