@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'call.dart';
+import 'dictate.dart';
 import 'link.dart';
 import 'listen.dart';
 import 'notify.dart';
@@ -75,6 +76,17 @@ class SoundTab extends StatelessWidget {
                 if (sound != null) _NowPlaying(link: link),
                 Group(inset: 60, footer: S.listenNote, children: [
                   _listenCell(context),
+                  if (Theme.of(context).platform == TargetPlatform.android)
+                    ValueListenableBuilder<bool>(
+                      valueListenable: Dictation.instance.whatsAppGesture,
+                      builder: (context, on, _) => SwitchCell(
+                        leading: const TileIcon(Icons.chat_outlined, 'green'),
+                        title: S.whatsAppGesture,
+                        subtitle: on ? S.whatsAppGestureOn : S.whatsAppGestureOff,
+                        on: on,
+                        onChanged: Dictation.instance.setWhatsAppGesture,
+                      ),
+                    ),
                   if (sound != null)
                     SwitchCell(
                       leading: const TileIcon(Icons.volume_off, 'gray'),

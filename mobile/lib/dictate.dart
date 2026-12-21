@@ -31,6 +31,17 @@ class Dictation {
   int _run = 0; // answers of a dictation that ended are ignored
   String _id = '';
   bool _whatsApp = false; // the headphones' WhatsApp gesture: it goes to a chat, never to a session
+
+  /// The headphones' volume up dictates a WhatsApp (PcSpeaker.kt): on once Android linked the app with them.
+  final whatsAppGesture = ValueNotifier(false);
+
+  Future<void> setWhatsAppGesture(bool on) async {
+    try {
+      whatsAppGesture.value = await voice.invokeMethod<bool>(on ? 'link' : 'unlink') ?? false;
+    } on PlatformException {
+      // Android has no such dialog here: it stays off.
+    }
+  }
   String _question = '';
   bool _questionHeard = false;
 
@@ -42,6 +53,7 @@ class Dictation {
     try {
       final pending = await voice.invokeMethod<Object>('pending');
       if (pending == true || pending == 'whatsapp') await hold(api(), whatsApp: pending == 'whatsapp');
+      whatsAppGesture.value = await voice.invokeMethod<bool>('linked') ?? false;
     } on MissingPluginException {
       // Tests, and platforms without the headphones' button.
     }

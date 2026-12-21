@@ -120,9 +120,27 @@ class MainActivity : FlutterActivity() {
         // The headphones' press and hold (dictate.dart): VoiceActivity says "hold"; the app asks "pending" when it opens.
         voice = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "claudemaxxing/voice").apply {
             setMethodCallHandler { call, result ->
-                if (call.method != "pending") return@setMethodCallHandler result.notImplemented()
-                result.success(if (!VoiceActivity.pending) false else if (VoiceActivity.pendingWhatsApp) "whatsapp" else true)
-                VoiceActivity.pending = false
+                when (call.method) {
+                    "pending" -> {
+                        result.success(if (!VoiceActivity.pending) false else if (VoiceActivity.pendingWhatsApp) "whatsapp" else true)
+                        VoiceActivity.pending = false
+                    }
+                    // The headphones' WhatsApp gesture (Headphones.kt): each answers whether it is on now.
+                    "linked" -> result.success(Headphones.linked(this@MainActivity))
+                    "link" -> {
+                        linking?.success(Headphones.linked(this@MainActivity))
+                        linking = result
+                        Headphones.link(this@MainActivity) {
+                            linking?.success(false)
+                            linking = null
+                        }
+                    }
+                    "unlink" -> {
+                        Headphones.unlink(this@MainActivity)
+                        result.success(Headphones.linked(this@MainActivity))
+                    }
+                    else -> result.notImplemented()
+                }
             }
         }
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "claudemaxxing/call")
@@ -190,6 +208,15 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    @Deprecated("Android's own dialog for linking the headphones answers here")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != Headphones.LINK_REQUEST) return
+        linking?.success(Headphones.linked(this))
+        linking = null
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != MIC_REQUEST) return
@@ -220,6 +247,8 @@ class MainActivity : FlutterActivity() {
         voice = null
         super.onDestroy()
     }
+
+    private var linking: MethodChannel.Result? = null
 
     companion object {
         var voice: MethodChannel? = null

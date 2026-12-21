@@ -82,9 +82,11 @@ class PcSpeaker(private val context: Context, private val rate: Int, private val
             keys.currentVolume = now
             // One press is a small step; a bigger one is a finger on Android's volume bar.
             val step = maxOf(1, keys.maxVolume / 7)
-            if (now - before !in 1..step && before - now !in 1..step || SystemClock.elapsedRealtime() - oursAt < 500 || CallService.instance != null) return
+            // Up is the WhatsApp gesture only once it is switched on (Headphones.kt): until then it is volume.
+            val whatsApp = now - before in 1..step && Headphones.linked(context)
+            if (!whatsApp && before - now !in 1..step || SystemClock.elapsedRealtime() - oursAt < 500 || CallService.instance != null) return
             volume { audio.setStreamVolume(AudioManager.STREAM_MUSIC, before, 0) }
-            if (now > before) {
+            if (whatsApp) {
                 // shortcut: at the top of the volume the headphones' up changes nothing and never arrives; keep it below.
                 Log.i("PcSpeaker", "headphones' volume up: WhatsApp dictation")
                 context.startActivity(Intent(context, VoiceActivity::class.java).putExtra(VoiceActivity.WHATSAPP, true)
