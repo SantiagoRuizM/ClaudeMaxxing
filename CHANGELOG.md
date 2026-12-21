@@ -4,6 +4,7 @@ ClaudeMaxxing follows [Semantic Versioning](https://semver.org): a new **major**
 
 ## Unreleased
 
+- **Opus 5.6 and Sonnet 5.6 have a cost**: Usage and the forecast price sessions on the new models, even while the installed Ponytail's price table doesn't list them yet; its rows now add to the built-in ones instead of replacing them all.
 - **Listening to the PC comes back where the PC is**: after a network cut, the phone skips the sound that got held up instead of playing it late and in pieces, as if sped up.
 - **Your headphones' buttons control the PC's music**: while the phone app listens to the PC, play/pause, next and previous on the headphones connected to the phone work as the PC's media keys, and volume down makes the music quiet or brings it back. During a call with a session they stay the call's.
 - **Hold a headphone and talk to your agents**: press and hold (set to the voice assistant) pauses the PC's music, listens, and Haiku sends what you said to the right open session, or opens a new one in the project it is about. With a WhatsApp script of your own it also writes messages, sent only after you hear the chat and the text and press play/pause.
