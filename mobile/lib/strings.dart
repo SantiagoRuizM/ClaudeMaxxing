@@ -101,8 +101,8 @@ class S {
   static String get listenOff => t('Escuchar lo que suena en el PC', 'Listen to what the PC plays');
   static String get listenOn => t('Escuchando el PC', 'Listening to the PC');
   static String get listenOnData => t('Escuchando el PC, comprimido para datos móviles', 'Listening to the PC, compressed for mobile data');
-  static String get listenOnHelp => t('Suena aquí todo lo que suena en el PC, también desde fuera de casa con Tailscale. Gasta unos 690 MB por hora en Wi-Fi y unos 58 MB en datos móviles, donde va comprimido. Si la red falla, vuelvo a conectar solo. Los botones de los audífonos pausan y pasan las canciones del PC. Toca otra vez para parar.',
-      'Everything the PC plays sounds here, also away from home with Tailscale. Uses about 690 MB an hour on Wi-Fi and about 58 MB on mobile data, where it goes compressed. If the network drops, I reconnect on my own. The buttons on your headphones pause and skip the songs on the PC. Tap again to stop.');
+  static String get listenOnHelp => t('Suena aquí todo lo que suena en el PC, también desde fuera de casa con Tailscale. Gasta unos 690 MB por hora en Wi-Fi y unos 58 MB en datos móviles, donde va comprimido. Si la red falla, vuelvo a conectar solo. Los botones de los audífonos pausan y pasan las canciones del PC, y bajar volumen la deja bajita o la restablece. Toca otra vez para parar.',
+      'Everything the PC plays sounds here, also away from home with Tailscale. Uses about 690 MB an hour on Wi-Fi and about 58 MB on mobile data, where it goes compressed. If the network drops, I reconnect on my own. The buttons on your headphones pause and skip the songs on the PC, and volume down makes it quiet or brings it back. Tap again to stop.');
   static String get listenReconnecting => t('Se cayó la conexión: reconectando con el PC', 'The connection dropped: reconnecting to the PC');
   static String get listenEnded => t('Dejé de escuchar el PC.', 'Stopped listening to the PC.');
   static String get speakOn => t('Hablo apenas un agente termine', "I'll speak as soon as an agent finishes");
@@ -114,6 +114,16 @@ class S {
   static String ringTitle(String name) => t('$name te llama', '$name is calling');
   static String get answer => t('Contestar', 'Answer');
   static String get decline => t('Rechazar', 'Decline');
+  static String get dictateTitle => t('Te escucho', 'Listening to you');
+  static String get dictateThinking => t('Un momento.', 'One moment.');
+  static String get dictateSending => t('Enviando.', 'Sending.');
+  static String get dictateHeardNothing => t('No te oí, y no envié nada.', "I didn't hear you, and sent nothing.");
+  static String get dictateNotSent => t('No lo envié.', "I didn't send it.");
+  static String get dictateLost => t('Perdí la conexión con el PC. Mira si se envió antes de repetirlo.', 'I lost the PC. Check whether it was sent before repeating it.');
+  static String dictateSent(String name) => t('Enviado a $name.', 'Sent to $name.');
+  static String dictateOpened(String name) => t('Abrí una sesión nueva en $name.', 'I opened a new session in $name.');
+  static String dictateConfirm(String name, String text) => t('WhatsApp para $name: $text. Pausa para enviarlo, siguiente para decirlo de nuevo.',
+      'WhatsApp to $name: $text. Pause to send it, next to say it again.');
   static String get callTitle => t('Llamada', 'Call');
   static String get callSession => t('Llamar a esta sesión', 'Call this session');
   static String get backToCall => t('Volver a la llamada', 'Back to the call');

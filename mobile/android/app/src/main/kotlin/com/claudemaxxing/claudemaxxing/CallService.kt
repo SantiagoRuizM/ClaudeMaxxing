@@ -460,15 +460,17 @@ class CallService : Service() {
     private val focusChanged = AudioManager.OnAudioFocusChangeListener { }
 
     private fun requestFocus() {
+        // A dictation is over in seconds: the phone's own music goes on by itself after it.
+        val gain = if (labels.getString("brief") != null) AudioManager.AUDIOFOCUS_GAIN_TRANSIENT else AudioManager.AUDIOFOCUS_GAIN
         if (Build.VERSION.SDK_INT >= 26) {
-            val request = focus ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            val request = focus ?: AudioFocusRequest.Builder(gain)
                 .setAudioAttributes(attributes(AudioAttributes.USAGE_MEDIA))
                 .setOnAudioFocusChangeListener(focusChanged, main)
                 .build().also { focus = it }
             audio.requestAudioFocus(request)
         } else {
             @Suppress("DEPRECATION")
-            audio.requestAudioFocus(focusChanged, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+            audio.requestAudioFocus(focusChanged, AudioManager.STREAM_MUSIC, gain)
         }
     }
 
@@ -540,7 +542,7 @@ class CallService : Service() {
         var channel: MethodChannel? = null
         var instance: CallService? = null
             private set
-        val EXTRAS = listOf("locale", "title", "status", "channel", "acceptLabel", "talkLabel", "hangUpLabel", "icon")
+        val EXTRAS = listOf("locale", "title", "status", "channel", "acceptLabel", "talkLabel", "hangUpLabel", "icon", "brief")
 
         private const val TAG = "ClaudeCall"
         private const val CHANNEL = "session_call"

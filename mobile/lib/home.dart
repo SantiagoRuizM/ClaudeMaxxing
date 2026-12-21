@@ -14,6 +14,7 @@ import 'call.dart';
 import 'call_page.dart';
 import 'chat.dart';
 import 'chat_style.dart';
+import 'dictate.dart';
 import 'eggs.dart';
 import 'files.dart';
 import 'items.dart';
@@ -51,11 +52,12 @@ class _HomePagerState extends State<HomePager> {
   @override
   void initState() {
     super.initState();
+    unawaited(Dictation.instance.attach(() => _api));
     unawaited(readSetting(_ringKey).then((v) {
       if (mounted) setState(() => _alert = v == 'true' ? 'ring' : v == 'speak' ? 'speak' : 'off'); // 'true': before 'speak'
     }));
     VoiceStore.instance.onNew = (note) {
-      if (_alert == 'speak' && !Call.instance.active) unawaited(VoicePlayer.instance.announce(note));
+      if (_alert == 'speak' && !Call.instance.active && !Dictation.instance.active) unawaited(VoicePlayer.instance.announce(note));
     };
     SessionNotification.instance.onAnswer = _answer;
     SessionNotification.instance.update(_api, []);
@@ -84,6 +86,7 @@ class _HomePagerState extends State<HomePager> {
     if (SessionNotification.instance.onAnswer == _answer) SessionNotification.instance.onAnswer = null;
     SessionNotification.instance.stop();
     VoiceStore.instance.onNew = null;
+    Dictation.instance.detach();
     PcListener.instance.onEnd = null;
     PcListener.instance.onChange = null;
     unawaited(PcListener.instance.stop());
@@ -159,7 +162,7 @@ class _HomePagerState extends State<HomePager> {
       final before = _sessions.map((s) => '${s['id']}').toList();
       final after = (state['sessions'] as List? ?? []).map((s) => '${(s as Map)['id']}').toList();
       final page = pageAfterChange(before, after, _page);
-      if (_ring && _state != null && !Call.instance.active) {
+      if (_ring && _state != null && !Call.instance.active && !Dictation.instance.active) {
         final was = {for (final s in _sessions) '${s['id']}': '${s['state']}'};
         for (final s in (state['sessions'] as List? ?? []).cast<Map>()) {
           // shortcut: seen by the 3-second poll, so a line spoken in under 3 s may not ring; push from the PC if that bites.

@@ -1,13 +1,20 @@
 package com.claudemaxxing.claudemaxxing
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
 import android.media.MediaCodec
 import android.media.MediaFormat
+import android.media.VolumeProvider
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import java.nio.ByteBuffer
 
@@ -16,9 +23,10 @@ import java.nio.ByteBuffer
  * data (decoded here to the same PCM). Writes never block: what doesn't fit in the track's second is dropped, so a
  * late burst from the network never puts the sound far behind the PC. The track plays once 0.3 s are waiting, and
  * pauses when it runs dry (a network blip, the PC silent): after a gap the sound comes back whole, not in crackles.
- * While it exists, the headphones' buttons (play/pause, next, previous) go to [onButton] as the PC's action ids.
+ * While it exists, the headphones' buttons (play/pause, next, previous) go to [onButton] as the PC's action ids, and
+ * their volume down lowers the music to a quarter or gives it back.
  */
-class PcSpeaker(context: Context, private val rate: Int, private val onButton: (String) -> Unit) {
+class PcSpeaker(private val context: Context, private val rate: Int, private val onButton: (String) -> Unit) {
     private val track: AudioTrack = AudioTrack.Builder()
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
@@ -42,8 +50,46 @@ class PcSpeaker(context: Context, private val rate: Int, private val onButton: (
         isActive = true
     }
 
+    // The headphones change the phone's volume themselves, and all that arrives is the new volume. The phone's own
+    // volume keys go through [keys] instead, so they still turn it up and down.
+    private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private var low = false
+    private var oursAt = 0L // the last volume change made here, which is not the headphones'
+
+    private fun volume(change: () -> Unit) {
+        oursAt = SystemClock.elapsedRealtime()
+        change()
+        keys.currentVolume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+    }
+
+    private val keys: VolumeProvider = object : VolumeProvider(VOLUME_CONTROL_ABSOLUTE,
+        audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC), audio.getStreamVolume(AudioManager.STREAM_MUSIC)) {
+        override fun onAdjustVolume(direction: Int) = volume { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0) }
+        override fun onSetVolumeTo(to: Int) = volume { audio.setStreamVolume(AudioManager.STREAM_MUSIC, to, 0) }
+    }
+
+    private val volumeChanged = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, intent: Intent) {
+            if (intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1) != AudioManager.STREAM_MUSIC) return
+            val now = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
+            val before = intent.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1)
+            if (now == before) return
+            keys.currentVolume = now
+            // One press is a small step down; a bigger one is a finger on Android's volume bar.
+            if (before - now !in 1..maxOf(1, keys.maxVolume / 7) || SystemClock.elapsedRealtime() - oursAt < 500 || CallService.instance != null) return
+            volume { audio.setStreamVolume(AudioManager.STREAM_MUSIC, before, 0) }
+            low = !low
+            track.setVolume(if (low) 0.25f else 1f)
+            Log.i("PcSpeaker", "headphones' volume down: ${if (low) "low" else "back"}")
+        }
+    }
+
     init {
         report(false)
+        session.setPlaybackToRemote(keys)
+        val filter = IntentFilter("android.media.VOLUME_CHANGED_ACTION")
+        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(volumeChanged, filter, Context.RECEIVER_NOT_EXPORTED)
+        else context.registerReceiver(volumeChanged, filter)
     }
 
     // The PC only has a play/pause toggle, so both send it. The state flips now, before the sound follows, so the
@@ -157,6 +203,7 @@ class PcSpeaker(context: Context, private val rate: Int, private val onButton: (
     }
 
     fun release() {
+        context.unregisterReceiver(volumeChanged)
         session.release()
         releaseDecoder()
         track.run { stop(); release() }

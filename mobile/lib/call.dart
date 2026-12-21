@@ -24,6 +24,18 @@ const callNote = '[Voice call: I am walking with headphones and only hear the li
     'finish, say there what you did and whether the tests passed. Accepting a proposal never covers a push, a '
     'deploy, a deletion or anything irreversible: for those, ask me to say it in words.]';
 
+/// What CallService needs to start: the voice's language and the notification's texts.
+Map<String, String?> callExtras(Api api, String title) => {
+      'locale': pickDictationLocale([], WidgetsBinding.instance.platformDispatcher.locale.toLanguageTag(), 'es-US')?.replaceAll('_', '-'),
+      'title': title,
+      'status': S.callStarting,
+      'channel': S.callChannel,
+      'acceptLabel': S.accept,
+      'talkLabel': S.talk,
+      'hangUpLabel': S.hangUp,
+      'icon': statusIcon(EggCache.symbolOf(api.pc.pin)),
+    };
+
 String acceptMessage(String proposal) => 'I accept this proposal, go ahead: "$proposal"';
 
 class Call extends ChangeNotifier {
@@ -94,20 +106,9 @@ class Call extends ChangeNotifier {
     phase = CallPhase.starting;
     notifyListeners();
     channel.setMethodCallHandler(_event);
-    final phoneTag = WidgetsBinding.instance.platformDispatcher.locale.toLanguageTag();
     bool started;
     try {
-      started = await channel.invokeMethod<bool>('start', {
-            'locale': pickDictationLocale([], phoneTag, 'es-US')?.replaceAll('_', '-'),
-            'title': S.callWith(sessionName),
-            'status': S.callStarting,
-            'channel': S.callChannel,
-            'acceptLabel': S.accept,
-            'talkLabel': S.talk,
-            'hangUpLabel': S.hangUp,
-            'icon': statusIcon(EggCache.symbolOf(api.pc.pin)),
-          }) ==
-          true;
+      started = await channel.invokeMethod<bool>('start', callExtras(api, S.callWith(sessionName))) == true;
     } on PlatformException {
       started = false;
     } on MissingPluginException {

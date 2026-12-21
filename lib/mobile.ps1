@@ -60,11 +60,12 @@ function Initialize-MobileNative {
 function Get-MobileSettings([string]$Path = $MobileSettingsFile) {
     $saved = Read-JsonFile $Path
     $port = if ($saved -and [int]$saved.port -ge 1024 -and [int]$saved.port -le 65535) { [int]$saved.port } else { $MobileDefaultPort }
-    [pscustomobject]@{ Enabled = [bool]($saved -and $saved.enabled); Port = $port; Thumbprint = $(if ($saved) { [string]$saved.thumbprint } else { '' }) }
+    [pscustomobject]@{ Enabled = [bool]($saved -and $saved.enabled); Port = $port; Thumbprint = $(if ($saved) { [string]$saved.thumbprint } else { '' })
+        WhatsAppScript = $(if ($saved) { [string]$saved.whatsappScript } else { '' }) }
 }
 
 function Save-MobileSettings($Settings, [string]$Path = $MobileSettingsFile) {
-    Write-JsonFile $Path ([ordered]@{ enabled = [bool]$Settings.Enabled; port = [int]$Settings.Port; thumbprint = [string]$Settings.Thumbprint })
+    Write-JsonFile $Path ([ordered]@{ enabled = [bool]$Settings.Enabled; port = [int]$Settings.Port; thumbprint = [string]$Settings.Thumbprint; whatsappScript = [string]$Settings.WhatsAppScript })
 }
 
 function Read-MobileDevices([string]$Path = $MobileDevicesFile) {
@@ -334,6 +335,10 @@ function Invoke-MobileRequest($Request) {
         'GET /voice'    { return Get-MobileVoiceAnswer ([string]$query['id']) }
         'GET /file'     { return Get-MobileFileAnswer ([string]$query['id']) }
         'GET /listen'   { return Get-MobileListenAnswer ([string]$query['codec']) }
+        'POST /music'   { return Set-MobileMusic ([bool]$body.on) }
+        'POST /dictate' { return Start-MobileDictation ([string]$body.text) }
+        'GET /dictate'  { return Get-MobileDictationAnswer ([string]$query['id']) }
+        'POST /dictate-confirm' { return Confirm-MobileDictation ([string]$body.id) }
         'POST /unpair'  { Remove-MobileDevice $device.id; return New-MobileAnswer 200 @{ ok = $true } }
     }
     New-MobileAnswer 404 @{ error = 'unknown route' }
@@ -1311,19 +1316,37 @@ function Get-MobileSoundItems {
     MButton 'media-prev' (L 'Anterior') { [ClaudeTray.MobileAudio]::MediaKey(0xB1) }
 }
 
+# Windows' current media session, or $null. WinRT's async calls are waited for here, 3 s at most; the manager is kept.
+function Get-MobileMediaSession {
+    if (-not $script:MobileMedia) {
+        Add-Type -AssemblyName System.Runtime.WindowsRuntime
+        $asTask = @([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+        $manager = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+        $props = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime]
+        $script:MobileMedia = @{ AsTask = $asTask; Props = $props; Manager = $null }
+        $script:MobileMedia.Manager = Wait-MobileWinRt ($manager::RequestAsync()) $manager
+    }
+    $script:MobileMedia.Manager.GetCurrentSession()
+}
+
+# The music paused while the phone listens to the user (dictate.dart), then on again. Unlike the media key, a pause
+# never starts what was already paused. changed: it was playing (or, going on, the app took it).
+function Set-MobileMusic([bool]$On) {
+    $changed = $false
+    try {
+        $session = Get-MobileMediaSession
+        if ($session -and ([string]$session.GetPlaybackInfo().PlaybackStatus -eq 'Playing') -ne $On) {
+            $changed = [bool](Wait-MobileWinRt $(if ($On) { $session.TryPlayAsync() } else { $session.TryPauseAsync() }) ([bool]))
+        }
+    } catch { $script:MobileMedia = $null; Write-MobileLog "music: $($_.Exception.Message)" }
+    New-MobileAnswer 200 @{ changed = $changed }
+}
+
 # What Windows shows in its media flyout: @{ Title; Artist; App; Playing } of the current session, or $null (nothing
-# playing, or a Windows without it). WinRT's async calls are waited for here, 3 s at most; the manager is kept.
+# playing, or a Windows without it).
 function Get-MobileNowPlaying {
     try {
-        if (-not $script:MobileMedia) {
-            Add-Type -AssemblyName System.Runtime.WindowsRuntime
-            $asTask = @([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
-            $manager = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
-            $props = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime]
-            $script:MobileMedia = @{ AsTask = $asTask; Props = $props; Manager = $null }
-            $script:MobileMedia.Manager = Wait-MobileWinRt ($manager::RequestAsync()) $manager
-        }
-        $session = $script:MobileMedia.Manager.GetCurrentSession()
+        $session = Get-MobileMediaSession
         if (-not $session) { return $null }
         $p = Wait-MobileWinRt ($session.TryGetMediaPropertiesAsync()) $script:MobileMedia.Props
         if (-not $p.Title) { return $null }

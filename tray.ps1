@@ -73,6 +73,7 @@ Add-Type -AssemblyName System.Drawing
 . (Join-Path $TrayRoot 'lib\sniprecord.ps1')
 . (Join-Path $TrayRoot 'lib\mobile.ps1')
 . (Join-Path $TrayRoot 'lib\mobilescreen.ps1')
+. (Join-Path $TrayRoot 'lib\mobiledictate.ps1')
 . (Join-Path $TrayRoot 'lib\hubmobile.ps1')
 . (Join-Path $TrayRoot 'lib\hubmusic.ps1')
 [System.Windows.Forms.Application]::EnableVisualStyles()

@@ -82,6 +82,14 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        // The headphones' press and hold (dictate.dart): VoiceActivity says "hold"; the app asks "pending" when it opens.
+        voice = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "claudemaxxing/voice").apply {
+            setMethodCallHandler { call, result ->
+                if (call.method != "pending") return@setMethodCallHandler result.notImplemented()
+                result.success(VoiceActivity.pending)
+                VoiceActivity.pending = false
+            }
+        }
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "claudemaxxing/call")
         CallService.channel = channel
         channel.setMethodCallHandler { call, result ->
@@ -146,11 +154,14 @@ class MainActivity : FlutterActivity() {
         // Without the engine nobody would hang up: never leave the microphone's service behind.
         stopService(Intent(this, CallService::class.java))
         CallService.channel = null
+        voice = null
         super.onDestroy()
     }
 
-    private companion object {
-        const val MIC_REQUEST = 4783
+    companion object {
+        var voice: MethodChannel? = null
+            private set
+        private const val MIC_REQUEST = 4783
     }
 }
 
