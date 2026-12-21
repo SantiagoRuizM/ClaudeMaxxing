@@ -37,6 +37,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.util.Locale
 import kotlin.math.PI
+import kotlin.math.exp
 import kotlin.math.sin
 
 /**
@@ -54,6 +55,7 @@ class CallService : Service() {
     private var tts: TextToSpeech? = null
     private var ttsOk = false
     private var silence: AudioTrack? = null
+    private var thinking: AudioTrack? = null // while the PC decides where a dictation goes
     private var recognizer: SpeechRecognizer? = null
     private var locale = "es-US"
     private var labels: Bundle = Bundle.EMPTY
@@ -73,6 +75,7 @@ class CallService : Service() {
     private var failures = 0
     private var listenUntil = 0L
     private var cued = false
+    private var spoke = false // in this round
     private var loudest = 0f
     private var callVolume = -1 // the user's, while cue() has it higher
 
@@ -266,6 +269,7 @@ class CallService : Service() {
 
     private fun hush() {
         utterance++
+        stopThinking()
         tts?.stop()
         stopRecognizer()
     }
@@ -281,7 +285,8 @@ class CallService : Service() {
     }
 
     /**
-     * "Talk now", in the headset's call audio: two rising notes of its own, as ToneGenerator's beep there was not heard.
+     * "Talk now", in the headset's call audio: two soft rising notes of its own, as ToneGenerator's beep there was not heard
+     * (and a steady tone was too harsh).
      * The volume of calls is separate from the music's and may be low, so it goes up while this listens.
      */
     private fun cue() {
@@ -294,25 +299,55 @@ class CallService : Service() {
                 callVolume = now
                 audio.setStreamVolume(stream, wanted, 0)
             }
-            val rate = 16000
-            val note = rate / 4
-            val sound = ShortArray(note * 2) {
-                val at = it % note
-                val fade = minOf(at, note - at, 160) / 160.0
-                (sin(2 * PI * (if (it < note) 880 else 1320) * at / rate) * fade * 26000).toInt().toShort()
-            }
-            val track = AudioTrack(attributes(AudioAttributes.USAGE_VOICE_COMMUNICATION),
-                AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
-                sound.size * 2, AudioTrack.MODE_STATIC, AudioManager.AUDIO_SESSION_ID_GENERATE)
-            track.write(sound, 0, sound.size)
-            track.play()
+            val track = play(AudioAttributes.USAGE_VOICE_COMMUNICATION, note(587, 160, 15000) + note(880, 260, 15000))
             main.postDelayed({ trace("beep on ${track.routedDevice?.type}, volume $now to ${audio.getStreamVolume(stream)}") }, 200)
             main.postDelayed({ track.release() }, 1500)
         } catch (e: RuntimeException) {
             Log.w(TAG, "no beep", e)
             trace("no beep")
         }
+    }
+
+    /** A plucked note: quick rise, then it fades out, so it never sounds harsh. */
+    private fun note(hz: Int, ms: Int, loud: Int): ShortArray {
+        val frames = RATE * ms / 1000
+        return ShortArray(frames) {
+            val t = it.toDouble() / RATE
+            val rise = minOf(1.0, it / (RATE * 0.008))
+            (sin(2 * PI * hz * t) * rise * exp(-t * 9) * loud).toInt().toShort()
+        }
+    }
+
+    private fun play(usage: Int, sound: ShortArray, loopFrom: Int = -1): AudioTrack =
+        AudioTrack(attributes(usage),
+            AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
+            sound.size * 2, AudioTrack.MODE_STATIC, AudioManager.AUDIO_SESSION_ID_GENERATE
+        ).apply {
+            write(sound, 0, sound.size)
+            if (loopFrom >= 0) setLoopPoints(loopFrom, sound.size, -1)
+            play()
+        }
+
+    /** "Got it": two falling notes, then a quiet swell every 1.8 s until the phone speaks again or hangs up. */
+    private fun think() {
+        stopThinking()
+        val gotIt = note(880, 140, 9000) + note(659, 300, 9000)
+        val swell = ShortArray(RATE * 18 / 10) {
+            val t = it.toDouble() / RATE
+            val shape = if (t < 1.2) sin(PI * t / 1.2).let { s -> s * s } else 0.0
+            ((sin(2 * PI * 330 * t) + 0.5 * sin(2 * PI * 495 * t)) * shape * 2200).toInt().toShort()
+        }
+        try {
+            thinking = play(AudioAttributes.USAGE_MEDIA, gotIt + swell, gotIt.size)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "no thinking sound", e)
+        }
+    }
+
+    private fun stopThinking() {
+        thinking?.release()
+        thinking = null
     }
 
     // ---------------------------------------------------------------- listening
@@ -357,8 +392,16 @@ class CallService : Service() {
     // Android's recognizer ends at each pause, so rounds are joined until one brings no words.
     // The same recognizer goes on: a new one for each round failed at once (error 11) and lost a second of what was said.
     private fun recognize(fresh: Boolean = false) {
-        round++
+        val mine = ++round
         partial = ""
+        spoke = false
+        // After words, a short pause is the end: Android's recognizer waits several seconds for more before it gives up.
+        if (heard.isNotEmpty() && !finishing) main.postDelayed({
+            if (listening && mine == round && !spoke) {
+                trace("pause")
+                endListening(true)
+            }
+        }, PAUSE_MS)
         if (fresh || recognizer == null) newRecognizer()
         recognizer?.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -377,7 +420,9 @@ class CallService : Service() {
                 override fun onResults(results: Bundle?) {
                     if (!current()) return
                     failures = 0
-                    roundEnded(words(results).ifBlank { partial })
+                    val text = words(results).ifBlank { partial }
+                    trace("${text.split(' ').count { it.isNotEmpty() }} words")
+                    roundEnded(text)
                 }
 
                 override fun onPartialResults(results: Bundle?) {
@@ -414,7 +459,9 @@ class CallService : Service() {
                 }
 
                 override fun onBeginningOfSpeech() {
-                    if (current()) trace("speech")
+                    if (!current()) return
+                    spoke = true
+                    trace("speech")
                 }
 
                 override fun onRmsChanged(rmsdB: Float) {
@@ -422,7 +469,9 @@ class CallService : Service() {
                 }
 
                 override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {}
+                override fun onEndOfSpeech() {
+                    if (current()) trace("end")
+                }
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
         }
@@ -456,6 +505,11 @@ class CallService : Service() {
         val headset = headsetMic
         trace("${text.split(' ').count { it.isNotEmpty() }} words, loudest ${loudest.toInt()}")
         stopRecognizer()
+        if (ok && text.isNotBlank() && labels.getString("brief") != null) {
+            // Media audio needs a moment to come back from the headset's microphone.
+            val waitingFrom = utterance
+            main.postDelayed({ if (!listening && utterance == waitingFrom) think() }, maxOf(0L, mediaAudioAt - SystemClock.elapsedRealtime()))
+        }
         emit("heard", mapOf("ok" to ok, "text" to text, "headset" to headset))
     }
 
@@ -637,6 +691,7 @@ class CallService : Service() {
         tts?.shutdown()
         tts = null
         silence?.release()
+        stopThinking()
         session?.release()
         if (Build.VERSION.SDK_INT >= 26) {
             focus?.let { audio.abandonAudioFocusRequest(it) }
@@ -662,6 +717,8 @@ class CallService : Service() {
         private const val REPLAY = "replay"
         private const val HANG_UP = "hangup"
         private const val MAX_LISTEN_MS = 3 * 60_000L
+        private const val PAUSE_MS = 1200L
+        private const val RATE = 16000
 
         // shortcut: a call ends after 4 hours, renew the wake lock if walks get longer.
         private const val MAX_CALL_MS = 4 * 60 * 60_000L
