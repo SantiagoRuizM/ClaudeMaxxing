@@ -56,11 +56,22 @@ class PcListener {
 
   Future<void> start(Api api) async {
     await stop();
+    _channel.setMethodCallHandler(_onNative);
     await _channel.invokeMethod('start', {'rate': 48000});
     _api = api;
     _attempt = 0;
     _lastData = DateTime.now();
     unawaited(_connect());
+  }
+
+  /// The headphones' buttons, as the media actions of the PC's Sonido section (lib\mobile.ps1).
+  Future<void> _onNative(MethodCall call) async {
+    if (call.method != 'button') return;
+    try {
+      await _api?.action('sound', call.arguments as String, null);
+    } on ApiError catch (_) {
+      // The PC didn't answer: with the phone in a pocket there is nobody to tell, and they can press again.
+    }
   }
 
   Future<void> _connect() async {

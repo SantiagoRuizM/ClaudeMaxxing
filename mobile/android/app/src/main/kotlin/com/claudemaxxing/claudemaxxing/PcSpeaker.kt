@@ -1,10 +1,13 @@
 package com.claudemaxxing.claudemaxxing
 
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.MediaCodec
 import android.media.MediaFormat
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.util.Log
 import java.nio.ByteBuffer
 
@@ -13,8 +16,9 @@ import java.nio.ByteBuffer
  * data (decoded here to the same PCM). Writes never block: what doesn't fit in the track's second is dropped, so a
  * late burst from the network never puts the sound far behind the PC. The track plays once 0.3 s are waiting, and
  * pauses when it runs dry (a network blip, the PC silent): after a gap the sound comes back whole, not in crackles.
+ * While it exists, the headphones' buttons (play/pause, next, previous) go to [onButton] as the PC's action ids.
  */
-class PcSpeaker(private val rate: Int) {
+class PcSpeaker(context: Context, private val rate: Int, private val onButton: (String) -> Unit) {
     private val track: AudioTrack = AudioTrack.Builder()
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
@@ -27,13 +31,53 @@ class PcSpeaker(private val rate: Int) {
     private var decoder: MediaCodec? = null
     private var pending = ByteArray(0) // the start of an ADTS frame still arriving
 
+    // Android gives the headphones' buttons to the media session of the app that last played audio: this one.
+    private val session = MediaSession(context, "ClaudeMaxxing PC").apply {
+        setCallback(object : MediaSession.Callback() {
+            override fun onPlay() = playPause(true)
+            override fun onPause() = playPause(false)
+            override fun onSkipToNext() = onButton("media-next")
+            override fun onSkipToPrevious() = onButton("media-prev")
+        })
+        isActive = true
+    }
+
+    init {
+        report(false)
+    }
+
+    // The PC only has a play/pause toggle, so both send it. The state flips now, before the sound follows, so the
+    // headphones' next press asks for the opposite.
+    private fun playPause(playing: Boolean) {
+        report(playing)
+        onButton("media-play")
+    }
+
+    /** What the headphones are told: whether the PC sounds. */
+    private fun report(playing: Boolean) {
+        // During a call the buttons are the call's, and a session that starts playing would take them.
+        if (CallService.instance != null) return
+        session.setPlaybackState(PlaybackState.Builder()
+            .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
+                PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS)
+            .setState(if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
+                PlaybackState.PLAYBACK_POSITION_UNKNOWN, if (playing) 1f else 0f)
+            .build())
+    }
+
     private fun played() = track.playbackHeadPosition.toLong() and 0xFFFFFFFFL
 
     fun pcm(data: ByteArray) {
-        if (track.playState == AudioTrack.PLAYSTATE_PLAYING && written - played() <= 0) track.pause()
+        if (track.playState == AudioTrack.PLAYSTATE_PLAYING && written - played() <= 0) {
+            track.pause()
+            report(false)
+        }
         val n = track.write(data, 0, data.size, AudioTrack.WRITE_NON_BLOCKING)
         if (n > 0) written += n / 4
-        if (track.playState != AudioTrack.PLAYSTATE_PLAYING && written - played() >= rate * 3 / 10) track.play()
+        if (track.playState != AudioTrack.PLAYSTATE_PLAYING && written - played() >= rate * 3 / 10) {
+            track.play()
+            report(true)
+        }
     }
 
     /** A new connection: a half frame left from the last one would spoil the first of this one. */
@@ -113,6 +157,7 @@ class PcSpeaker(private val rate: Int) {
     }
 
     fun release() {
+        session.release()
         releaseDecoder()
         track.run { stop(); release() }
     }

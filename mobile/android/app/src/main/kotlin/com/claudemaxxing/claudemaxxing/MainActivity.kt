@@ -54,11 +54,12 @@ class MainActivity : FlutterActivity() {
             }
         }
         // Escuchar el PC (listen.dart): PcSpeaker plays it; metered says whether to ask the PC for AAC (mobile data).
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "claudemaxxing/listen").setMethodCallHandler { call, result ->
+        val listen = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "claudemaxxing/listen")
+        listen.setMethodCallHandler { call, result ->
             when (call.method) {
                 "start" -> {
                     stopListening()
-                    listening = PcSpeaker(call.argument<Int>("rate") ?: 48000)
+                    listening = PcSpeaker(this, call.argument<Int>("rate") ?: 48000) { listen.invokeMethod("button", it) }
                     result.success(null)
                 }
                 "write" -> {
