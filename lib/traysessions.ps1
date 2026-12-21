@@ -923,7 +923,7 @@ function Stop-UsageOverlay {
 }
 
 # 90 s without an answer: the longest the tray waits on purpose is ~25 s (Start-FreeLlm). The new tray starts as the
-# Startup shortcut does (Get-TrayLaunch, lib\installer.ps1). Call it once every icon exists.
+# sign-in task does (Get-TrayLaunch, lib\installer.ps1). Call it once every icon exists.
 function Start-TrayWatchdog([string]$TrayScript) {
     Initialize-UsageOverlayApi
     $field = [System.Windows.Forms.NotifyIcon].GetField('window', [Reflection.BindingFlags]'NonPublic, Instance')

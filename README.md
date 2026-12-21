@@ -208,7 +208,8 @@ This removes everything listed below, including the menu entry, its certificate 
 | `%LOCALAPPDATA%\ClaudeCodeMenu` | The Explorer extension (DLL, stub, icons) |
 | Packages | `ClaudeCode.ContextMenu`, a sparse package signed with this PC's `CN=ClaudeCodeMenu` certificate (CurrentUser\My, trusted in LocalMachine\TrustedPeople) |
 | `HKCU\Software\ClaudeCodeMenu\Launcher` | The command the menu entry runs |
-| Startup folder | `ClaudeMaxxing.lnk` (tray) and `ClaudeMaxxing atajos.lnk` (voice hotkeys) |
+| Task Scheduler | `\ClaudeMaxxing\Tray-<user>`, which starts the tray when you sign in. It isn't listed in Task Manager > Startup apps; if you disable it in Task Scheduler, updates keep it off |
+| Startup folder | `ClaudeMaxxing atajos.lnk` (voice hotkeys), and `ClaudeMaxxing.lnk` (tray) only when Windows refuses the task |
 | Settings > Apps | A ClaudeMaxxing entry; uninstalling it there runs `uninstall.ps1` |
 | `~/.claude/statusline-command.sh` | A block that saves `rate_limits` to `~/.claude/usage-tray/usage.json` and each session's model, effort, folder, context, prompt cache, cost and start to `~/.claude/usage-tray/status` (for the phone; a backup is kept). It also leaves `$tray_cache_tokens`, `$tray_cache_ttl` and `$tray_cache_until` (epoch seconds) for your own script to show when the prompt cache expires; the block itself prints nothing |
 | `~/.claude/settings.json` (`env`) | `CLAUDE_CODE_PLUGIN_DIRS` lists the installed plugins (Peek, the theme, Maxx Whip, PDF), so every Claude Code session loads them, and `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1` turns on plugin mods (early access in Claude Code). The rest of the file is left as it was, and a backup is kept the first time (`settings.json.bak-claudemaxxing`). Uninstalling removes the folders from the list and leaves the switch, which other plugins' mods may need |

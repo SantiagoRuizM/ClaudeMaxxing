@@ -1,4 +1,4 @@
-# Removes ClaudeMaxxing for the current user: the tray and its startup shortcut, the voice hotkeys, the
+# Removes ClaudeMaxxing for the current user: the tray and its sign-in task, the voice hotkeys, the
 # "Abrir con Claude Code" Explorer entry (package, certificate and launcher), Otros PCs (its SSH server, firewall
 # rules and ~/.ssh/config block; the rules go in the same UAC prompt as the menu certificate), scheduled sessions,
 # the statusline block, the voice hooks if they were installed for every session, the Settings > Apps entry and
@@ -33,6 +33,7 @@ foreach ($proc in @(Get-CimInstance Win32_Process -Filter "Name = 'powershell.ex
     & taskkill.exe /T /F /PID $proc.ProcessId 2>$null | Out-Null
     Write-Host "stopped a background worker (PID $($proc.ProcessId))"
 }
+if (Remove-TrayStart) { Write-Host "sign-in task removed: $TrayTaskPath$TrayTaskName" }
 foreach ($link in $TrayLink, $LegacyTrayLink) {
     if (Test-Path -LiteralPath $link) { Remove-Item -LiteralPath $link; Write-Host "removed $link" }
 }

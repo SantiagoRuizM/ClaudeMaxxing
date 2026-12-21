@@ -1510,6 +1510,16 @@ try {
 
 # --- installer: what gets copied to the install folder
 . (Join-Path $TrayRoot 'lib\installer.ps1')
+# The task that starts the tray at sign-in (built, never registered here).
+$trayTask = New-TrayTask 'C:\Some Folder\ClaudeMaxxing'
+Assert-Equal 'True|PT0S|5|False|False' ('{0}|{1}|{2}|{3}|{4}' -f $trayTask.Settings.Enabled, $trayTask.Settings.ExecutionTimeLimit, $trayTask.Settings.Priority, $trayTask.Settings.DisallowStartIfOnBatteries, $trayTask.Settings.StopIfGoingOnBatteries) 'tray task: no time limit, normal priority, also on battery'
+Assert-Equal $true ($trayTask.Actions[0].Arguments -like '*-File "C:\Some Folder\ClaudeMaxxing\tray.ps1"') 'tray task: runs the installed tray, spaces in the path included'
+Assert-Equal "$env:USERDOMAIN\$env:USERNAME" $trayTask.Triggers[0].UserId 'tray task: only at the sign-in of this user'
+Assert-Equal $false (Test-TrayStartOff $null $true $null) 'tray start: on by default'
+Assert-Equal $true (Test-TrayStartOff $null $true ([byte[]](3, 0, 0))) 'tray start: a shortcut turned off in Task Manager stays off as a task'
+Assert-Equal $false (Test-TrayStartOff $null $false ([byte[]](3, 0, 0))) 'tray start: the leftover of a deleted shortcut does not count'
+Assert-Equal $true (Test-TrayStartOff ([pscustomobject]@{ State = 'Disabled' }) $false $null) 'tray start: a disabled task stays disabled'
+Assert-Equal $false (Test-TrayStartOff ([pscustomobject]@{ State = 'Ready' }) $true ([byte[]](3, 0, 0))) 'tray start: with a task, only the task counts'
 # A release is tagged v<AppVersion> and its notes come from CHANGELOG.md: the two must agree.
 $changelog = [IO.File]::ReadAllText((Join-Path $TrayRoot 'CHANGELOG.md'))
 Assert-Equal $AppVersion ([regex]::Match($changelog, '(?m)^## (\d+\.\d+\.\d+)').Groups[1].Value) 'CHANGELOG.md starts with the version in lib\common.ps1'

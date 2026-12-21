@@ -78,6 +78,11 @@ Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 # Own taskbar identity before any window exists; otherwise the windows group under powershell.exe and show its icon.
 [void][ClaudeTray.Native]::SetCurrentProcessExplicitAppUserModelID('ClaudeMaxxing.Tray')
+# The sign-in task can run before Explorer has a taskbar to put the icons on, in their order.
+if (-not $Rendering) {
+    $taskbarWait = [Diagnostics.Stopwatch]::StartNew()
+    while ([ClaudeTray.Native]::FindWindow('Shell_TrayWnd', [IntPtr]::Zero) -eq [IntPtr]::Zero -and $taskbarWait.Elapsed.TotalSeconds -lt 60) { Start-Sleep -Milliseconds 250 }
+}
 
 if (-not (Test-Path -LiteralPath $TrayHome)) { New-Item -ItemType Directory -Force -Path $TrayHome | Out-Null }
 if (-not $Rendering) { [System.IO.File]::WriteAllText($TrayPidFile, [string]$PID) }

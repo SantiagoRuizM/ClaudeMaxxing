@@ -141,6 +141,53 @@ function Get-TrayLaunch([string]$InstallDir) {
     }
 }
 
+# The tray starts at sign-in from a task: after a busy sign-in Windows holds the Startup folder back for minutes.
+# The user's name is in it because task names are shared by everyone on the PC.
+$TrayTaskPath = '\ClaudeMaxxing\'
+$TrayTaskName = "Tray-$env:USERNAME"
+
+function New-TrayTask([string]$InstallDir) {
+    $tray = Get-TrayLaunch $InstallDir
+    $user = "$env:USERDOMAIN\$env:USERNAME"
+    # The defaults would stop the tray after 3 days or on battery, and run it (and every session it opens) at low priority.
+    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+        -ExecutionTimeLimit ([timespan]::Zero) -Priority 5
+    New-ScheduledTask -Action (New-ScheduledTaskAction -Execute $tray.File -Argument $tray.Arguments -WorkingDirectory $InstallDir) `
+        -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $user) -Settings $settings `
+        -Principal (New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited) `
+        -Description "$AppName - Claude usage in the notification area"
+}
+
+# Whether the user had turned the tray's start off: the task disabled, or its older shortcut off in Task Manager
+# (an odd first byte in StartupApproved, which outlives the shortcut, so it only counts while that is there).
+function Test-TrayStartOff($Task, [bool]$HasLink, $Approved) {
+    if ($Task) { return "$($Task.State)" -eq 'Disabled' }
+    [bool]($HasLink -and $Approved -and ($Approved[0] -band 1))
+}
+
+# Creates the task and removes the older shortcut; a PC that refuses the task keeps the shortcut. Returns the text to show.
+function Install-TrayStart([string]$InstallDir) {
+    $approved = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder' -ErrorAction SilentlyContinue
+    $old = Get-ScheduledTask -TaskPath $TrayTaskPath -TaskName $TrayTaskName -ErrorAction SilentlyContinue
+    $off = Test-TrayStartOff $old (Test-Path -LiteralPath $TrayLink) $(if ($approved) { $approved."$AppName.lnk" })
+    try {
+        $task = New-TrayTask $InstallDir
+        $task.Settings.Enabled = -not $off
+        Register-ScheduledTask -TaskPath $TrayTaskPath -TaskName $TrayTaskName -InputObject $task -Force -ErrorAction Stop | Out-Null
+    } catch {
+        $tray = Get-TrayLaunch $InstallDir
+        New-Shortcut $TrayLink $tray.File $tray.Arguments $InstallDir "$AppName - Claude usage in the notification area"
+        return "startup shortcut: $TrayLink (Windows refused the sign-in task: $($_.Exception.Message))"
+    }
+    Remove-Item -LiteralPath $TrayLink -ErrorAction SilentlyContinue
+    "sign-in task: $TrayTaskPath$TrayTaskName$(if ($off) { ' (disabled, as you had it)' })"
+}
+
+# $true when there was a task and it is gone.
+function Remove-TrayStart {
+    try { Unregister-ScheduledTask -TaskPath $TrayTaskPath -TaskName $TrayTaskName -Confirm:$false -ErrorAction Stop; $true } catch { $false }
+}
+
 function New-Shortcut([string]$Path, [string]$Target, [string]$Arguments, [string]$WorkingDirectory, [string]$Description) {
     $link = (New-Object -ComObject WScript.Shell).CreateShortcut($Path)
     $link.TargetPath = $Target

@@ -12,7 +12,7 @@
 #   7. Otros PCs, opt-in (-Bridge, the "Activar" button in the tray, or already set up by an earlier install;
 #      never with -SkipBridge): the pinned, Microsoft-signed portable OpenSSH in <install>\ssh, the Include in
 #      ~/.ssh/config, and the firewall rules (Private networks, local subnet; one UAC prompt the first time),
-#   8. startup shortcut, an entry in Settings > Apps (its uninstall runs the installed uninstall.ps1), and
+#   8. the task that starts the tray at sign-in, an entry in Settings > Apps (its uninstall runs the installed uninstall.ps1), and
 #      starts the tray.
 # Edition: -Personal (the default) or -Business (--personal / --business work too, and --bussines). The choice is
 # kept for the next update; a policy in %ProgramData%\ClaudeMaxxing (IT) makes it business. -PolicyFile <json> copies
@@ -248,8 +248,7 @@ if (-not (Test-ModuleAllowed $businessState 'bridge')) {
 # ---------------------------------------------------------------- 8. startup, Settings > Apps, start
 Write-Step 'Startup and Settings > Apps'
 $tray = Get-TrayLaunch $InstallDir
-New-Shortcut $TrayLink $tray.File $tray.Arguments $InstallDir "$AppName - Claude usage in the notification area"
-Write-Host "startup shortcut: $TrayLink"
+Write-Host (Install-TrayStart $InstallDir)
 if (Test-Path -LiteralPath $LegacyTrayLink) { Remove-Item -LiteralPath $LegacyTrayLink; Write-Host "old startup shortcut removed: $LegacyTrayLink" }
 $legacyTasks = Remove-AllSessionTasks -LegacyOnly
 if ($legacyTasks) { Add-Warning "$legacyTasks scheduled session(s) from the old ClaudeTray folder were removed; schedule them again from the tray." }
