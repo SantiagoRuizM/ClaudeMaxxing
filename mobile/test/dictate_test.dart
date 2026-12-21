@@ -94,13 +94,13 @@ void main() {
     expect(dictation.active, isFalse);
   });
 
-  test('what was understood is said back, and how the microphone went is told to the PC, also once it is over', () async {
+  test('what was said is not repeated, and how the microphone went is told to the PC, also once it is over', () async {
     api.jobs = [
       {'state': 'routing'}
     ];
     unawaited(event('heard', {'ok': true, 'text': 'revisa el login'}));
     await Future<void>.delayed(Duration.zero);
-    expect(lastSaid(), contains('revisa el login'));
+    expect(native.where((c) => c.method == 'say'), isEmpty);
     await event('hangup');
     await event('trace', '1.2s ready; ');
     expect(api.traces, ['1.2s ready; ']);

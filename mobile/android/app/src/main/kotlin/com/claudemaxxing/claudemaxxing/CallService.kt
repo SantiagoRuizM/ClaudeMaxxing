@@ -36,6 +36,8 @@ import android.view.KeyEvent
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
  * The ears, mouth and buttons of a call with a session; what to say and send is decided in lib/call.dart.
@@ -72,6 +74,7 @@ class CallService : Service() {
     private var listenUntil = 0L
     private var cued = false
     private var loudest = 0f
+    private var callVolume = -1 // the user's, while cue() has it higher
 
     // How the microphone went, step by step and with no words: the PC logs it, as a headphone's failure can't be seen.
     private val startedAt = SystemClock.elapsedRealtime()
@@ -125,6 +128,7 @@ class CallService : Service() {
         when (val action = intent?.action) {
             null -> if (instance == null) begin(intent?.extras) else emit("ready")
             HANG_UP -> {
+                trace("hung up")
                 emit("hangup")
                 stopSelf()
             }
@@ -186,7 +190,9 @@ class CallService : Service() {
                     engine.setAudioAttributes(attributes(AudioAttributes.USAGE_MEDIA))
                     engine.setOnUtteranceProgressListener(progress)
                 }
-                if (!ttsOk) {
+                if (!ttsOk) trace("no voice $code")
+                // A dictation goes on without one: what was said is still sent, and a WhatsApp nobody heard never is.
+                if (!ttsOk && !brief) {
                     // A call without a voice is no use with the phone in a pocket: say so while it is still in the hand.
                     emit("failed")
                     stopSelf()
@@ -274,6 +280,41 @@ class CallService : Service() {
         }
     }
 
+    /**
+     * "Talk now", in the headset's call audio: two rising notes of its own, as ToneGenerator's beep there was not heard.
+     * The volume of calls is separate from the music's and may be low, so it goes up while this listens.
+     */
+    private fun cue() {
+        if (!headsetMic) return beep(ToneGenerator.TONE_PROP_BEEP2)
+        val stream = AudioManager.STREAM_VOICE_CALL
+        try {
+            val now = audio.getStreamVolume(stream)
+            val wanted = audio.getStreamMaxVolume(stream) * 3 / 4
+            if (now < wanted) {
+                callVolume = now
+                audio.setStreamVolume(stream, wanted, 0)
+            }
+            val rate = 16000
+            val note = rate / 4
+            val sound = ShortArray(note * 2) {
+                val at = it % note
+                val fade = minOf(at, note - at, 160) / 160.0
+                (sin(2 * PI * (if (it < note) 880 else 1320) * at / rate) * fade * 26000).toInt().toShort()
+            }
+            val track = AudioTrack(attributes(AudioAttributes.USAGE_VOICE_COMMUNICATION),
+                AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
+                sound.size * 2, AudioTrack.MODE_STATIC, AudioManager.AUDIO_SESSION_ID_GENERATE)
+            track.write(sound, 0, sound.size)
+            track.play()
+            main.postDelayed({ trace("beep on ${track.routedDevice?.type}, volume $now to ${audio.getStreamVolume(stream)}") }, 200)
+            main.postDelayed({ track.release() }, 1500)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "no beep", e)
+            trace("no beep")
+        }
+    }
+
     // ---------------------------------------------------------------- listening
 
     private fun listen() {
@@ -302,7 +343,7 @@ class CallService : Service() {
         // The headset takes a moment to change to its microphone, not always the same: what was said before is lost.
         onSco = {
             onSco = null
-            main.postDelayed(start, 300)
+            main.postDelayed(start, 500)
         }
         main.postDelayed({
             if (mine == round && onSco != null) {
@@ -314,12 +355,24 @@ class CallService : Service() {
     }
 
     // Android's recognizer ends at each pause, so rounds are joined until one brings no words.
-    private fun recognize() {
-        recognizer?.destroy()
-        val mine = ++round
+    // The same recognizer goes on: a new one for each round failed at once (error 11) and lost a second of what was said.
+    private fun recognize(fresh: Boolean = false) {
+        round++
         partial = ""
-        fun current() = listening && mine == round
-        recognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
+        if (fresh || recognizer == null) newRecognizer()
+        recognizer?.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale)
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName))
+    }
+
+    private fun newRecognizer() {
+        recognizer?.destroy()
+        val own = SpeechRecognizer.createSpeechRecognizer(this)
+        recognizer = own
+        fun current() = listening && recognizer === own
+        own.apply {
             setRecognitionListener(object : RecognitionListener {
                 override fun onResults(results: Bundle?) {
                     if (!current()) return
@@ -342,7 +395,7 @@ class CallService : Service() {
                         ++failures <= 2 -> {
                             append(partial)
                             partial = ""
-                            main.postDelayed({ if (current()) recognize() }, 600)
+                            main.postDelayed({ if (current()) recognize(fresh = true) }, 600)
                         }
                         else -> {
                             Log.w(TAG, "recognizer error $error")
@@ -357,7 +410,7 @@ class CallService : Service() {
                     if (!current() || cued) return
                     cued = true
                     trace("ready")
-                    beep(ToneGenerator.TONE_PROP_BEEP2)
+                    cue()
                 }
 
                 override fun onBeginningOfSpeech() {
@@ -372,11 +425,6 @@ class CallService : Service() {
                 override fun onEndOfSpeech() {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
-            startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale)
-                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName))
         }
     }
 
@@ -418,6 +466,8 @@ class CallService : Service() {
         round++
         recognizer?.destroy()
         recognizer = null
+        if (callVolume >= 0) audio.setStreamVolume(AudioManager.STREAM_VOICE_CALL, callVolume, 0)
+        callVolume = -1
         if (headsetMic) {
             releaseHeadsetMic()
             mediaAudioAt = SystemClock.elapsedRealtime() + 900
@@ -568,6 +618,9 @@ class CallService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        // The headphones' invisible screen has a task of its own, gone as soon as this service starts.
+        if (rootIntent?.component?.className == VoiceActivity::class.java.name) return
+        trace("app closed")
         emit("hangup")
         stopSelf()
     }

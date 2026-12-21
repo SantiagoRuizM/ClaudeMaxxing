@@ -9,7 +9,6 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'call.dart';
 import 'listen.dart';
-import 'logic.dart';
 import 'strings.dart';
 
 enum DictationStep { off, starting, listening, routing, confirming, sending, closing }
@@ -157,7 +156,7 @@ class Dictation {
 
   Future<void> _route(String text) async {
     final run = _run;
-    _say(S.dictateHeard(speakable(text, 220)), DictationStep.routing);
+    step = DictationStep.routing;
     await _follow(run, () async => _id = await _api!.dictate(text));
   }
 
