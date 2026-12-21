@@ -192,9 +192,7 @@ class Api {
   /// The PC's music paused (false) or on again; true when that changed something.
   Future<bool> music(bool on) async => (await call('POST', '/music', body: {'on': on}) as Map)['changed'] == true;
   /// Something dictated, for the PC to send where it goes; [dictation] says how it is going.
-  /// [to] 'whatsapp': the headphones' WhatsApp gesture (a PC that predates it routes it as any other).
-  Future<String> dictate(String text, {String? to}) async =>
-      '${(await call('POST', '/dictate', body: {'text': text, if (to != null) 'to': to}) as Map)['id']}';
+  Future<String> dictate(String text) async => '${(await call('POST', '/dictate', body: {'text': text}) as Map)['id']}';
   Future<Map<String, dynamic>> dictation(String id) async => (await call('GET', '/dictate', query: {'id': id})) as Map<String, dynamic>;
   Future<void> dictateTrace(String text) => call('POST', '/dictate-trace', body: {'text': text});
   Future<void> confirmDictation(String id) => call('POST', '/dictate-confirm', body: {'id': id});

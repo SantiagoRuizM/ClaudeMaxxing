@@ -108,11 +108,6 @@ class S {
   static String get listenLive => t('En vivo', 'Live');
   static String get listenLiveData => t('En vivo · comprimido', 'Live · compressed');
   static String get mutePc => t('Silenciar el PC', 'Mute the PC');
-  static String get whatsAppGesture => t('WhatsApp con los audífonos', 'WhatsApp from the headphones');
-  static String get whatsAppGestureOff =>
-      t('Un gesto con «Subir volumen» dicta un WhatsApp', 'A gesture set to volume up dictates a WhatsApp');
-  static String get whatsAppGestureOn =>
-      t('Subir volumen en tus audífonos dicta un WhatsApp', 'Volume up on your headphones dictates a WhatsApp');
   static String get mutePcOn => t('Altavoces apagados', 'Speakers off');
   static String get mutePcOff => t('Altavoces encendidos', 'Speakers on');
   static String get listenNote => t('Usa unos 690 MB por hora en Wi-Fi y 58 MB en datos móviles. Los botones de tus audífonos controlan la música del PC, y silenciarlo no corta lo que oyes aquí.',

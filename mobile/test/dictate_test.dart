@@ -14,8 +14,8 @@ class _FakeApi extends Api {
   var jobs = <Map<String, dynamic>>[];
 
   @override
-  Future<String> dictate(String text, {String? to}) async {
-    dictated.add(to == null ? text : '$to: $text');
+  Future<String> dictate(String text) async {
+    dictated.add(text);
     return 'd1';
   }
 
@@ -77,18 +77,6 @@ void main() {
     await event('said', {'ok': true});
     expect(dictation.active, isFalse);
     expect(native.last.method, 'stop');
-  });
-
-  test("the headphones' WhatsApp gesture asks the PC for a chat, never a session", () async {
-    await event('hangup');
-    await dictation.hold(api, whatsApp: true);
-    await event('ready');
-    api.jobs = [
-      {'state': 'routing'}
-    ];
-    unawaited(event('heard', {'ok': true, 'text': 'dile a Ana que llego tarde'}));
-    await Future<void>.delayed(Duration.zero);
-    expect(api.dictated, ['whatsapp: dile a Ana que llego tarde']);
   });
 
   test('a WhatsApp is sent only with a press after hearing its chat and text whole', () async {

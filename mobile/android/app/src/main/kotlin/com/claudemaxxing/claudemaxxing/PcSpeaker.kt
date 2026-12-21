@@ -24,7 +24,7 @@ import java.nio.ByteBuffer
  * back where the PC is, not where it stopped (LiveEdge). Writes never block: when the track is full the sound is
  * too far behind, so what it holds plays out and it comes back the same way.
  * While it exists, the headphones' buttons (play/pause, next, previous) go to [onButton] as the PC's action ids, and
- * their volume down lowers the music to a quarter or gives it back, and their volume up starts a WhatsApp dictation.
+ * their volume down lowers the music to a quarter or gives it back.
  */
 class PcSpeaker(private val context: Context, private val rate: Int, private val onButton: (String) -> Unit) {
     private val track: AudioTrack = AudioTrack.Builder()
@@ -80,19 +80,9 @@ class PcSpeaker(private val context: Context, private val rate: Int, private val
             val before = intent.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1)
             if (now == before) return
             keys.currentVolume = now
-            // One press is a small step; a bigger one is a finger on Android's volume bar.
-            val step = maxOf(1, keys.maxVolume / 7)
-            // Up is the WhatsApp gesture only once it is switched on (Headphones.kt): until then it is volume.
-            val whatsApp = now - before in 1..step && Headphones.linked(context)
-            if (!whatsApp && before - now !in 1..step || SystemClock.elapsedRealtime() - oursAt < 500 || CallService.instance != null) return
+            // One press is a small step down; a bigger one is a finger on Android's volume bar.
+            if (before - now !in 1..maxOf(1, keys.maxVolume / 7) || SystemClock.elapsedRealtime() - oursAt < 500 || CallService.instance != null) return
             volume { audio.setStreamVolume(AudioManager.STREAM_MUSIC, before, 0) }
-            if (whatsApp) {
-                // shortcut: at the top of the volume the headphones' up changes nothing and never arrives; keep it below.
-                Log.i("PcSpeaker", "headphones' volume up: WhatsApp dictation")
-                context.startActivity(Intent(context, VoiceActivity::class.java).putExtra(VoiceActivity.WHATSAPP, true)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                return
-            }
             low = !low
             track.setVolume(if (low) 0.25f else 1f)
             Log.i("PcSpeaker", "headphones' volume down: ${if (low) "low" else "back"}")

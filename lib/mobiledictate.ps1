@@ -178,16 +178,13 @@ function Receive-MobileDictateProcess($Job) {
     $result
 }
 
-# -WhatsAppOnly: the headphones' WhatsApp gesture, so it never goes to a session.
-function Start-MobileDictation([string]$Text, [string]$Claude = (Resolve-ClaudePath), [switch]$WhatsAppOnly) {
+function Start-MobileDictation([string]$Text, [string]$Claude = (Resolve-ClaudePath)) {
     $Text = $Text.Trim()
     if (-not $Text -or $Text.Length -gt 6000) { return New-MobileAnswer 400 @{ error = 'empty or too long' } }
     if (-not $Claude) { return New-MobileAnswer 500 @{ error = (L 'No encuentro Claude Code en el PC.') } }
-    if ($WhatsAppOnly -and -not (Get-MobileWhatsAppScript)) { return New-MobileAnswer 400 @{ error = (Tx 'WhatsApp no est\u00e1 configurado en el PC.') } }
     foreach ($old in @($script:MobileDictations.Values | Where-Object { -not $_.Process -and ((Get-Date) - $_.At).TotalMinutes -gt 10 })) { $script:MobileDictations.Remove($old.Id) }
     $job = @{ Id = (New-RandomHex 8); At = (Get-Date); Text = $Text; State = 'routing'; Kind = ''; Name = ''; Message = ''; Body = ''; Process = $null
-        Sessions = @(if (-not $WhatsAppOnly) { Get-MobileDictateTargets }); WhatsApp = (Get-MobileWhatsAppScript); Claude = $Claude; Router = ''
-        Routers = [Collections.ArrayList]@(if ($WhatsAppOnly) { 'haiku' } else { $MobileDictateRouters }); WhatsAppOnly = [bool]$WhatsAppOnly }
+        Sessions = @(Get-MobileDictateTargets); WhatsApp = (Get-MobileWhatsAppScript); Claude = $Claude; Router = ''; Routers = [Collections.ArrayList]@($MobileDictateRouters) }
     $script:MobileDictations[$job.Id] = $job
     if (-not $job.Sessions.Count -and -not $job.WhatsApp) { Stop-MobileDictateJob $job (Tx 'No hay ninguna sesi\u00f3n abierta, y no envi\u00e9 nada.') }
     elseif (-not (Start-MobileDictateRouter $job)) { Stop-MobileDictateJob $job (Tx 'Haiku no supo a qui\u00e9n mandarlo, y no envi\u00e9 nada.') }
@@ -210,12 +207,10 @@ function Start-MobileDictateRouter($Job) {
             Start-MobileDictateProcess $Job 'curl.exe' $arguments (Format-MobileJevRequest $Job.Text $Job.Sessions ([bool]$Job.WhatsApp)) 10
             return $true
         }
-        $kinds = if ($Job.WhatsAppOnly) { , 'whatsapp' } elseif ($Job.WhatsApp) { 'session', 'whatsapp' } else { , 'session' }
+        $kinds = if ($Job.WhatsApp) { 'session', 'whatsapp' } else { , 'session' }
         $schema = '{"type":"object","properties":{"kind":{"enum":["' + ($kinds -join '","') + '"]},"target":{"type":"string"},"text":{"type":"string"}},"required":["kind","target","text"]}'
         $arguments = '-p --model haiku --effort low --restricted --strict-mcp-config --tools "" --permission-mode dontAsk --output-format json --no-session-persistence --json-schema "{0}"' -f $schema.Replace('"', '\"')
-        $prompt = Format-MobileDictatePrompt $Job.Text $Job.Sessions ([bool]$Job.WhatsApp)
-        if ($Job.WhatsAppOnly) { $prompt = "They used the WhatsApp gesture: the kind is ""whatsapp"".`n`n$prompt" }
-        Start-MobileDictateProcess $Job $Job.Claude $arguments $prompt 60
+        Start-MobileDictateProcess $Job $Job.Claude $arguments (Format-MobileDictatePrompt $Job.Text $Job.Sessions ([bool]$Job.WhatsApp)) 60
         return $true
     }
     $false
