@@ -2353,13 +2353,17 @@ try {
     $route = { param($Kind, $Target, $Said = '') Read-MobileDictateRoute (ConvertTo-Json @{ is_error = $false; structured_output = @{ kind = $Kind; target = $Target; text = $Said } }) $two @('D:\a', 'D:\b') $true }
     Assert-Equal '2' (& $route 'session' 's2').Session.id 'dictate: a session by its key'
     Assert-Equal 'D:\b' (& $route 'new' 'f2').Dir 'dictate: a new session in a folder of the list'
-    Assert-Equal '1' (Get-MobileDictateFallback $two).Session.id 'dictate: with no usable choice it still goes to an open session'
-    $script:MobileDictateLast = '2'
-    Assert-Equal '2' (Get-MobileDictateFallback $two).Session.id 'dictate: the last one dictated to comes first'
-    Assert-Equal $null (Get-MobileDictateFallback @()) 'dictate: no session open, nowhere to fall back to'
-    $script:MobileDictateLast = ''
     Assert-Equal $null (@((& $route 'session' 's3'), (& $route 'session' 'f1'), (& $route 'new' 'D:\c'), (& $route 'whatsapp' 'Ana')) | Where-Object { $_ }) 'dictate: anything out of the list, or a WhatsApp with no text, is refused'
     Assert-Equal $null (Read-MobileDictateRoute (ConvertTo-Json @{ structured_output = @{ kind = 'whatsapp'; target = 'Ana'; text = 'hola' } }) $two @() $false) 'dictate: no WhatsApp without its script'
+
+    $talk = Join-Path $mobileRoot 'talk.jsonl'
+    $human = { param($Text, $At) ConvertTo-Json -Compress -Depth 5 ([ordered]@{ type = 'user'; message = @{ role = 'user'; content = $Text }; origin = @{ kind = 'human' }; timestamp = $At }) }
+    $spokenLine = ConvertTo-Json -Compress -Depth 5 ([ordered]@{ type = 'assistant'; message = @{ role = 'assistant'; content = @(@{ type = 'text'; text = "Done.`n`n$([char]::ConvertFromUtf32(0x1F50A)) The login works." }) }; timestamp = 't4' })
+    [IO.File]::WriteAllText($talk, ((@((& $human 'fix the login' 't1'), (& $human '/effort' 't2'), (& $human "$MobileDictateNote about the headphones" 't3'), $spokenLine) -join "`n") + "`n"))
+    $work = Get-MobileSessionWork $talk
+    Assert-Equal 't1 fix the login The login works.' "$($work.At) $($work.Typed -join '|') $($work.Said)" 'dictate: a session is told by what was typed and said there, not by what was dictated'
+    $asked = Format-MobileDictatePrompt 'hola' @(@{ id = '1'; name = 'Sofia'; dir = 'D:\a'; work = $work }) @() $false
+    Assert-Equal $true ($asked.Contains('s1 | Sofia | D:\a') -and $asked.Contains('the user asked: fix the login')) 'dictate: Haiku sees what each session is working on'
 
     $projects = Join-Path $mobileRoot 'projects'
     foreach ($p in 'one', 'two', 'three', '_old') { New-Item -ItemType Directory -Force -Path (Join-Path $projects $p) | Out-Null }
