@@ -7,19 +7,30 @@ int sessionPlace(String id, Object? slot, List<Map<String, dynamic>> after) {
   return i >= 0 || slot == null ? i : after.indexWhere((s) => s['slot'] == slot);
 }
 
-/// How the link with the PC is. noNetwork and off are offline with a known reason: the phone's own network, or the
-/// shutdown asked from the app.
-enum LinkPhase { connecting, online, reconnecting, offline, noNetwork, off }
+/// How the link with the PC is. noNetwork, away and off are offline with a known reason: the phone's own network, only
+/// mobile data (the PC is on its Wi-Fi or on Tailscale), or the shutdown asked from the app.
+enum LinkPhase { connecting, online, reconnecting, offline, noNetwork, away, off }
+
+/// The phone's network, as MainActivity says it; cellular is mobile data with no VPN on.
+enum PhoneNet { none, cellular, other }
+
+/// An address of Tailscale's (100.64.0.0/10).
+bool isTailscale(String host) {
+  final b = host.split('.').map(int.tryParse).toList();
+  return b.length == 4 && b[0] == 100 && (b[1] ?? 0) >= 64 && (b[1] ?? 0) <= 127;
+}
 
 const linkGrace = Duration(seconds: 4);
 const linkLost = Duration(seconds: 12);
 
 /// The phase [trouble] after the oldest request still without an answer (null: the last one was answered). One slow or
 /// lost answer is not shown; [failed] is that the phone could not reach the PC at least once since.
-LinkPhase linkPhase({required Duration? trouble, required bool everOnline, required bool failed, required bool network, bool shutdown = false}) {
+LinkPhase linkPhase({required Duration? trouble, required bool everOnline, required bool failed, required PhoneNet network, bool shutdown = false}) {
   if (trouble == null) return everOnline ? LinkPhase.online : LinkPhase.connecting;
-  if (failed && !network) return LinkPhase.noNetwork;
-  if (trouble >= linkLost) return shutdown ? LinkPhase.off : LinkPhase.offline;
+  if (failed && network == PhoneNet.none) return LinkPhase.noNetwork;
+  if (trouble >= linkLost && shutdown) return LinkPhase.off;
+  if (failed && network == PhoneNet.cellular && trouble >= linkGrace) return LinkPhase.away;
+  if (trouble >= linkLost) return LinkPhase.offline;
   if (!everOnline) return LinkPhase.connecting;
   return trouble >= linkGrace ? LinkPhase.reconnecting : LinkPhase.online;
 }

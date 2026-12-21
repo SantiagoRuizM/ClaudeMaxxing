@@ -14,7 +14,7 @@ String linkLabel(PcLink link) => switch (link.phase) {
       LinkPhase.connecting => S.connecting,
       LinkPhase.online => link.back ? S.connectedAgain : S.connected,
       LinkPhase.reconnecting => S.reconnecting,
-      LinkPhase.offline => S.offline,
+      LinkPhase.offline || LinkPhase.away => S.offline,
       LinkPhase.noNetwork => S.noNetwork,
       LinkPhase.off => S.off,
     };
@@ -23,7 +23,7 @@ Color linkColor(BuildContext context, PcLink link) => switch (link.phase) {
       LinkPhase.online => okColor(context),
       LinkPhase.reconnecting => warnColor(context),
       LinkPhase.connecting || LinkPhase.off => Theme.of(context).colorScheme.onSurfaceVariant,
-      LinkPhase.offline || LinkPhase.noNetwork => Theme.of(context).colorScheme.error,
+      LinkPhase.offline || LinkPhase.noNetwork || LinkPhase.away => Theme.of(context).colorScheme.error,
     };
 
 /// A dot that pulses while the connection is on its way.
@@ -176,9 +176,11 @@ class _LinkCardState extends State<LinkCard> {
     final power = link.state?['power'] as Json?;
     final seconds = _left(!link.live ? null : power?['shutdown']);
     final seen = S.seen(link.lastSeen, DateTime.now());
+    final tailscale = link.pc.hosts.any(isTailscale);
     final (IconData icon, String title, String help) = switch (link.phase) {
       LinkPhase.offline => (Icons.cloud_off_outlined, S.offlineTitle(pc), S.offlineHelp(seen)),
       LinkPhase.noNetwork => (Icons.wifi_off, S.noNetworkTitle, S.noNetworkHelp(pc)),
+      LinkPhase.away => (Icons.signal_cellular_alt, S.awayTitle, tailscale ? S.awayHelp(pc) : S.awayHelpWifi(pc)),
       LinkPhase.off => (Icons.power_settings_new, S.offTitle(pc), S.offHelp),
       LinkPhase.online when seconds != null => (Icons.power_settings_new, S.shutdownIn(pc, seconds), S.shutdownHelp),
       _ => (Icons.check, '', ''),
@@ -201,6 +203,8 @@ class _LinkCardState extends State<LinkCard> {
             const SizedBox(height: 12),
             if (link.live)
               FilledButton(onPressed: () => link.act('power', 'shutdown-cancel', part: 'power', change: const {'shutdown': null}), child: Text(S.cancelShutdown))
+            else if (link.phase == LinkPhase.away && tailscale)
+              FilledButton(onPressed: PcLink.openTailscale, child: Text(S.openTailscale))
             else
               FilledButton(
                 onPressed: _trying ? null : _retry,
@@ -225,9 +229,7 @@ class PcChoice {
 
 String routeLabel(String? host) {
   if (host == null) return '';
-  final b = host.split('.').map(int.tryParse).toList();
-  final tailscale = b.length == 4 && b[0] == 100 && (b[1] ?? 0) >= 64 && (b[1] ?? 0) <= 127;
-  return tailscale ? 'Tailscale' : S.sameNetwork;
+  return isTailscale(host) ? 'Tailscale' : S.sameNetwork;
 }
 
 Future<void> showPcSheet(BuildContext context, PcLink link, PcChoice choice) => showModalBottomSheet<void>(

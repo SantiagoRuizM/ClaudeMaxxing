@@ -151,6 +151,17 @@ try {
         [IO.File]::WriteAllBytes((Join-Path $MobileVoiceDir ('20261121-0934{0:00}-400-long.mp3' -f $_)), [byte[]](1)) }
     Assert-Equal '2 2' ((((Wait-Pumped ([MobileTestClient]::Kept($port, '/voices', $token, 2))) -split ' ')[0..1]) -join ' ') 'e2e: a long answer goes compressed'
     Assert-Equal '1' ((Wait-Pumped ([MobileTestClient]::Kept($port, '/info', '', 2))) -split ' ')[0] 'e2e: an unpaired client keeps no connection'
+    if (Get-Command flutter -ErrorAction SilentlyContinue) {
+        $env:CMX_SERVER = "$port $pin $token"
+        $log = Join-Path $root 'flutter.log'
+        $app = Start-Process cmd.exe -ArgumentList "/c flutter test test/server_test.dart > `"$log`" 2>&1" -WorkingDirectory (Join-Path $TrayRoot 'mobile') -WindowStyle Hidden -PassThru
+        [void]$app.Handle  # or ExitCode comes back empty
+        $deadline = (Get-Date).AddMinutes(3)
+        while (-not $app.HasExited -and (Get-Date) -lt $deadline) { [System.Windows.Forms.Application]::DoEvents(); Invoke-MobileTick; Start-Sleep -Milliseconds 5 }
+        $env:CMX_SERVER = $null
+        if ($app.ExitCode -ne 0) { Get-Content -LiteralPath $log | Select-Object -Last 30 | Out-Host }
+        Assert-Equal 0 $app.ExitCode "e2e: the app's own client (mobile\test\server_test.dart)"
+    } else { Write-Host "skip e2e: the app's own client (no flutter in PATH)" }
     Get-ChildItem -LiteralPath $MobileVoiceDir -Filter '*-long.*' | Remove-Item
     # Files for the phone: sent as their bytes, not JSON, a marked one from its path and a section's from its provider.
     $note = Join-Path $root 'nota.txt'

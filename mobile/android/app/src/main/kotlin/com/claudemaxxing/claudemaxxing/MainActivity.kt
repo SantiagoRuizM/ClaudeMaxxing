@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -101,7 +102,20 @@ class MainActivity : FlutterActivity() {
         // The connection with the PC (link.dart): the phone lost its network, or has another one.
         val net = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "claudemaxxing/net")
         net.setMethodCallHandler { call, result ->
-            if (call.method != "watch") result.notImplemented() else result.success(watchNetwork(net))
+            when (call.method) {
+                "watch" -> result.success(watchNetwork(net))
+                "tailscale" -> {
+                    val app = packageManager.getLaunchIntentForPackage(TAILSCALE)
+                        ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$TAILSCALE"))
+                    try {
+                        startActivity(app)
+                        result.success(null)
+                    } catch (e: ActivityNotFoundException) {
+                        result.error("none", null, null)
+                    }
+                }
+                else -> result.notImplemented()
+            }
         }
         // The headphones' press and hold (dictate.dart): VoiceActivity says "hold"; the app asks "pending" when it opens.
         voice = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "claudemaxxing/voice").apply {
@@ -128,23 +142,30 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** Whether there is a network now; from here on, [net] hears "network" (true: another one, false: none). */
-    private fun watchNetwork(net: MethodChannel): Boolean {
+    /** The network now (PhoneNet in logic.dart); from here on, [net] hears "network" when it is another one. */
+    private fun watchNetwork(net: MethodChannel): String {
         val manager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-        if (Build.VERSION.SDK_INT < 24) return true
+        if (Build.VERSION.SDK_INT < 24) return "other"
         val start = manager.activeNetwork
+        val kind = start?.let { kindOf(manager.getNetworkCapabilities(it)) } ?: "none"
         if (watching == null) {
-            var last: Network? = start
+            var last = start to kind
             watching = object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) = tell(network)
-                override fun onLost(network: Network) = tell(null)
-                private fun tell(network: Network?) = runOnUiThread {
-                    if (network != last) net.invokeMethod("network", network != null)
-                    last = network
+                // Follows every new network, and comes again with each change of its signal.
+                override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = tell(network, kindOf(caps))
+                override fun onLost(network: Network) = tell(null, "none")
+                private fun tell(network: Network?, kind: String) = runOnUiThread {
+                    if (last != network to kind) net.invokeMethod("network", kind)
+                    last = network to kind
                 }
             }.also { manager.registerDefaultNetworkCallback(it) }
         }
-        return start != null
+        return kind
+    }
+
+    private fun kindOf(caps: NetworkCapabilities?): String {
+        val mobileOnly = caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) && !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        return if (mobileOnly) "cellular" else "other"
     }
 
     private fun start(call: MethodCall, result: MethodChannel.Result) {
@@ -204,6 +225,7 @@ class MainActivity : FlutterActivity() {
         var voice: MethodChannel? = null
             private set
         private const val MIC_REQUEST = 4783
+        private const val TAILSCALE = "com.tailscale.ipn"
     }
 }
 

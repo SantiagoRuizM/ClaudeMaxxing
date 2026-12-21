@@ -72,6 +72,11 @@ class S {
       '${seen}It may be asleep, off or on another network. I keep trying.');
   static String get noNetworkTitle => t('Tu celular no tiene red', 'Your phone has no network');
   static String noNetworkHelp(String pc) => t('Activa el Wi-Fi o los datos: me conecto a $pc apenas vuelva.', 'Turn on Wi-Fi or mobile data: I connect to $pc as soon as it is back.');
+  static String get awayTitle => t('Estás con datos móviles', 'You are on mobile data');
+  static String awayHelp(String pc) => t('Para llegar a $pc, enciende Tailscale en el celular o conéctate a su Wi-Fi. Entro solo apenas pueda.',
+      'To reach $pc, turn on Tailscale on the phone or join its Wi-Fi. I connect as soon as I can.');
+  static String awayHelpWifi(String pc) => t('$pc solo se alcanza desde su Wi-Fi. Entro solo apenas te conectes.', '$pc is only reachable on its Wi-Fi. I connect as soon as you join it.');
+  static String get openTailscale => t('Abrir Tailscale', 'Open Tailscale');
   static String offTitle(String pc) => t('$pc está apagado', '$pc is off');
   static String get offHelp => t('Lo apagaste desde aquí. Me conecto solo cuando lo enciendas.', 'You shut it down from here. I connect on my own when you turn it on.');
   static String shutdownIn(String pc, int s) => t('$pc se apaga en $s s', '$pc shuts down in $s s');

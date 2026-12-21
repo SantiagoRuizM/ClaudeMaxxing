@@ -58,7 +58,7 @@ class ApiError implements Exception {
   ApiError(this.status, this.message, {this.sent = false});
   final int status; // 0: the PC could not be reached
   final String message;
-  final bool sent; // the PC may have it: no answer came in time
+  final bool sent; // the PC may have it: no answer came, or it was cut (the phone changed networks)
   @override
   String toString() => message;
 }
@@ -106,10 +106,8 @@ Future<dynamic> _send(String pin, String host, int port, String method, String p
     return data;
   } on ApiError {
     rethrow;
-  } on TimeoutException catch (e) {
-    throw ApiError(0, e.toString(), sent: sent);
   } on Object catch (e) {
-    throw ApiError(0, e.toString());
+    throw ApiError(0, e.toString(), sent: sent);
   } finally {
     if (kept == null) client.close(force: true);
   }

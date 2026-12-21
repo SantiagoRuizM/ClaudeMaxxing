@@ -52,15 +52,16 @@ class PcLink extends ChangeNotifier {
   DateTime _savedAt = DateTime(0);
   String _text = '';
   String? _watching;
+  PhoneNet _network = PhoneNet.other;
   int _failures = 0;
   int _edits = 0; // bumped by act: a state asked for before it is old
-  bool _failed = false, _everOnline = false, _network = true, _again = false, _disposed = false, _shutdown = false;
+  bool _failed = false, _everOnline = false, _again = false, _disposed = false, _shutdown = false;
 
   /// The PC answers: its controls work. Without it they are shown, but off.
   bool get live => phase == LinkPhase.online;
 
   /// Given up on for now: what is shown is from before.
-  bool get lost => phase == LinkPhase.offline || phase == LinkPhase.noNetwork || phase == LinkPhase.off;
+  bool get lost => phase != LinkPhase.connecting && phase != LinkPhase.online && phase != LinkPhase.reconnecting;
   List<Json> get sessions => (state?['sessions'] as List? ?? const []).cast<Json>();
   Json? get sound => state?['sound'] as Json?;
 
@@ -79,9 +80,9 @@ class PcLink extends ChangeNotifier {
       }
     });
     _net.setMethodCallHandler((call) async {
-      if (call.method == 'network') _networkIs(call.arguments == true);
+      if (call.method == 'network') _networkIs(_netOf(call.arguments));
     });
-    unawaited(_net.invokeMethod<bool>('watch').then((on) => _network = on ?? true, onError: (Object _) => true));
+    unawaited(_net.invokeMethod<String>('watch').then<void>((net) => _network = _netOf(net), onError: (Object _) {}));
     unawaited(_load());
     poll();
   }
@@ -101,11 +102,22 @@ class PcLink extends ChangeNotifier {
     super.dispose();
   }
 
-  void _networkIs(bool on) {
-    _network = on;
+  static PhoneNet _netOf(Object? name) => PhoneNet.values.asNameMap()[name] ?? PhoneNet.other;
+
+  /// Opens Tailscale on the phone, or its page in the store.
+  static Future<void> openTailscale() async {
+    try {
+      await _net.invokeMethod<void>('tailscale');
+    } on PlatformException {
+      // Neither the app nor a browser: the card already says what is missing.
+    }
+  }
+
+  void _networkIs(PhoneNet net) {
+    _network = net;
     // The kept connections belong to the network before; what waits on them fails now and asks through the new one.
     api.disconnect();
-    if (on) _failures = 0;
+    if (net != PhoneNet.none) _failures = 0;
     poll();
   }
 

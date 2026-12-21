@@ -2261,6 +2261,14 @@ try {
         Assert-Equal $firstId (Get-MobileCurrentSessionId $firstId) 'mobile: no turn yet, the id the window was opened with'
         Write-JsonFile (Join-Path $mobileRoot "turn-$firstId") ([pscustomobject]@{ transcript = "C:\p\$clearedId.jsonl" })
         Assert-Equal $clearedId (Get-MobileCurrentSessionId $firstId) 'mobile: after /clear, the current conversation of the window'
+        $cachedFile = Join-Path $VoiceStateDir 'cached.json'
+        [IO.File]::WriteAllText($cachedFile, '{"a":1}')
+        $firstRead = Read-MobileJson $cachedFile
+        Assert-Equal $true ([object]::ReferenceEquals($firstRead, (Read-MobileJson $cachedFile))) 'mobile: an unchanged file is not parsed again'
+        [IO.File]::WriteAllText($cachedFile, '{"a":25}')
+        Assert-Equal 25 (Read-MobileJson $cachedFile).a 'mobile: a changed one is'
+        Remove-Item -LiteralPath $cachedFile
+        Assert-Equal $null (Read-MobileJson $cachedFile) 'mobile: a deleted one is gone'
     } finally { $VoiceStateDir = $savedVoiceStateDir }
     Assert-Equal 'cmx://pair?h=192.168.1.5,100.64.0.9&p=47830&f=ab&c=cd&n=MY%20PC' (Format-MobilePairUri @('192.168.1.5', '100.64.0.9') 47830 'ab' 'cd' 'MY PC') 'mobile: the pairing URI the QR carries'
 

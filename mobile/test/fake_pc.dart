@@ -159,7 +159,7 @@ class FakePc extends HttpOverrides {
     for (final name in ['xyz.luan/audioplayers', 'xyz.luan/audioplayers.global', 'claudemaxxing/voice', 'claudemaxxing/call', 'claudemaxxing/update']) {
       on(name, (c) async => null);
     }
-    on('claudemaxxing/net', (c) async => true);
+    on('claudemaxxing/net', (c) async => c.method == 'watch' ? 'other' : null);
     // Every audio player opens a channel of its own; a real one that says nothing.
     m.allMessagesHandler = (channel, handler, message) async =>
         channel.startsWith('xyz.luan/audioplayers') ? const StandardMethodCodec().encodeSuccessEnvelope(null) : handler?.call(message);

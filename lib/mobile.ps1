@@ -445,10 +445,29 @@ function Initialize-MobileHub([int]$MaxAge = 2) {
     }
 }
 
+# What the app asks for every 2 seconds reads the same small files each time (four or five per session): each one is
+# parsed again only when its date or size changes. The object is shared, so callers only read it.
+$script:MobileJson = @{}
+function Read-MobileJson([string]$Path) {
+    $file = [IO.FileInfo]::new($Path)
+    if (-not $file.Exists) { return $null }
+    $stamp = "$($file.LastWriteTimeUtc.Ticks) $($file.Length)"
+    $known = $script:MobileJson[$Path]
+    if (-not $known -or $known.Stamp -ne $stamp) {
+        if ($script:MobileJson.Count -gt 500) { $script:MobileJson.Clear() }
+        $known = @{ Stamp = $stamp; Data = (Read-JsonFile $Path) }
+        # Null is also a file caught half written: not kept.
+        if ($null -ne $known.Data) { $script:MobileJson[$Path] = $known }
+    }
+    $known.Data
+}
+
+function Read-MobileLine([string]$Path) { try { [string]([IO.File]::ReadAllLines($Path)[0]) } catch { '' } }
+
 # After /clear a window holds a new conversation (new id, transcript and voice name), but sessions.json keeps the id
 # it was opened with. The voice's turn-<that key> (Save-SessionTurn) points at the current transcript, <id>.jsonl.
 function Get-MobileCurrentSessionId([string]$Id) {
-    $turn = Read-JsonFile (Join-Path $VoiceStateDir ('turn-' + (Get-HubSessionKey $Id)))
+    $turn = Read-MobileJson (Join-Path $VoiceStateDir ('turn-' + (Get-HubSessionKey $Id)))
     $current = if ($turn -and $turn.transcript) { [IO.Path]::GetFileNameWithoutExtension([string]$turn.transcript) } else { '' }
     if (Test-MobileSessionId $current) { $current } else { $Id }
 }
@@ -467,16 +486,16 @@ function Get-MobileGitPlace([string]$Dir) {
     while ($d) {
         $git = Join-Path $d '.git'
         $head = $null
-        if (Test-Path -LiteralPath $git -PathType Container) { $head = Join-Path $git 'HEAD' }
-        elseif (Test-Path -LiteralPath $git -PathType Leaf) {
-            $gitdir = ([string](Get-Content -LiteralPath $git -TotalCount 1) -replace '^gitdir:\s*', '').Trim()
+        if ([IO.Directory]::Exists($git)) { $head = Join-Path $git 'HEAD' }
+        elseif ([IO.File]::Exists($git)) {
+            $gitdir = ((Read-MobileLine $git) -replace '^gitdir:\s*', '').Trim()
             if ($gitdir -and -not [IO.Path]::IsPathRooted($gitdir)) { $gitdir = Join-Path $d $gitdir }
             if ($gitdir) { $head = Join-Path $gitdir 'HEAD' }
             $m = [regex]::Match(($gitdir -replace '\\', '/'), '^(.*)/\.git/worktrees/([^/]+)$')
             if ($m.Success) { $place.worktree = $m.Groups[2].Value; $place.folder = Split-Path -Leaf ($m.Groups[1].Value -replace '/', '\') }
         }
-        if ($head -and (Test-Path -LiteralPath $head)) {
-            $ref = [string](Get-Content -LiteralPath $head -TotalCount 1)
+        if ($head -and [IO.File]::Exists($head)) {
+            $ref = Read-MobileLine $head
             $place.branch = if ($ref -match '^ref: refs/heads/(.+)$') { $Matches[1] } else { $ref.Substring(0, [Math]::Min(7, $ref.Length)) }
             break
         }
@@ -511,7 +530,7 @@ function Format-MobileCache($Cache, [long]$Now) {
 
 function Get-MobileSessionStatus([string]$Id, [string]$EnvName, [long]$Now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) {
     if (-not (Test-MobileSessionId $Id)) { return $null }
-    $line = Read-JsonFile (Join-Path $MobileStatusDir "$Id.json")
+    $line = Read-MobileJson (Join-Path $MobileStatusDir "$Id.json")
     if (-not $line) { return $null }
     $place = if ($line.dir) { Get-MobileGitPlace ([string]$line.dir) } else { [ordered]@{ folder = ''; branch = ''; worktree = '' } }
     [ordered]@{ model = [string]$line.model; effort = [string]$line.effort
@@ -532,17 +551,17 @@ function Remove-MobileStaleStatus {
 
 # The sessions open from the menu, as the phone swipes through them.
 function Get-MobileSessions {
-    $eggs = Read-JsonFile (Join-Path $TrayHome 'eggs.json')
+    $eggs = Read-MobileJson (Join-Path $TrayHome 'eggs.json')
     Remove-MobileStaleStatus
     # The environment on (Ambientes), as the statusline shows it: one for the whole PC.
-    $active = Read-JsonFile (Join-Path $TrayHome 'harness\run\active.json')
+    $active = Read-MobileJson (Join-Path $TrayHome 'harness\run\active.json')
     $envName = if ($active -and $active.name) { [string]$active.name } elseif ($active -and $active.id) { [string]$active.id } else { '' }
-    $list = foreach ($r in @(Read-JsonFile $SessionsFile | Where-Object { $_ -and $_.sessionId })) {
+    $list = foreach ($r in @(Read-MobileJson $SessionsFile | Where-Object { $_ -and $_.sessionId })) {
         $hwnd = [long]$r.hwnd
         if (-not ($hwnd -ne 0 -and [ClaudeTray.Native]::IsWindow([IntPtr]$hwnd))) { continue }
         $first = [string]$r.sessionId
         $id = Get-MobileCurrentSessionId $first
-        $voice = Read-JsonFile (Join-Path $VoiceStateDir ('name-' + (Get-HubSessionKey $id)))
+        $voice = Read-MobileJson (Join-Path $VoiceStateDir ('name-' + (Get-HubSessionKey $id)))
         $state = if ($eggs -and $eggs.PSObject.Properties[$first]) { [string]$eggs.$first } else { 'idle' }
         $name = if ($voice -and $voice.name) { [string]$voice.name } elseif ($r.name) { [string]$r.name } else { (L 'Ventana {0}') -f ([int]$r.slot + 1) }
         [ordered]@{ id = $id; slot = [int]$r.slot; name = $name
@@ -624,7 +643,7 @@ function Close-MobileWindow([long]$Hwnd) {
 }
 
 function Close-MobileSession([string]$SessionId) {
-    $record = @(Read-JsonFile $SessionsFile | Where-Object { $_ -and $_.sessionId -and (Get-MobileCurrentSessionId ([string]$_.sessionId)) -eq $SessionId })[0]
+    $record = @(Read-MobileJson $SessionsFile | Where-Object { $_ -and $_.sessionId -and (Get-MobileCurrentSessionId ([string]$_.sessionId)) -eq $SessionId })[0]
     if (-not $record -or -not (Close-MobileWindow ([long]$record.hwnd))) { return New-MobileAnswer 404 @{ error = 'unknown session' } }
     Write-MobileLog "closed session $SessionId"
     New-MobileAnswer 200 @{ ok = $true }
@@ -832,7 +851,7 @@ function ConvertFrom-MobileTranscriptLine([string]$Line) {
 
 function Get-MobileMessagesAnswer([string]$SessionId, [long]$After) {
     if (-not (Test-MobileSessionId $SessionId)) { return New-MobileAnswer 400 @{ error = 'bad session' } }
-    $record = @(Read-JsonFile $SessionsFile | Where-Object { $_ -and $_.sessionId -and (Get-MobileCurrentSessionId ([string]$_.sessionId)) -eq $SessionId })[0]
+    $record = @(Read-MobileJson $SessionsFile | Where-Object { $_ -and $_.sessionId -and (Get-MobileCurrentSessionId ([string]$_.sessionId)) -eq $SessionId })[0]
     if (-not $record) { return New-MobileAnswer 404 @{ error = 'unknown session' } }
     $path = Get-MobileTranscriptPath $SessionId ([string]$record.dir)
     if (-not $path) { return New-MobileAnswer 200 @{ offset = 0; reset = $true; items = @() } }
@@ -853,11 +872,11 @@ $MobileVoiceIdPattern = '^\d{8}-\d{6}-\d{3}-[A-Za-z0-9-]{1,64}$'
 # offset), session, name and text.
 function Get-MobileVoices([string]$After, [string]$Dir = $MobileVoiceDir) {
     if (-not (Test-Path -LiteralPath $Dir)) { return }
-    foreach ($file in @(Get-ChildItem -LiteralPath $Dir -Filter '*.json' -File -ErrorAction SilentlyContinue | Sort-Object Name)) {
-        $id = $file.BaseName
-        if ($id -notmatch $MobileVoiceIdPattern -or ($After -and [string]::CompareOrdinal($id, $After) -le 0)) { continue }
+    foreach ($path in @([IO.Directory]::GetFiles($Dir, '*.json') | Sort-Object)) {
+        $id = [IO.Path]::GetFileNameWithoutExtension($path)
+        if (($After -and [string]::CompareOrdinal($id, $After) -le 0) -or $id -notmatch $MobileVoiceIdPattern) { continue }
         if (-not (Test-Path -LiteralPath (Join-Path $Dir "$id.mp3"))) { continue }
-        $entry = Read-JsonFile $file.FullName
+        $entry = Read-MobileJson $path
         if (-not $entry) { continue }
         $at = try { ([datetimeoffset][datetime]::Parse([string]$entry.time, [Globalization.CultureInfo]::InvariantCulture)).ToString("yyyy-MM-dd'T'HH:mm:sszzz") } catch { '' }
         [ordered]@{ id = $id; at = $at; session = [string]$entry.session; name = [string]$entry.name; text = [string]$entry.text }
@@ -1053,7 +1072,7 @@ function Get-MobileNewSessionItem {
     $dirs = [ordered]@{ '' = (L 'Elige una carpeta') }
     # Each environment's root folder (and the one its Claude opens in) first, then the open and recent sessions'.
     $envDirs = @($script:Hub.Cache.Harness.Envs | ForEach-Object { $_.Folders })
-    $all = @($envDirs + @(Read-JsonFile $SessionsFile | Where-Object { $_ } | ForEach-Object { [string]$_.dir }) + @((Get-SnipSettings).Recent))
+    $all = @($envDirs + @(Read-MobileJson $SessionsFile | Where-Object { $_ } | ForEach-Object { [string]$_.dir }) + @((Get-SnipSettings).Recent))
     foreach ($d in $all) { if ($d -and -not $dirs.Contains($d) -and (Test-Path -LiteralPath $d -PathType Container)) { $dirs[$d] = Split-Path -Leaf $d } }
     if ($dirs.Count -le 1) { return }
     $list = @(foreach ($key in $dirs.Keys) { [ordered]@{ k = [string]$key; label = [string]$dirs[$key] } })

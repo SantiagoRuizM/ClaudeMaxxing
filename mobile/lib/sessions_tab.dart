@@ -29,7 +29,7 @@ class SessionsTab extends StatelessWidget {
             final sessions = link.sessions;
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               if (link.state == null)
-                const _Loading()
+                link.lost ? const SizedBox.shrink() : const _Loading()
               else if (sessions.isEmpty)
                 _NoSessions(link: link)
               else

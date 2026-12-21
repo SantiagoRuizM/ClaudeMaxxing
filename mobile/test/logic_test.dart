@@ -42,7 +42,7 @@ void main() {
   });
 
   group('linkPhase', () {
-    LinkPhase at(int? s, {bool ever = true, bool failed = true, bool network = true, bool shutdown = false}) =>
+    LinkPhase at(int? s, {bool ever = true, bool failed = true, PhoneNet network = PhoneNet.other, bool shutdown = false}) =>
         linkPhase(trouble: s == null ? null : Duration(seconds: s), everOnline: ever, failed: failed, network: network, shutdown: shutdown);
     test('one answer lost is not shown', () => expect(at(2), LinkPhase.online));
     test('then it reconnects, and then it is lost', () {
@@ -55,10 +55,17 @@ void main() {
       expect(at(null), LinkPhase.online);
     });
     test('without a network in the phone, it says so at once', () {
-      expect(at(1, network: false), LinkPhase.noNetwork);
+      expect(at(1, network: PhoneNet.none), LinkPhase.noNetwork);
       // The phone may have lost its default network and still reach the PC.
-      expect(at(1, network: false, failed: false), LinkPhase.online);
-      expect(at(null, network: false), LinkPhase.online);
+      expect(at(1, network: PhoneNet.none, failed: false), LinkPhase.online);
+      expect(at(null, network: PhoneNet.none), LinkPhase.online);
+    });
+    test('on mobile data without a VPN, that is the reason, unless it answers (the PC on the phone\'s hotspot)', () {
+      expect(at(5, ever: false, network: PhoneNet.cellular), LinkPhase.away);
+      expect(at(30, network: PhoneNet.cellular), LinkPhase.away);
+      expect(at(2, network: PhoneNet.cellular), LinkPhase.online);
+      expect(at(null, network: PhoneNet.cellular), LinkPhase.online);
+      expect(at(30, network: PhoneNet.cellular, shutdown: true), LinkPhase.off);
     });
     test('after a shutdown asked from here, it is off', () => expect(at(12, shutdown: true), LinkPhase.off));
   });

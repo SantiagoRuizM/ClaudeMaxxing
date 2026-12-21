@@ -65,6 +65,10 @@ void main() {
     final seen = <String>[];
     server.listen((request) {
       seen.add(request.uri.path);
+      if (request.uri.path == '/prompt') {
+        request.response.detachSocket(writeHeaders: false).then((s) => s.destroy());
+        return;
+      }
       request.response.write('{"token":"t"}');
       request.response.close();
     }, onError: (_) {}); // a refused handshake
@@ -95,6 +99,12 @@ void main() {
     final (server, seen) = await serve(['pc'], 'pc');
     await apiFor(server, 'pc').state();
     expect(seen, ['/state']);
+  });
+
+  test('a message cut after it left is not sent again: the PC may have it', () async {
+    final (server, seen) = await serve(['pc'], 'pc');
+    await expectLater(apiFor(server, 'pc').prompt('s', 'hola'), throwsA(isA<ApiError>()));
+    expect(seen, ['/prompt']);
   });
 
   final refused = <String, (List<String>, String, String)>{
