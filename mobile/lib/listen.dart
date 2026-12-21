@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
@@ -27,7 +28,8 @@ class FrameAligner {
 /// Seconds to wait before the [attempt]th reconnection (from 1): 1, 2, 3... up to 5.
 int retryDelay(int attempt) => min(5, max(1, attempt));
 
-class PcListener {
+/// Its listeners hear when [active], [reconnecting] or [compressed] change.
+class PcListener extends ChangeNotifier {
   PcListener._();
   static final instance = PcListener._();
   static const _channel = MethodChannel('claudemaxxing/listen');
@@ -48,9 +50,6 @@ class PcListener {
   /// The connection in use asks for AAC (a metered network).
   bool compressed = false;
 
-  /// Called when [active] or [reconnecting] change.
-  void Function()? onChange;
-
   /// Called once when it gives up on its own, with why.
   void Function(String error)? onEnd;
 
@@ -61,6 +60,7 @@ class PcListener {
     _api = api;
     _attempt = 0;
     _lastData = DateTime.now();
+    notifyListeners();
     unawaited(_connect());
   }
 
@@ -83,7 +83,7 @@ class PcListener {
     if (run != _run) return; // stopped meanwhile
     if (aac != compressed) {
       compressed = aac;
-      onChange?.call();
+      notifyListeners();
     }
     final aligner = FrameAligner(4); // 16-bit stereo
     var got = false;
@@ -96,7 +96,7 @@ class PcListener {
         _lastData = DateTime.now();
         if (reconnecting) {
           reconnecting = false;
-          onChange?.call();
+          notifyListeners();
         }
         _channel.invokeMethod(aac ? 'aac' : 'write', data);
       },
@@ -121,7 +121,7 @@ class PcListener {
     if (!got) api.pc.lastHost = null;
     if (!reconnecting) {
       reconnecting = true;
-      onChange?.call();
+      notifyListeners();
     }
     _retry = Timer(Duration(seconds: retryDelay(++_attempt)), () => unawaited(_connect()));
   }
@@ -136,6 +136,6 @@ class PcListener {
     reconnecting = false;
     if (sub != null) unawaited(sub.cancel());
     await _channel.invokeMethod('stop');
-    onChange?.call();
+    notifyListeners();
   }
 }

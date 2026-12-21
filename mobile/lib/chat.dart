@@ -1,6 +1,8 @@
 // A session's conversation drawn as a chat: my bubbles on the right, Claude's on the left, the hour under each, a
 // day between days and each run of tool calls folded into one line. Pinch to change the text size; the palette and
 // the size are chosen in showChatStyleSheet (chat_style.dart).
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'chat_style.dart';
@@ -69,8 +71,14 @@ Widget chatBubble(BuildContext context, Map<String, dynamic> item, ChatPalette p
               onPressed: onOpenFile == null ? null : () => onOpenFile(file),
             ),
           ),
+        // On its way to the PC, a clock where the hour goes.
         if (time.isNotEmpty)
-          Align(alignment: Alignment.centerRight, child: Text(time, style: TextStyle(color: fg.withOpacity(0.7), fontSize: size * 0.7))),
+          Align(
+            alignment: Alignment.centerRight,
+            child: item['pending'] == true
+                ? Icon(Icons.schedule, size: size * 0.85, color: fg.withOpacity(0.7), semanticLabel: S.sending)
+                : Text(time, style: TextStyle(color: fg.withOpacity(0.7), fontSize: size * 0.7)),
+          ),
       ]),
     ),
   );
@@ -87,10 +95,10 @@ List<Widget> _rich(String text, TextStyle base, Color codeBg) => [
                 decoration: BoxDecoration(color: codeBg, borderRadius: BorderRadius.circular(8)),
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
-                  child: SelectableText(block.text, style: base.copyWith(fontFamily: 'monospace', fontSize: base.fontSize! * 0.85)),
+                  child: Text(block.text, style: base.copyWith(fontFamily: 'monospace', fontSize: base.fontSize! * 0.85)),
                 ),
               )
-            : SelectableText.rich(TextSpan(style: base, children: [
+            : Text.rich(TextSpan(style: base, children: [
                 for (final (i, line) in block.text.split('\n').indexed) ..._line(line, base, codeBg, i > 0),
               ])),
     ];
@@ -113,24 +121,67 @@ List<InlineSpan> _line(String line, TextStyle base, Color codeBg, bool newline) 
 }
 
 class ChatView extends StatefulWidget {
-  const ChatView({super.key, required this.items, required this.controller, required this.sessionColor, required this.emptyText, this.onOpenFile});
+  const ChatView({super.key, required this.items, required this.sessionColor, required this.emptyText, this.onOpenFile});
 
   final List<Map<String, dynamic>> items;
-  final ScrollController controller;
   final Color sessionColor;
   final String emptyText;
   final OnOpenFile? onOpenFile;
 
   @override
-  State<ChatView> createState() => _ChatViewState();
+  State<ChatView> createState() => ChatViewState();
 }
 
-class _ChatViewState extends State<ChatView> {
+class ChatViewState extends State<ChatView> {
+  final _scroll = ScrollController();
+  // The list grows up from here. While someone reads further up, what arrives goes below it, so nothing moves.
+  final _center = GlobalKey();
+  Map<String, dynamic>? _anchor; // the newest message when they left the bottom
+  final _far = ValueNotifier(false);
+
   // The pinch, from raw pointers: a Listener takes no part in the gesture arena, so the list still scrolls.
   final _pointers = <int, Offset>{};
   double? _pinchSpan;
   double _pinchFont = 15;
   final _openTools = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() {
+      final p = _scroll.position;
+      final away = p.pixels - p.minScrollExtent;
+      _far.value = away > 500;
+      if (away > 24 && _anchor == null && widget.items.isNotEmpty) _anchor = widget.items.last;
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    _far.dispose();
+    super.dispose();
+  }
+
+  /// Down to the newest message.
+  Future<void> toEnd() async {
+    if (!_scroll.hasClients) return;
+    final p = _scroll.position;
+    if (p.pixels > p.minScrollExtent + 2500) p.jumpTo(p.minScrollExtent + 2500);
+    await p.animateTo(p.minScrollExtent, duration: const Duration(milliseconds: 260), curve: Curves.easeOut);
+  }
+
+  // Back at the bottom: everything is one list again.
+  bool _onEnd(ScrollEndNotification n) {
+    final p = _scroll.position;
+    if (n.depth != 0 || _anchor == null || p.pixels - p.minScrollExtent > 24) return false;
+    scheduleMicrotask(() {
+      if (!mounted) return;
+      p.jumpTo(0); // measured on the list as it still is, this looks far from the bottom: the anchor goes after
+      setState(() => _anchor = null);
+    });
+    return false;
+  }
 
   double get _span {
     final p = _pointers.values.toList();
@@ -205,6 +256,8 @@ class _ChatViewState extends State<ChatView> {
         final p = style.palette.forSession(widget.sessionColor);
         final size = style.fontSize;
         final entries = chatEntries(widget.items);
+        final split = _splitAt(entries);
+        Widget entry(BuildContext context, int i) => _entry(context, entries, i, p, size);
         return Listener(
           onPointerDown: _down,
           onPointerMove: _move,
@@ -212,32 +265,107 @@ class _ChatViewState extends State<ChatView> {
           onPointerCancel: _up,
           child: Container(
             color: p.background,
+            padding: const EdgeInsets.only(bottom: 8),
             child: entries.isEmpty
                 ? Center(child: Text(widget.emptyText, style: TextStyle(color: p.muted, fontSize: size)))
-                : ListView.builder(
-                    controller: widget.controller,
-                    padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
-                    itemCount: entries.length + 1,
-                    itemBuilder: (context, i) {
-                      if (i == 0) {
-                        return Padding(
-                          padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-                          child: Text(S.fromPhoneNote, textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: size * 0.72)),
-                        );
-                      }
-                      final e = entries[i - 1];
-                      if (e.day != null) return _day(e.day!, p, size);
-                      if (e.tools) return _tools(e.items, p, size);
-                      final before = i > 1 ? entries[i - 2] : null;
-                      final first = before == null || before.day != null || before.tools || before.items.first['role'] != e.items.first['role'];
-                      final note = e.items.first['note'];
-                      if (note is VoiceNote) return VoiceBubble(note: note, palette: p, size: size, first: first);
-                      return chatBubble(context, e.items.first, p, size, first: first, onOpenFile: widget.onOpenFile);
-                    },
-                  ),
+                : Stack(children: [
+                    NotificationListener<ScrollEndNotification>(
+                      onNotification: _onEnd,
+                      // One selection for the whole chat: a long press picks text across messages.
+                      child: SelectionArea(
+                        child: CustomScrollView(
+                          controller: _scroll,
+                          reverse: true,
+                          center: _center,
+                          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                          slivers: [
+                            SliverPadding(
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              sliver: SliverList.builder(itemCount: entries.length - split, itemBuilder: (context, i) => entry(context, split + i)),
+                            ),
+                            SliverPadding(
+                              key: _center,
+                              padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
+                              sliver: SliverList.builder(itemCount: split, itemBuilder: (context, i) => entry(context, split - 1 - i)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Positioned(right: 12, bottom: 4, child: _ToEnd(far: _far, fresh: split < entries.length, onTap: toEnd)),
+                  ]),
           ),
         );
       },
+    );
+  }
+
+  /// How many entries were here when they left the bottom; all of them when they are there.
+  int _splitAt(List<ChatEntry> entries) {
+    final anchor = _anchor;
+    if (anchor == null) return entries.length;
+    for (var i = entries.length - 1; i >= 0; i--) {
+      if (entries[i].items.any((m) => identical(m, anchor) || (m['at'] == anchor['at'] && m['role'] == anchor['role'] && m['text'] == anchor['text']))) return i + 1;
+    }
+    return entries.length;
+  }
+
+  Widget _entry(BuildContext context, List<ChatEntry> entries, int i, ChatPalette p, double size) {
+    final e = entries[i];
+    if (e.day != null) return _day(e.day!, p, size);
+    if (e.tools) return _tools(e.items, p, size);
+    final before = i > 0 ? entries[i - 1] : null;
+    final first = before == null || before.day != null || before.tools || before.items.first['role'] != e.items.first['role'];
+    final note = e.items.first['note'];
+    if (note is VoiceNote) return VoiceBubble(note: note, palette: p, size: size, first: first);
+    return chatBubble(context, e.items.first, p, size, first: first, onOpenFile: widget.onOpenFile);
+  }
+}
+
+/// Back to the newest message, and whether something arrived meanwhile.
+class _ToEnd extends StatelessWidget {
+  const _ToEnd({required this.far, required this.fresh, required this.onTap});
+
+  final ValueNotifier<bool> far;
+  final bool fresh;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final fg = fresh ? scheme.onPrimary : scheme.onSurface;
+    return ValueListenableBuilder<bool>(
+      valueListenable: far,
+      builder: (context, isFar, _) => AnimatedSwitcher(
+        duration: const Duration(milliseconds: 180),
+        transitionBuilder: (child, a) => FadeTransition(opacity: a, child: ScaleTransition(scale: a, child: child)),
+        child: !isFar && !fresh
+            ? const SizedBox.shrink()
+            : Semantics(
+                button: true,
+                label: fresh ? null : S.toLatest,
+                child: Material(
+                  key: ValueKey(fresh),
+                  color: fresh ? scheme.primary : scheme.surfaceContainerHigh,
+                  elevation: 3,
+                  shape: const StadiumBorder(),
+                  child: InkWell(
+                    customBorder: const StadiumBorder(),
+                    onTap: onTap,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: fresh ? 14 : 10),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(Icons.arrow_downward, size: 20, color: fg),
+                          if (fresh) Padding(padding: const EdgeInsets.only(left: 6), child: Text(S.newMessages, style: TextStyle(color: fg, fontSize: 15, fontWeight: FontWeight.w600))),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+      ),
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'package:claudemaxxing/chat.dart';
 import 'package:claudemaxxing/chat_style.dart';
 import 'package:claudemaxxing/logic.dart';
+import 'package:claudemaxxing/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -47,7 +48,7 @@ void main() {
       for (final size in [chatFontMin, chatFontMax]) {
         setChatStyle(palette: palette, fontSize: size, save: false);
         await tester.pumpWidget(MaterialApp(
-          home: Scaffold(body: ChatView(items: items, controller: ScrollController(), sessionColor: Colors.teal, emptyText: '')),
+          home: Scaffold(body: ChatView(items: items, sessionColor: Colors.teal, emptyText: '')),
         ));
         expect(tester.takeException(), isNull, reason: '${palette.id} at $size');
       }
@@ -55,6 +56,38 @@ void main() {
     await tester.tap(find.byIcon(Icons.expand_more));
     await tester.pump();
     expect(find.textContaining('Read package.json'), findsOneWidget);
+  });
+
+  testWidgets('what arrives while reading further up moves nothing, and is one tap away', (tester) async {
+    setChatStyle(palette: chatPalettes.first, fontSize: 15, save: false);
+    final items = [
+      for (var i = 0; i < 60; i++) <String, dynamic>{'role': i.isEven ? 'user' : 'assistant', 'text': 'mensaje $i', 'at': '2026-11-20T10:${'$i'.padLeft(2, '0')}:00'},
+    ];
+    Widget chat() => MaterialApp(home: Scaffold(body: ChatView(items: [...items], sessionColor: Colors.teal, emptyText: '')));
+    await tester.pumpWidget(chat());
+    expect(find.text('mensaje 59'), findsOneWidget, reason: 'opens at the newest message');
+
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 600));
+    await tester.pumpAndSettle();
+    final reading = find.text('mensaje 45');
+    final place = tester.getTopLeft(reading);
+    for (var i = 60; i < 63; i++) {
+      items.add({'role': 'assistant', 'text': 'mensaje $i', 'at': '2026-11-20T11:${'$i'.padLeft(2, '0')}:00'});
+    }
+    await tester.pumpWidget(chat());
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(reading), place);
+    expect(find.text('mensaje 62'), findsNothing);
+
+    await tester.tap(find.text(S.newMessages));
+    await tester.pumpAndSettle();
+    expect(find.text('mensaje 62').hitTestable(), findsOneWidget);
+    expect(find.text(S.newMessages), findsNothing);
+    // At the bottom, what arrives is seen.
+    items.add({'role': 'assistant', 'text': 'mensaje 63', 'at': '2026-11-20T12:00:00'});
+    await tester.pumpWidget(chat());
+    await tester.pumpAndSettle();
+    expect(find.text('mensaje 63').hitTestable(), findsOneWidget);
   });
 
   testWidgets('the chat style sheet shows the preview, the size and every palette', (tester) async {

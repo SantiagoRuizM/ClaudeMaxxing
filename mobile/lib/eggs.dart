@@ -79,6 +79,34 @@ class EggCache {
   }
 }
 
+/// One clock for every icon moving: they all change in the same frame, and it stops when none moves.
+class _Beat extends ChangeNotifier {
+  static final _all = <Duration, _Beat>{};
+  static _Beat every(Duration interval) => _all.putIfAbsent(interval, () => _Beat(interval));
+
+  _Beat(this._interval);
+  final Duration _interval;
+  Timer? _timer;
+  int tick = 0;
+
+  @override
+  void addListener(VoidCallback listener) {
+    super.addListener(listener);
+    _timer ??= Timer.periodic(_interval, (_) {
+      tick++;
+      notifyListeners();
+    });
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    if (hasListeners) return;
+    _timer?.cancel();
+    _timer = null;
+  }
+}
+
 class Egg extends StatefulWidget {
   const Egg({
     super.key,
@@ -100,15 +128,23 @@ class Egg extends StatefulWidget {
 
 class _EggState extends State<Egg> {
   EggFrames? _frames;
-  Timer? _timer;
-  int _tick = 0;
+  _Beat? _beat;
   bool _loading = false;
+  bool _onScreen = true;
 
   @override
   void initState() {
     super.initState();
     EggCache.changes.addListener(_symbolChanged);
     _load();
+  }
+
+  // Still in a tab or a page that is not in front.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _onScreen = TickerMode.of(context);
+    _sync();
   }
 
   // The one before must not stay on screen while the new one arrives.
@@ -157,25 +193,28 @@ class _EggState extends State<Egg> {
   }
 
   void _sync() {
-    _timer?.cancel();
-    _tick = 0;
     final frames = _frames;
-    if (frames != null && widget.state != 'idle') {
-      _timer = Timer.periodic(frames.interval, (_) => setState(() => _tick++));
-    }
+    final beat = frames != null && _onScreen && widget.state != 'idle' ? _Beat.every(frames.interval) : null;
+    if (beat == _beat) return;
+    _beat?.removeListener(_move);
+    _beat = beat;
+    beat?.addListener(_move);
   }
+
+  void _move() => setState(() {});
 
   @override
   void dispose() {
     EggCache.changes.removeListener(_symbolChanged);
-    _timer?.cancel();
+    _beat?.removeListener(_move);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final frames = _frames;
-    return SizedBox.square(
+    // Its own layer: it moves without the list around it being painted again.
+    return RepaintBoundary(child: SizedBox.square(
       dimension: widget.size,
       child: frames == null
           ? Center(
@@ -185,7 +224,7 @@ class _EggState extends State<Egg> {
                     hexColor(widget.color) ?? Theme.of(context).colorScheme.primary,
               ),
             )
-          : Image(image: frames.imageAt(widget.state, _tick), gaplessPlayback: true),
-    );
+          : Image(image: frames.imageAt(widget.state, _beat?.tick ?? 0), gaplessPlayback: true),
+    ));
   }
 }

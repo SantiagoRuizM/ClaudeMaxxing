@@ -2,8 +2,9 @@
 //
 // MobileGate: a TCP listener (IPv4 and IPv6) that only takes connections from loopback, private networks and
 // Tailscale, wraps each one in TLS with this PC's self-signed certificate (the app pins its SHA-256 from the QR),
-// reads one HTTP/1.1 request and queues it. The tray drains the queue on its UI thread (MobileTimer), where the
-// hub's functions live, and answers; the worker thread writes the answer and closes the connection.
+// reads one HTTP/1.1 request and queues it. The tray drains the queue on its UI thread (woken by OnRequest), where the
+// hub's functions live, and answers; the worker thread writes the answer and waits for the next request on the same
+// connection, so only the first one pays the TLS handshake.
 //
 // QrCode: byte-mode QR codes, versions 1 to 40, after Project Nayuki's QR Code generator (MIT License,
 // Copyright (c) Project Nayuki, https://www.nayuki.io/page/qr-code-generator-library). Mask penalty without the
@@ -12,6 +13,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
@@ -34,6 +36,8 @@ namespace ClaudeTray
         public byte[] BodyBytes = new byte[0];
         public string Remote = "";
         public string Token = "";
+        internal bool Close;  // the client wants this connection closed after the answer
+        internal bool Gzip;
         internal TaskCompletionSource<string[]> Done = new TaskCompletionSource<string[]>();
 
         // A file for the phone (/file): bytes, or a path the worker thread reads, sent as they are with their type.
@@ -159,6 +163,9 @@ namespace ClaudeTray
         const int MaxUploadBytes = 25 * 1024 * 1024;
         const int IoTimeoutMs = 15000;
         const int AnswerTimeoutMs = 30000;
+        // Longer than the app keeps an idle connection (api.dart), so it is the app that lets go of it.
+        const int IdleTimeoutMs = 45000;
+        const int MaxConnections = 32;
 
         static TcpListener listener;
         static X509Certificate2 certificate;
@@ -166,6 +173,11 @@ namespace ClaudeTray
         static volatile bool running;
         static int active;
         public static string LastError = "";
+
+        static SynchronizationContext wakeOn;
+        static SendOrPostCallback wake;
+        // Called on the tray's UI thread, through its context, as soon as a request is queued.
+        public static void OnRequest(SynchronizationContext context, SendOrPostCallback callback) { wake = callback; wakeOn = context; }
 
         public static bool Running { get { return running; } }
 
@@ -216,8 +228,11 @@ namespace ClaudeTray
                 try { client = l.AcceptTcpClient(); }
                 catch (Exception e) { if (running && listener == l) LastError = e.Message; return; }
                 // A flood of connections must not pile up threads.
-                if (Interlocked.Increment(ref active) > 16) { Interlocked.Decrement(ref active); client.Close(); continue; }
-                ThreadPool.QueueUserWorkItem(Serve, client);
+                if (Interlocked.Increment(ref active) > MaxConnections) { Interlocked.Decrement(ref active); client.Close(); continue; }
+                // Its own thread: a kept connection would hold one of the pool's, which grows one or two a second.
+                var worker = new Thread(Serve, 256 * 1024);
+                worker.IsBackground = true;
+                worker.Start(client);
             }
         }
 
@@ -246,6 +261,7 @@ namespace ClaudeTray
             {
                 var remote = (IPEndPoint)client.Client.RemoteEndPoint;
                 if (!IsAllowed(remote.Address)) return;
+                client.NoDelay = true;
                 client.ReceiveTimeout = IoTimeoutMs;
                 client.SendTimeout = IoTimeoutMs;
                 using (var ssl = new SslStream(client.GetStream(), false))
@@ -253,20 +269,7 @@ namespace ClaudeTray
                     ssl.ReadTimeout = IoTimeoutMs;
                     ssl.WriteTimeout = IoTimeoutMs;
                     ssl.AuthenticateAsServer(certificate, false, SslProtocols.Tls12, false);
-                    var request = ReadRequest(ssl);
-                    string[] answer;
-                    if (request == null) answer = new string[] { "400", "{\"error\":\"bad request\"}" };
-                    else
-                    {
-                        request.Remote = remote.Address.IsIPv4MappedToIPv6 ? remote.Address.MapToIPv4().ToString() : remote.Address.ToString();
-                        queue.Enqueue(request);
-                        // Settled on time out too, so an answer coming later finds it taken (AnswerStream then lets go of its source).
-                        if (!request.Done.Task.Wait(AnswerTimeoutMs)) request.Done.TrySetResult(new string[] { "503", "{\"error\":\"busy\"}" });
-                        answer = request.Done.Task.Result;
-                    }
-                    if (answer[1] == null && request.ReplyNext != null) WriteStream(ssl, request);
-                    else if (answer[1] == null) WriteFile(ssl, request);
-                    else Write(ssl, int.Parse(answer[0]), answer[1]);
+                    while (running && ServeOne(ssl, remote.Address)) ssl.ReadTimeout = IdleTimeoutMs;
                 }
             }
             catch { }
@@ -277,23 +280,48 @@ namespace ClaudeTray
             }
         }
 
-        static MobileRequest ReadRequest(Stream stream)
+        // One request and its answer; true to wait for another on this connection.
+        static bool ServeOne(SslStream ssl, IPAddress remote)
+        {
+            int first = ssl.ReadByte();
+            if (first < 0 || !running) return false;  // the app closed it, or Celular was turned off meanwhile
+            ssl.ReadTimeout = IoTimeoutMs;
+            var request = ReadRequest(ssl, first);
+            if (request == null) { Write(ssl, null, 400, "{\"error\":\"bad request\"}"); return false; }
+            request.Remote = remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4().ToString() : remote.ToString();
+            queue.Enqueue(request);
+            var context = wakeOn;
+            if (context != null) { try { context.Post(wake, null); } catch { } }  // the tray's timer finds it anyway
+            // Settled on time out too, so an answer coming later finds it taken (AnswerStream then lets go of its source).
+            if (!request.Done.Task.Wait(AnswerTimeoutMs)) request.Done.TrySetResult(new string[] { "503", "{\"error\":\"busy\"}" });
+            string[] answer = request.Done.Task.Result;
+            // Only a paired phone keeps its connection: others must not take the places.
+            if (request.Token == "" || answer[0] == "401") request.Close = true;
+            if (answer[1] == null && request.ReplyNext != null) { WriteStream(ssl, request); return false; }
+            if (answer[1] == null) WriteFile(ssl, request);
+            else Write(ssl, request, int.Parse(answer[0]), answer[1]);
+            return !request.Close;
+        }
+
+        static MobileRequest ReadRequest(Stream stream, int first)
         {
             var head = new MemoryStream();
             int matched = 0;
             while (matched < 4)
             {
-                int b = stream.ReadByte();
+                int b = first >= 0 ? first : stream.ReadByte();
+                first = -1;
                 if (b < 0 || head.Length >= MaxHeaderBytes) return null;
                 head.WriteByte((byte)b);
                 matched = (b == (matched % 2 == 0 ? '\r' : '\n')) ? matched + 1 : (b == '\r' ? 1 : 0);
             }
             string[] lines = Encoding.ASCII.GetString(head.ToArray()).Split(new string[] { "\r\n" }, StringSplitOptions.None);
-            string[] first = lines[0].Split(' ');
-            if (first.Length < 3) return null;
+            string[] start = lines[0].Split(' ');
+            if (start.Length < 3) return null;
             var request = new MobileRequest();
-            request.Method = first[0].ToUpperInvariant();
-            string target = first[1];
+            request.Method = start[0].ToUpperInvariant();
+            request.Close = start[2] != "HTTP/1.1";
+            string target = start[1];
             int q = target.IndexOf('?');
             request.Path = q < 0 ? target : target.Substring(0, q);
             request.Query = q < 0 ? "" : target.Substring(q + 1);
@@ -307,6 +335,9 @@ namespace ClaudeTray
                 string name = lines[i].Substring(0, colon).Trim().ToLowerInvariant();
                 string value = lines[i].Substring(colon + 1).Trim();
                 if (name == "content-length") lengthText = value;
+                if (name == "transfer-encoding") return null;  // the app sends lengths; a body left unread would be read as the next request
+                if (name == "connection" && value.Equals("close", StringComparison.OrdinalIgnoreCase)) request.Close = true;
+                if (name == "accept-encoding" && value.IndexOf("gzip", StringComparison.OrdinalIgnoreCase) >= 0) request.Gzip = true;
                 if (name == "content-type" && value.StartsWith("application/octet-stream", StringComparison.OrdinalIgnoreCase)) binary = true;
                 if (name == "authorization" && value.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) request.Token = value.Substring(7).Trim();
             }
@@ -327,14 +358,14 @@ namespace ClaudeTray
             return request;
         }
 
-        static void Write(Stream stream, int status, string json) { Write(stream, status, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json)); }
+        static void Write(Stream stream, MobileRequest request, int status, string json) { Write(stream, request, status, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json)); }
 
         static void WriteFile(Stream stream, MobileRequest request)
         {
             byte[] body;
             try { body = request.ReplyBytes ?? File.ReadAllBytes(request.ReplyFile); }
-            catch (Exception e) { Write(stream, 404, "{\"error\":" + JsonString(e.Message) + "}"); return; }
-            Write(stream, 200, request.ReplyMime, body);
+            catch (Exception e) { Write(stream, request, 404, "{\"error\":" + JsonString(e.Message) + "}"); return; }
+            Write(stream, request, 200, request.ReplyMime, body);
         }
 
         // No length: the body ends when the connection closes. While Next has nothing (the speakers are silent), one
@@ -366,14 +397,25 @@ namespace ClaudeTray
             return sb.Append('"').ToString();
         }
 
-        static void Write(Stream stream, int status, string contentType, byte[] body)
+        // Head and body in one write: one TLS record less, and no wait between them. JSON over 1 KB goes compressed when
+        // the client takes it (a chat is several times smaller, which shows on mobile data).
+        static void Write(Stream stream, MobileRequest request, int status, string contentType, byte[] body)
         {
+            bool gzip = request != null && request.Gzip && body.Length > 1024 && contentType.StartsWith("application/json", StringComparison.Ordinal);
+            if (gzip)
+            {
+                var packed = new MemoryStream();
+                using (var z = new GZipStream(packed, CompressionLevel.Fastest, true)) z.Write(body, 0, body.Length);
+                body = packed.ToArray();
+            }
             string reason = status == 200 ? "OK" : status == 401 ? "Unauthorized" : status == 404 ? "Not Found" : status == 400 ? "Bad Request" : "Error";
             string head = "HTTP/1.1 " + status + " " + reason + "\r\nContent-Type: " + contentType + "\r\nContent-Length: " +
-                body.Length + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
-            byte[] h = Encoding.ASCII.GetBytes(head);
-            stream.Write(h, 0, h.Length);
-            stream.Write(body, 0, body.Length);
+                body.Length + (gzip ? "\r\nContent-Encoding: gzip" : "") + "\r\nCache-Control: no-store\r\nConnection: " +
+                (request == null || request.Close ? "close" : "keep-alive") + "\r\n\r\n";
+            var all = new MemoryStream(head.Length + body.Length);
+            all.Write(Encoding.ASCII.GetBytes(head), 0, head.Length);
+            all.Write(body, 0, body.Length);
+            stream.Write(all.GetBuffer(), 0, (int)all.Length);
             stream.Flush();
         }
 

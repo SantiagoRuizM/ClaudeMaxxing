@@ -27,6 +27,9 @@ Bandeja de Windows con el uso del plan, sesiones de Claude Code desde el menú d
 
 ## Celular (`lib/mobile.ps1`, `lib/mobile.cs`, `lib/hubmobile.ps1`, app Flutter en `mobile\`)
 - La bandeja sirve HTTPS (puerto 47830, certificado autofirmado que fija el QR); la app dibuja las secciones que el PC describe como items (`Get-MobileSection`). Una acción = scriptblock registrado al describirla; el celular solo manda su id. Texto nuevo: `L`/`Tx` y `en.json`, como en la ventana.
+- App: `link.dart` (`PcLink`) es lo único que sondea al PC y decide la fase de la conexión (`linkPhase`, `logic.dart`); las pantallas solo lo escuchan. Piezas visuales en `ui.dart`. Sección nueva del PC → su sitio e icono en `_places` (`pc_tab.dart`); sin ellos sale al final de Trabajo con un icono genérico.
+- El celular y el PC se actualizan por separado: ids, rutas y campos no cambian de significado; lo nuevo es un campo más que el otro lado puede no tener.
+- Capturas de todos los estados con un PC inventado (`test\fake_pc.dart`): `test\shots_test.dart` (cómo, en su cabecera); míralas antes de dar por bueno un cambio visual.
 - Escribir a una sesión: buzón entre sesiones de Claude Code (pipe y token que guarda `voice\hooks\on-start.ps1` en `mobile\inbox`).
 - El APK no va al repo: `release.yml` lo firma y lo publica en GitHub Releases con el tag.
 

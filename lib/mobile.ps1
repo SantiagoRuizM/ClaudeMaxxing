@@ -1,9 +1,9 @@
 # ClaudeMaxxing on the phone: the app (mobile\) pairs with this PC by scanning a QR in Celular and then talks to
 # the tray over HTTPS on the home network, or from anywhere through Tailscale. No server of ours in between.
 #
-# lib\mobile.cs holds the server (TLS with a self-signed certificate the app pins, one HTTP request per connection)
-# and the QR encoder. The requests wait in a queue that MobileTimer drains on the tray's UI thread, where the hub's
-# functions live: the phone's panel is the hub's sections described as a list of items (texts, switches, choices,
+# lib\mobile.cs holds the server (TLS with a self-signed certificate the app pins; a paired phone keeps its connection)
+# and the QR encoder. The requests wait in a queue that Invoke-MobileTick drains on the tray's UI thread, where the hub's
+# functions live, as soon as one arrives (Start-MobileServer): the phone's panel is the hub's sections described as a list of items (texts, switches, choices,
 # buttons, meters), already translated, so the app only draws them. An item's action is one of the scriptblocks
 # this file registered while describing the section: the phone sends its id, never code.
 #
@@ -200,6 +200,9 @@ function Start-MobileServer {
     $settings = Get-MobileSettings
     Initialize-MobileNative
     $script:Mobile.Cert = Get-MobileCertificate $settings
+    # Each request wakes the tray at once; MobileTimer is only the fallback.
+    [ClaudeTray.MobileGate]::OnRequest((New-Object System.Windows.Forms.WindowsFormsSynchronizationContext),
+        [System.Threading.SendOrPostCallback]{ try { Invoke-MobileTick } catch { Write-MobileLog "tick: $($_.Exception.Message)" } })
     [ClaudeTray.MobileGate]::Start($settings.Port, $script:Mobile.Cert)
     $script:Mobile.Running = $true
     $script:Mobile.Error = ''
@@ -242,7 +245,7 @@ $script:MobileTimer = $null
 function Start-MobileTimer {
     if ($script:MobileTimer) { return }
     $script:MobileTimer = New-Object System.Windows.Forms.Timer
-    $script:MobileTimer.Interval = 150
+    $script:MobileTimer.Interval = 500
     $script:MobileTimer.Add_Tick({ Invoke-MobileTick })
     $script:MobileTimer.Start()
 }
@@ -426,16 +429,17 @@ function Invoke-MobilePair($Body, [string]$Remote) {
 
 # ---------------------------------------------------------------- the hub's data without its window
 
-# The hub's functions keep their data in $script:Hub; with the window never opened the phone gets its own.
-function Initialize-MobileHub {
+# The hub's functions keep their data in $script:Hub; with the window never opened the phone gets its own. $MaxAge: the
+# seconds its data may be old. Reading it all takes about 90 ms of the tray's UI thread, and /state, which every phone
+# asks for every 2 seconds, uses little of it.
+function Initialize-MobileHub([int]$MaxAge = 2) {
     if (-not $script:Hub) {
         $script:Hub = @{ Section = 'home'; Cache = @{}; SlowAt = [datetime]::MinValue; Message = ''; MessageAt = [datetime]::MinValue
             Preview = $false; Timer = $null; Error = ''; StatsTab = 'summary'; StatsRange = 'recent'; StatsError = ''; PlanPreview = ''
             EnvsPreview = ''; W = 0; H = 0; Zoom = 1.0; FullScale = 1.0; Normal = $null; CodeHelp = $false; Visits = $null; SkillsTab = 'installed' }
     }
     if (-not $script:Hub.Languages) { try { $script:Hub.Languages = Get-UiLanguages } catch { } }
-    # The window refreshes every 2 seconds; the phone's requests do not refresh more often than that.
-    if (-not $script:HubDialog -and ((Get-Date) - $script:Mobile.CacheAt).TotalSeconds -ge 2) {
+    if (-not $script:HubDialog -and ((Get-Date) - $script:Mobile.CacheAt).TotalSeconds -ge $MaxAge) {
         $script:Mobile.CacheAt = Get-Date
         try { Update-HubCache -Full:($script:Hub.Cache.Count -eq 0) } catch { }
     }
@@ -557,8 +561,12 @@ function Get-MobileWindow($Window) {
 }
 
 # What the app polls: the PC, the plan, the sections of the side menu and the open sessions.
+# Left out of the phone's menu: Inicio (the panel shows it), Planear (its switches and Maxx Judge are in Uso y agenda) and
+# Extras de Anthropic (installed on the PC only).
+$MobileHiddenSections = 'self', 'home', 'plan', 'anthropic'
+
 function Get-MobileState {
-    Initialize-MobileHub
+    Initialize-MobileHub 20
     $view = $script:View
     $sections = @(Get-HubVisibleSections | ForEach-Object { [ordered]@{ id = $_.Id; label = (L $_.Label) } })
     $sections += [ordered]@{ id = 'settings'; label = (L (Ux 'Configuraci\u00f3n')) }
@@ -569,7 +577,7 @@ function Get-MobileState {
         pc = $env:COMPUTERNAME; language = [string]$script:UiLanguage
         account = $script:Hub.Cache.Account
         plan = [ordered]@{ session = (Get-MobileWindow $(if ($view -and $view.HasData) { $view.Session })); weekly = (Get-MobileWindow $(if ($view -and $view.HasData) { $view.Weekly })) }
-        sections = @($sections | Where-Object { $_.id -ne 'self' } | Group-Object { $_.id } | ForEach-Object { $_.Group[0] })
+        sections = @($sections | Where-Object { $MobileHiddenSections -notcontains $_.id } | Group-Object { $_.id } | ForEach-Object { $_.Group[0] })
         sessions = (Get-MobileSessions)
         # The app asks for the eggs again when this changes, wherever it was changed.
         symbol = (Get-SessionSymbol)
@@ -584,7 +592,21 @@ function Get-MobilePanelState {
     $state.newSession = Get-MobileNewSessionItem
     $script:MobileSection = 'power'
     $state.endItems = @(Get-MobileEndItems (@($state.sessions).Count))
+    $state.sound = Get-MobileSoundState
+    $at = $script:Mobile.ShutdownAt
+    $state.power = [ordered]@{ dark = [bool]$script:MobileDark
+        shutdown = $(if ($at -and $at -gt (Get-Date)) { [int][Math]::Ceiling(($at - (Get-Date)).TotalSeconds) } else { $null }) }
     $state
+}
+
+# The PC's sound for the app's player: muted, and the song when there is one. $null when Windows can't say.
+function Get-MobileSoundState {
+    try {
+        Initialize-MobileNative
+        $now = Get-MobileNowPlaying
+        [ordered]@{ muted = [ClaudeTray.MobileAudio]::Muted; playing = [bool]($now -and $now.Playing)
+            title = $(if ($now) { $now.Title } else { '' }); artist = $(if ($now) { $now.Artist } else { '' }); app = $(if ($now) { $now.App } else { '' }) }
+    } catch { Write-MobileLog "sound: $($_.Exception.Message)"; $null }
 }
 
 # The phone's pull to refresh: the hub read again and the plan asked to Anthropic now, 30 s apart at most. The plan's
@@ -1062,6 +1084,7 @@ function Get-MobileUsageItems {
         $status = Get-HubRowStatus $item
         MRow (Format-DialogDateTime $item.At $now) $(if ($item.TaskName -like "$AutoTaskPrefix*") { 'AUTO' } elseif ($item.Kind -eq 'pc') { 'PC' } else { L 'NUBE' }) ([string]$status.Text)
     }
+    Get-MobileJudgeItems
     MOpenOnPc 'usage'
 }
 
@@ -1082,13 +1105,17 @@ function Get-MobileAutoItems {
 
 function Get-MobilePlanItems {
     Get-MobileAutoItems
+    Get-MobileJudgeItems
+    MOpenOnPc 'plan'
+}
+
+function Get-MobileJudgeItems {
     $c = $script:Hub.Cache
     MCaption 'MAXX JUDGE'
     $status = $c.JudgeStatus
     if ($status -and $status.state -eq 'running') { MText ((L 'Juicio en curso') + $(if ($c.JudgeProgress) { ': ' + $c.JudgeProgress } else { '' })) 'ok' }
     $trials = @($c.JudgeTrials)
     MText $(if ($trials.Count) { (L '{0} juicios recientes') -f $trials.Count } else { Tx 'Ning\u00fan juicio todav\u00eda.' }) 'muted'
-    MOpenOnPc 'plan'
 }
 
 function Get-MobileStatsItems {
@@ -1304,7 +1331,7 @@ function Get-MobileSoundItems {
     Initialize-MobileNative
     MCaption 'ALTAVOCES DEL PC'
     $muted = [ClaudeTray.MobileAudio]::Muted
-    MSwitch 'pc-mute' (L 'Silenciar el PC') (Tx 'Callan los altavoces del PC, tambi\u00e9n las voces de las sesiones. Con el altavoz de arriba en la app lo sigues oyendo aqu\u00ed.') $muted ([scriptblock]::Create("[ClaudeTray.MobileAudio]::Muted = `$$(-not $muted)"))
+    MSwitch 'pc-mute' (L 'Silenciar el PC') (Tx 'Callan los altavoces del PC, tambi\u00e9n las voces de las sesiones. Con Escuchar aqu\u00ed, en Sonido, lo sigues oyendo en el celular.') $muted ([scriptblock]::Create("[ClaudeTray.MobileAudio]::Muted = `$$(-not $muted)"))
     MCaption 'CANCIONES'
     $now = Get-MobileNowPlaying
     if ($now) {

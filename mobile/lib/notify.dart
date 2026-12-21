@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'api.dart';
@@ -128,6 +129,8 @@ class SessionNotification {
     if (next.any((session) =>
         session.state == 'thinking' || session.state == 'speaking')) {
       _timer ??= Timer.periodic(const Duration(milliseconds: 500), (_) {
+        // Drawing it takes from the screen's own frames, and with the app in front nobody sees it move.
+        if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) return;
         _tick += 4;
         _schedule();
       });

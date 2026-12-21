@@ -55,9 +55,10 @@ class PairInfo {
 }
 
 class ApiError implements Exception {
-  ApiError(this.status, this.message);
+  ApiError(this.status, this.message, {this.sent = false});
   final int status; // 0: the PC could not be reached
   final String message;
+  final bool sent; // the PC may have it: no answer came in time
   @override
   String toString() => message;
 }
@@ -68,15 +69,20 @@ HttpClient _client(String pin) {
   // No trusted roots: Dart asks the callback only about certificates it does not trust, so it must trust none.
   final c = HttpClient(context: SecurityContext(withTrustedRoots: false))
     ..connectionTimeout = const Duration(seconds: 4)
-    ..idleTimeout = const Duration(seconds: 2);
+    // The app asks every 2 seconds, so it keeps its connection; less than the PC's 45 s (lib\mobile.cs IdleTimeoutMs).
+    ..idleTimeout = const Duration(seconds: 30)
+    ..maxConnectionsPerHost = 4;
   c.badCertificateCallback = (cert, host, port) => fingerprint(cert.der) == pin;
   return c;
 }
 
-/// One request to one address: the decoded JSON (with [binary], the body's bytes), or an ApiError.
+/// One request to one address: the decoded JSON (with [binary], the body's bytes), or an ApiError. Through [kept], the
+/// connection stays open for the next one; an older PC closes it, and the next one opens another.
 Future<dynamic> _send(String pin, String host, int port, String method, String path,
-    {Map<String, String>? query, Object? body, List<int>? rawBody, String? token, bool binary = false}) async {
-  final client = _client(pin);
+    {Map<String, String>? query, Object? body, List<int>? rawBody, String? token, bool binary = false, HttpClient? kept,
+    Duration answerWithin = const Duration(seconds: 30)}) async {
+  final client = kept ?? _client(pin);
+  var sent = false;
   try {
     final uri = Uri(scheme: 'https', host: host, port: port, path: path, queryParameters: query);
     final req = await client.openUrl(method, uri).timeout(const Duration(seconds: 6));
@@ -87,7 +93,8 @@ Future<dynamic> _send(String pin, String host, int port, String method, String p
       req.contentLength = bytes.length;
       req.add(bytes);
     }
-    final res = await req.close().timeout(const Duration(seconds: 30));
+    sent = true;
+    final res = await req.close().timeout(answerWithin);
     final bytes = (await res.fold<BytesBuilder>(BytesBuilder(copy: false), (b, chunk) => b..add(chunk))).takeBytes();
     if (binary && res.statusCode == 200) return bytes;
     final text = utf8.decode(bytes);
@@ -99,10 +106,12 @@ Future<dynamic> _send(String pin, String host, int port, String method, String p
     return data;
   } on ApiError {
     rethrow;
+  } on TimeoutException catch (e) {
+    throw ApiError(0, e.toString(), sent: sent);
   } on Object catch (e) {
     throw ApiError(0, e.toString());
   } finally {
-    client.close(force: true);
+    if (kept == null) client.close(force: true);
   }
 }
 
@@ -133,28 +142,41 @@ Future<Pc> pair(PairInfo info, String deviceName) async {
 class Api {
   Api(this.pc);
   final Pc pc;
+  HttpClient? _kept;
+
+  /// Lets go of the kept connections: the phone changed networks, and they may hang instead of failing.
+  void disconnect() {
+    _kept?.close(force: true);
+    _kept = null;
+  }
 
   /// Through the address that answered last; when it stops answering (another network), the others are asked
   /// all at once and the first to answer is used from then on.
-  Future<dynamic> call(String method, String path, {Map<String, String>? query, Object? body, List<int>? rawBody, bool binary = false}) async {
+  Future<dynamic> call(String method, String path,
+      {Map<String, String>? query, Object? body, List<int>? rawBody, bool binary = false, Duration answerWithin = const Duration(seconds: 30)}) async {
     final last = pc.lastHost;
+    final kept = _kept ??= _client(pc.pin);
     // An upload is sent once, after confirming a reachable address.
     if (last != null && rawBody == null) {
       try {
-        return await _send(pc.pin, last, pc.port, method, path, query: query, body: body, rawBody: rawBody, token: pc.token, binary: binary);
+        return await _send(pc.pin, last, pc.port, method, path,
+            query: query, body: body, rawBody: rawBody, token: pc.token, binary: binary, kept: kept, answerWithin: answerWithin);
       } on ApiError catch (e) {
-        if (e.status != 0) rethrow;
+        // Something the PC may have done already is not asked for twice.
+        if (e.status != 0 || (e.sent && method != 'GET')) rethrow;
+        if (identical(_kept, kept)) disconnect();
       }
     }
     final host = await reachable(pc.pin, pc.hosts, pc.port);
     if (host == null) throw ApiError(0, pc.hosts.join(', '));
     pc.lastHost = host;
-    return _send(pc.pin, host, pc.port, method, path, query: query, body: body, rawBody: rawBody, token: pc.token, binary: binary);
+    return _send(pc.pin, host, pc.port, method, path,
+        query: query, body: body, rawBody: rawBody, token: pc.token, binary: binary, kept: _kept ??= _client(pc.pin), answerWithin: answerWithin);
   }
 
   /// With refresh (pull to refresh) the PC also asks Anthropic for the plan now.
   Future<Map<String, dynamic>> state({bool refresh = false}) async =>
-      (await call('GET', '/state', query: refresh ? {'refresh': '1'} : null)) as Map<String, dynamic>;
+      (await call('GET', '/state', query: refresh ? {'refresh': '1'} : null, answerWithin: const Duration(seconds: 8))) as Map<String, dynamic>;
   Future<void> close(String session) => call('POST', '/close', body: {'session': session});
   Future<Map<String, dynamic>> section(String id) async => (await call('GET', '/section', query: {'id': id})) as Map<String, dynamic>;
   Future<Map<String, dynamic>> action(String section, String id, int? arg) async =>

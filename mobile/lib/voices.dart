@@ -13,6 +13,7 @@ import 'api.dart';
 import 'chat.dart';
 import 'chat_style.dart';
 import 'strings.dart';
+import 'ui.dart';
 
 class VoiceNote {
   VoiceNote({required this.id, required this.at, required this.session, required this.name, required this.text, required this.file, this.ms});
@@ -92,7 +93,7 @@ class VoiceStore {
     final dir = _dir;
     if (_syncing || dir == null || _pc != api.pc.pin.substring(0, 16)) return;
     _syncing = true;
-    final probe = AudioPlayer();
+    AudioPlayer? probe;
     try {
       final remote = ((await api.voices(_cursor))['voices'] as List? ?? []).cast<Map<String, dynamic>>();
       for (final v in remote) {
@@ -105,6 +106,7 @@ class VoiceStore {
         final note = VoiceNote(id: id, at: '${v['at'] ?? ''}', session: '${v['session'] ?? ''}', name: '${v['name'] ?? ''}', text: '${v['text'] ?? ''}', file: file.path);
         // Its length, shown before playing it, as WhatsApp does.
         try {
+          probe ??= AudioPlayer();
           await probe.setSource(DeviceFileSource(file.path));
           note.ms = (await probe.getDuration())?.inMilliseconds;
         } on Object {
@@ -119,7 +121,7 @@ class VoiceStore {
       // Offline or the PC without voice: the panel's banner says so; tried again on the next refresh.
     } finally {
       _syncing = false;
-      unawaited(probe.dispose());
+      unawaited(probe?.dispose());
     }
   }
 
@@ -308,7 +310,7 @@ class VoiceBubble extends StatelessWidget {
               if (note.text.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 4, 0, 0),
-                  child: SelectableText(note.text, style: TextStyle(color: fg.withOpacity(0.85), fontSize: size * 0.8, height: 1.3)),
+                  child: Text(note.text, style: TextStyle(color: fg.withOpacity(0.85), fontSize: size * 0.8, height: 1.3)),
                 ),
             ]);
           },
@@ -378,16 +380,6 @@ class VoiceNotesPage extends StatelessWidget {
   }
 
   Future<void> _confirmDelete(BuildContext context, VoiceNote note) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        content: Text(S.deleteVoiceNote),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(S.cancel)),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(S.delete)),
-        ],
-      ),
-    );
-    if (ok == true) await VoiceStore.instance.delete(note);
+    if (await confirm(context, S.deleteVoiceNote, yes: S.delete, no: S.cancel, danger: true)) await VoiceStore.instance.delete(note);
   }
 }

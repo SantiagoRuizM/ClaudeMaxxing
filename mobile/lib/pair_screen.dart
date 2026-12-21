@@ -1,9 +1,11 @@
 // Agregar PC: scan the QR that ClaudeMaxxing shows in Celular and pair with that PC.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'api.dart';
 import 'strings.dart';
+import 'ui.dart';
 
 class PairScreen extends StatefulWidget {
   const PairScreen({super.key});
@@ -41,8 +43,10 @@ class _PairScreenState extends State<PairScreen> {
     try {
       final name = _name.text.trim().isEmpty ? S.defaultDeviceName : _name.text.trim();
       final pc = await pair(info, name);
+      await HapticFeedback.mediumImpact();
       if (mounted) Navigator.of(context).pop(pc);
     } on ApiError catch (e) {
+      if (!mounted) return;
       setState(() {
         _busy = false;
         _error = e.status == 401 ? S.codeRefused : S.unreachable(e.message);
@@ -50,42 +54,65 @@ class _PairScreenState extends State<PairScreen> {
     }
   }
 
+  Widget _cover(String text, {required Widget icon, Widget? action}) => ColoredBox(
+        color: Colors.black87,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            icon,
+            const SizedBox(height: 14),
+            Text(text, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.35)),
+            if (action != null) Padding(padding: const EdgeInsets.only(top: 16), child: action),
+          ]),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: Text(S.addPc)),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        TextField(controller: _name, decoration: InputDecoration(labelText: S.deviceName, border: const OutlineInputBorder())),
-        const SizedBox(height: 16),
-        Text(S.scanTitle, style: theme.textTheme.titleMedium),
-        const SizedBox(height: 4),
-        Text(S.scanHelp, style: theme.textTheme.bodySmall),
-        const SizedBox(height: 12),
-        AspectRatio(
-          aspectRatio: 1,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: Stack(fit: StackFit.expand, children: [
-              MobileScanner(controller: _scanner, onDetect: _onDetect),
-              if (_busy)
-                Container(
-                  color: Colors.black54,
-                  alignment: Alignment.center,
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const CircularProgressIndicator(),
-                    const SizedBox(height: 12),
-                    Text(S.pairing, style: const TextStyle(color: Colors.white)),
-                  ]),
+      body: ListView(padding: EdgeInsets.only(top: 8, bottom: MediaQuery.paddingOf(context).bottom + 16), children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+          child: AspectRatio(
+            aspectRatio: 1,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: Stack(fit: StackFit.expand, children: [
+                MobileScanner(
+                  controller: _scanner,
+                  onDetect: _onDetect,
+                  errorBuilder: (context, error, _) => _cover(
+                    error.errorCode == MobileScannerErrorCode.permissionDenied ? S.cameraDenied : S.cameraFailed,
+                    icon: const Icon(Icons.no_photography_outlined, color: Colors.white, size: 40),
+                    action: FilledButton(onPressed: () => _scanner.start(), child: Text(S.retry)),
+                  ),
                 ),
-            ]),
+                if (_busy) _cover(S.pairing, icon: const CircularProgressIndicator()),
+              ]),
+            ),
           ),
         ),
         if (_error.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(_error, style: TextStyle(color: theme.colorScheme.error)),
+            padding: const EdgeInsets.fromLTRB(32, 0, 32, 14),
+            child: Semantics(liveRegion: true, child: Text(_error, textAlign: TextAlign.center, style: TextStyle(color: theme.colorScheme.error))),
           ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(32, 0, 32, 24),
+          child: Column(children: [
+            Text(S.scanTitle, textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text(S.scanHelp, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant, height: 1.35)),
+          ]),
+        ),
+        Group(footer: S.deviceNameHelp, children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: TextField(controller: _name, decoration: InputDecoration(labelText: S.deviceName, border: InputBorder.none)),
+          ),
+        ]),
       ]),
     );
   }

@@ -5,8 +5,10 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -20,6 +22,20 @@ private const val APK_URL = "https://github.com/SantiagoRuizM/ClaudeMaxxing/rele
 class MainActivity : FlutterActivity() {
     private var pending: Pair<MethodCall, MethodChannel.Result>? = null
     private var listening: PcSpeaker? = null
+    private var watching: ConnectivityManager.NetworkCallback? = null
+
+    // The screen's fastest mode at its own size: Android may leave an app at 60 Hz on a 120 Hz screen.
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT < 23) return
+        @Suppress("DEPRECATION")
+        val screen = windowManager.defaultDisplay
+        val now = screen.mode
+        val best = screen.supportedModes
+            .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: return
+        window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -82,6 +98,11 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        // The connection with the PC (link.dart): the phone lost its network, or has another one.
+        val net = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "claudemaxxing/net")
+        net.setMethodCallHandler { call, result ->
+            if (call.method != "watch") result.notImplemented() else result.success(watchNetwork(net))
+        }
         // The headphones' press and hold (dictate.dart): VoiceActivity says "hold"; the app asks "pending" when it opens.
         voice = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "claudemaxxing/voice").apply {
             setMethodCallHandler { call, result ->
@@ -105,6 +126,25 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+    }
+
+    /** Whether there is a network now; from here on, [net] hears "network" (true: another one, false: none). */
+    private fun watchNetwork(net: MethodChannel): Boolean {
+        val manager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        if (Build.VERSION.SDK_INT < 24) return true
+        val start = manager.activeNetwork
+        if (watching == null) {
+            var last: Network? = start
+            watching = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) = tell(network)
+                override fun onLost(network: Network) = tell(null)
+                private fun tell(network: Network?) = runOnUiThread {
+                    if (network != last) net.invokeMethod("network", network != null)
+                    last = network
+                }
+            }.also { manager.registerDefaultNetworkCallback(it) }
+        }
+        return start != null
     }
 
     private fun start(call: MethodCall, result: MethodChannel.Result) {
@@ -151,6 +191,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         stopListening()
+        watching?.let { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) }
+        watching = null
         // Without the engine nobody would hang up: never leave the microphone's service behind.
         stopService(Intent(this, CallService::class.java))
         CallService.channel = null

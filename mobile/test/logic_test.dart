@@ -28,17 +28,75 @@ void main() {
     });
   });
 
-  group('pageAfterChange', () {
-    test('keeps the session on screen when others open or close', () {
-      expect(pageAfterChange(['a', 'b', 'c'], ['b', 'c'], 2), 1);
-      expect(pageAfterChange(['a', 'b'], ['x', 'a', 'b'], 2), 3);
+  group('sessionPlace', () {
+    final now = [
+      {'id': 'a', 'slot': 1},
+      {'id': 'c', 'slot': 2},
+    ];
+    test('follows the session when others open or close', () => expect(sessionPlace('c', 2, now), 1));
+    test('after a /clear, its window', () => expect(sessionPlace('b', 2, now), 1));
+    test('closed', () {
+      expect(sessionPlace('x', 3, now), -1);
+      expect(sessionPlace('x', null, now), -1);
     });
-    test('goes back to the panel when the session closed', () {
-      expect(pageAfterChange(['a', 'b'], ['a'], 2), 0);
+  });
+
+  group('linkPhase', () {
+    LinkPhase at(int? s, {bool ever = true, bool failed = true, bool network = true, bool shutdown = false}) =>
+        linkPhase(trouble: s == null ? null : Duration(seconds: s), everOnline: ever, failed: failed, network: network, shutdown: shutdown);
+    test('one answer lost is not shown', () => expect(at(2), LinkPhase.online));
+    test('then it reconnects, and then it is lost', () {
+      expect(at(4), LinkPhase.reconnecting);
+      expect(at(12), LinkPhase.offline);
     });
-    test('the panel stays the panel', () {
-      expect(pageAfterChange(['a'], [], 0), 0);
+    test('the first time it connects, until it is lost too', () {
+      expect(at(5, ever: false, failed: false), LinkPhase.connecting);
+      expect(at(12, ever: false), LinkPhase.offline);
+      expect(at(null), LinkPhase.online);
     });
+    test('without a network in the phone, it says so at once', () {
+      expect(at(1, network: false), LinkPhase.noNetwork);
+      // The phone may have lost its default network and still reach the PC.
+      expect(at(1, network: false, failed: false), LinkPhase.online);
+      expect(at(null, network: false), LinkPhase.online);
+    });
+    test('after a shutdown asked from here, it is off', () => expect(at(12, shutdown: true), LinkPhase.off));
+  });
+
+  test('pollDelay waits longer while it fails, less with the app on screen', () {
+    expect([for (final f in [0, 1, 3, 9]) pollDelay(f, foreground: true)], [2, 1, 3, 5]);
+    expect([for (final f in [0, 1, 9, 40]) pollDelay(f, foreground: false)], [3, 1, 9, 15]);
+  });
+
+  test('unseenAfter: a turn that ended waits for a look, until it works again or is on screen', () {
+    Map<String, dynamic> s(String id, String state) => {'id': id, 'state': state};
+    final ended = unseenAfter({}, [s('a', 'thinking'), s('b', 'speaking'), s('c', 'idle')], [s('a', 'idle'), s('b', 'idle'), s('c', 'idle')], 'b');
+    expect(ended, {'a'});
+    expect(unseenAfter(ended, [s('a', 'idle')], [s('a', 'idle')], null), {'a'});
+    expect(unseenAfter(ended, [s('a', 'idle')], [s('a', 'thinking')], null), isEmpty);
+    expect(unseenAfter(ended, [s('a', 'idle')], [], null), isEmpty);
+  });
+
+  test('outboxLeft: a message sent from here goes when the transcript has it', () {
+    Map<String, dynamic> mine(String text) => {'role': 'user', 'text': text};
+    final outbox = [mine('dos\nlineas'), mine('mira\n[phone attachment] foto.png'), mine('otro')];
+    expect(outboxLeft(outbox, [{'role': 'assistant', 'text': 'otro'}]), outbox);
+    expect(outboxLeft(outbox, [mine('dos lineas')]), outbox.sublist(1));
+    expect(outboxLeft(outbox, [mine('mira\n[phone attachment] C:\\u\\20261221-100000-foto.png')]), [outbox[0], outbox[2]]);
+    // The same words twice: one each.
+    expect(outboxLeft([mine('si'), mine('si')], [mine('si')]), hasLength(1));
+  });
+
+  test('itemGroups: a caption starts a card, a muted text is its note', () {
+    final groups = itemGroups([
+      {'t': 'switch', 'id': 'a'},
+      {'t': 'caption', 'text': 'PANTALLA', 'right': '2'},
+      {'t': 'text', 'text': 'nota', 'tone': 'muted'},
+      {'t': 'button', 'id': 'b'},
+      {'t': 'text', 'text': 'otra', 'tone': 'muted'},
+      {'t': 'button', 'id': 'c'},
+    ]);
+    expect([for (final g in groups) (g.header, g.right, g.rows.length, g.notes.length)], [('', '', 1, 0), ('PANTALLA', '2', 1, 2), ('', '', 1, 0)]);
   });
 
   group('mergeMessages', () {

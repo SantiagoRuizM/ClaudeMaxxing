@@ -1,11 +1,64 @@
 // The pure parts of the app, tested in test\logic_test.dart.
 
-/// The page to show after the session list changed: the same session if it is still open, else the panel (0).
-/// Page 0 is the panel; page i is sessions[i - 1].
-int pageAfterChange(List<String> before, List<String> after, int page) {
-  if (page <= 0 || page > before.length) return 0;
-  final i = after.indexOf(before[page - 1]);
-  return i < 0 ? 0 : i + 1;
+/// Where the session on screen is in [after]: itself, or after a /clear, which gives its window a new conversation, the
+/// one in the same window ([slot]). -1 when it closed.
+int sessionPlace(String id, Object? slot, List<Map<String, dynamic>> after) {
+  final i = after.indexWhere((s) => '${s['id']}' == id);
+  return i >= 0 || slot == null ? i : after.indexWhere((s) => s['slot'] == slot);
+}
+
+/// How the link with the PC is. noNetwork and off are offline with a known reason: the phone's own network, or the
+/// shutdown asked from the app.
+enum LinkPhase { connecting, online, reconnecting, offline, noNetwork, off }
+
+const linkGrace = Duration(seconds: 4);
+const linkLost = Duration(seconds: 12);
+
+/// The phase [trouble] after the oldest request still without an answer (null: the last one was answered). One slow or
+/// lost answer is not shown; [failed] is that the phone could not reach the PC at least once since.
+LinkPhase linkPhase({required Duration? trouble, required bool everOnline, required bool failed, required bool network, bool shutdown = false}) {
+  if (trouble == null) return everOnline ? LinkPhase.online : LinkPhase.connecting;
+  if (failed && !network) return LinkPhase.noNetwork;
+  if (trouble >= linkLost) return shutdown ? LinkPhase.off : LinkPhase.offline;
+  if (!everOnline) return LinkPhase.connecting;
+  return trouble >= linkGrace ? LinkPhase.reconnecting : LinkPhase.online;
+}
+
+/// Seconds to the next try after [failures] in a row: soon at first, then every 5 with the app on screen, 15 without.
+int pollDelay(int failures, {required bool foreground}) {
+  if (failures == 0) return foreground ? 2 : 3;
+  final most = foreground ? 5 : 15;
+  return failures < most ? failures : most;
+}
+
+/// The sessions that ended a turn nobody has looked at: [unseen] after the PC went from [before] to [after], with
+/// [watching] on screen.
+Set<String> unseenAfter(Set<String> unseen, List<Map<String, dynamic>> before, List<Map<String, dynamic>> after, String? watching) {
+  bool works(Map<String, dynamic> s) => s['state'] == 'thinking' || s['state'] == 'speaking';
+  final worked = {for (final s in before) if (works(s)) '${s['id']}'};
+  return {
+    for (final s in after)
+      if (!works(s) && '${s['id']}' != watching && (unseen.contains('${s['id']}') || worked.contains('${s['id']}'))) '${s['id']}',
+  };
+}
+
+String _oneLine(String text) => text.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+/// The messages sent from here ([outbox], as chat items) that the transcript does not have yet, given the [items] that
+/// just came from it. It holds them on one line, and a file as a path.
+List<Map<String, dynamic>> outboxLeft(List<Map<String, dynamic>> outbox, List<Map<String, dynamic>> items) {
+  final left = [...outbox];
+  for (final item in items) {
+    if (item['role'] != 'user') continue;
+    final said = _oneLine('${item['text']}');
+    final i = left.indexWhere((o) {
+      final parts = splitAttachments('${o['text']}');
+      final text = _oneLine(parts.textLines.join(' '));
+      return parts.attachments.isEmpty ? said == text : said.startsWith(text) && said.contains(attachmentMark);
+    });
+    if (i >= 0) left.removeAt(i);
+  }
+  return left;
 }
 
 /// The chat after a /messages answer: replaced when the PC read the transcript's tail again, else appended.
@@ -70,6 +123,7 @@ String? pickDictationLocale(List<String> available, String phoneTag, String? fal
   return phoneTag.isNotEmpty && phoneTag != 'und' ? phoneTag : fallback;
 }
 
+const attachmentMark = '[phone attachment]';
 final _attachmentLine = RegExp(r'^\[phone attachment\]\s+(.+)$');
 final _attachmentTimestamp = RegExp(r'^\d{8}-\d{6}-');
 
@@ -245,4 +299,35 @@ String safeFileName(String name, String mime) {
   final lower = safe.toLowerCase();
   if (ext == null || lower.endsWith(ext) || (ext == '.jpg' && lower.endsWith('.jpeg'))) return safe;
   return '$safe$ext';
+}
+
+/// Rows of a section drawn together in a card: its caption above and its notes below.
+class ItemGroup {
+  ItemGroup([this.header = '', this.right = '']);
+
+  final String header;
+  final String right;
+  final rows = <Map<String, dynamic>>[];
+  final notes = <String>[];
+}
+
+/// A section's items (lib\mobile.ps1) in groups. A caption starts one; a muted text is the note of the rows before it,
+/// or, with none before, of the ones after.
+List<ItemGroup> itemGroups(List<Map<String, dynamic>> items) {
+  final out = [ItemGroup()];
+  var noted = false;
+  for (final item in items) {
+    if (item['t'] == 'caption') {
+      out.add(ItemGroup('${item['text']}', '${item['right'] ?? ''}'));
+      noted = false;
+    } else if (item['t'] == 'text' && (item['tone'] == 'muted' || item['tone'] == 'faint')) {
+      out.last.notes.add('${item['text']}');
+      noted = out.last.rows.isNotEmpty;
+    } else {
+      if (noted) out.add(ItemGroup());
+      noted = false;
+      out.last.rows.add(item);
+    }
+  }
+  return [for (final g in out) if (g.header.isNotEmpty || g.rows.isNotEmpty || g.notes.isNotEmpty) g];
 }

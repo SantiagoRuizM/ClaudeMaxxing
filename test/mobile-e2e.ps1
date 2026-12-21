@@ -45,6 +45,35 @@ public static class MobileTestClient {
             } catch (Exception e) { return "ERR " + (e.InnerException != null ? e.InnerException.Message : e.Message); }
         });
     }
+    // $count GETs one after another on a single TLS connection, asking for gzip: "<answers> <gzip answers> <median ms>".
+    public static Task<string> Kept(int port, string path, string token, int count) {
+        return Task.Run(() => {
+            int answers = 0, zipped = 0;
+            var times = new System.Collections.Generic.List<double>();
+            try {
+                using (var tcp = new System.Net.Sockets.TcpClient("127.0.0.1", port))
+                using (var ssl = new System.Net.Security.SslStream(tcp.GetStream(), false, (a, b, c, d) => true)) {
+                    ssl.ReadTimeout = 8000;
+                    ssl.AuthenticateAsClient("pc", null, System.Security.Authentication.SslProtocols.Tls12, false);
+                    for (int i = 0; i < count; i++) {
+                        var watch = System.Diagnostics.Stopwatch.StartNew();
+                        var ask = Encoding.ASCII.GetBytes("GET " + path + " HTTP/1.1\r\nHost: pc\r\nAccept-Encoding: gzip\r\n" + (token == "" ? "" : "Authorization: Bearer " + token + "\r\n") + "\r\n");
+                        ssl.Write(ask, 0, ask.Length);
+                        var head = new StringBuilder();
+                        while (!head.ToString().EndsWith("\r\n\r\n")) { int b = ssl.ReadByte(); if (b < 0) return answers + " " + zipped + " closed"; head.Append((char)b); }
+                        string h = head.ToString().ToLowerInvariant();
+                        int length = int.Parse(System.Text.RegularExpressions.Regex.Match(h, "content-length: (\\d+)").Groups[1].Value);
+                        for (int n = 0; n < length; n++) ssl.ReadByte();
+                        times.Add(watch.Elapsed.TotalMilliseconds);
+                        answers++;
+                        if (h.Contains("content-encoding: gzip")) zipped++;
+                    }
+                }
+            } catch (Exception e) { return answers + " " + zipped + " " + e.Message; }
+            times.Sort();
+            return answers + " " + zipped + " " + times[times.Count / 2].ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+        });
+    }
     // A body with no end (/listen): its status, type and whether a first frame (4 bytes) came, then hangs up.
     public static Task<string> Listen(string url, string token, string pin) {
         return Task.Run(() => {
@@ -109,6 +138,20 @@ try {
     Assert-Equal $true ((Call 'GET' '/voices?after=' $token) -like "200 *`"voices`":``[{*`"id`":`"$voiceId`"*") 'e2e: /voices lists the spoken lines'
     Assert-Equal $true ((Call 'GET' "/voice?id=$voiceId" $token) -like '200 *"audio":"AQID"*') 'e2e: /voice sends the mp3'
     Assert-Equal $true ((Call 'GET' '/voices' '') -like '401 *') 'e2e: the voice notes need a paired phone'
+    # A paired phone's requests share one connection, and each wakes the tray: here only its messages are pumped, no tick.
+    function Wait-Pumped($Task) {
+        $deadline = (Get-Date).AddSeconds(20)
+        while (-not $Task.IsCompleted -and (Get-Date) -lt $deadline) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 1 }
+        $Task.Result
+    }
+    $kept = (Wait-Pumped ([MobileTestClient]::Kept($port, '/voices', $token, 20))) -split ' '
+    Assert-Equal '20 0' "$($kept[0]) $($kept[1])" 'e2e: 20 requests on one connection'
+    Assert-Equal $true ([int]$kept[2] -lt 50) "e2e: an answer waits for no timer (median $($kept[2]) ms)"
+    1..20 | ForEach-Object { Write-JsonFile (Join-Path $MobileVoiceDir ('20261121-0934{0:00}-400-long.json' -f $_)) ([ordered]@{ time = '2026-11-21T09:34:53'; session = 'long'; name = 'Ana'; text = ('Listo. ' * 20) })
+        [IO.File]::WriteAllBytes((Join-Path $MobileVoiceDir ('20261121-0934{0:00}-400-long.mp3' -f $_)), [byte[]](1)) }
+    Assert-Equal '2 2' ((((Wait-Pumped ([MobileTestClient]::Kept($port, '/voices', $token, 2))) -split ' ')[0..1]) -join ' ') 'e2e: a long answer goes compressed'
+    Assert-Equal '1' ((Wait-Pumped ([MobileTestClient]::Kept($port, '/info', '', 2))) -split ' ')[0] 'e2e: an unpaired client keeps no connection'
+    Get-ChildItem -LiteralPath $MobileVoiceDir -Filter '*-long.*' | Remove-Item
     # Files for the phone: sent as their bytes, not JSON, a marked one from its path and a section's from its provider.
     $note = Join-Path $root 'nota.txt'
     [IO.File]::WriteAllText($note, 'hola desde el PC')
