@@ -20,9 +20,9 @@ import java.nio.ByteBuffer
 
 /**
  * Escuchar el PC (listen.dart): the PC's sound as it arrives, 16-bit stereo PCM, or AAC in ADTS frames on mobile
- * data (decoded here to the same PCM). Writes never block: what doesn't fit in the track's second is dropped, so a
- * late burst from the network never puts the sound far behind the PC. The track plays once 0.3 s are waiting, and
- * pauses when it runs dry (a network blip, the PC silent): after a gap the sound comes back whole, not in crackles.
+ * data (decoded here to the same PCM). The track pauses when it runs dry (a network blip, the PC silent) and comes
+ * back where the PC is, not where it stopped (LiveEdge). Writes never block: when the track is full the sound is
+ * too far behind, so what it holds plays out and it comes back the same way.
  * While it exists, the headphones' buttons (play/pause, next, previous) go to [onButton] as the PC's action ids, and
  * their volume down lowers the music to a quarter or gives it back.
  */
@@ -32,10 +32,15 @@ class PcSpeaker(private val context: Context, private val rate: Int, private val
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
         .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
             .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
-        .setBufferSizeInBytes(maxOf(AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT), rate * 4))
+        .setBufferSizeInBytes(maxOf(AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT), rate * 6))
         .setTransferMode(AudioTrack.MODE_STREAM)
-        .build()
+        .build().apply {
+            // By default a new track only sounds once it is full, 1.5 s behind the PC.
+            if (Build.VERSION.SDK_INT >= 31) setStartThresholdInFrames(rate * LiveEdge.LEAST / 1000)
+        }
+    private val edge = LiveEdge(rate * 4 / 1000)
     private var written = 0L // frames
+    private var late = false // the track filled up: nothing more goes in until it runs dry
     private var decoder: MediaCodec? = null
     private var pending = ByteArray(0) // the start of an ADTS frame still arriving
 
@@ -116,14 +121,23 @@ class PcSpeaker(private val context: Context, private val rate: Int, private val
     fun pcm(data: ByteArray) {
         if (track.playState == AudioTrack.PLAYSTATE_PLAYING && written - played() <= 0) {
             track.pause()
+            late = false
             report(false)
         }
+        if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+            if (!late) late = !write(data)
+            return
+        }
+        write(edge.add(data, SystemClock.elapsedRealtime()) ?: return)
+        track.play()
+        report(true)
+    }
+
+    /** Whether all of it fit. */
+    private fun write(data: ByteArray): Boolean {
         val n = track.write(data, 0, data.size, AudioTrack.WRITE_NON_BLOCKING)
         if (n > 0) written += n / 4
-        if (track.playState != AudioTrack.PLAYSTATE_PLAYING && written - played() >= rate * 3 / 10) {
-            track.play()
-            report(true)
-        }
+        return n == data.size
     }
 
     /** A new connection: a half frame left from the last one would spoil the first of this one. */

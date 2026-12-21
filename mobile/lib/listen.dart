@@ -107,7 +107,7 @@ class PcListener {
   }
 
   // The connection dropped (a network blip, the phone changing networks): what the track holds plays out, and it
-  // tries again; the sound resumes where the PC is.
+  // tries again; the sound resumes where the PC is (LiveEdge.kt).
   void _dropped(Object? error, bool got) {
     _sub = null;
     final api = _api;

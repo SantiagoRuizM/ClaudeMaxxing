@@ -46,7 +46,7 @@ Las de cada plugin, Ambientes y Extras están en su `CLAUDE.md`.
 |---|---|---|
 | Bandeja, huecos, instalador, paquete del menú, `.ps1` ASCII y que parseen; Maxx Judge (`lib/judge*.ps1`, `lib/hubplan.ps1`) con `claude`/`python3` falsos (`test\fakes`: veredicto, permiso denegado, error, caída, cuelgue) | `powershell -NoProfile -ExecutionPolicy Bypass -File test\run-tests.ps1` | sí |
 | Voz (sin audio) | `powershell -NoProfile -ExecutionPolicy Bypass -File voice\test\run-tests.ps1` | sí |
-| Celular | `test\mobile-e2e.ps1`; `cd mobile; flutter analyze; flutter test` | e2e no |
+| Celular | `test\mobile-e2e.ps1`; `cd mobile; flutter analyze; flutter test`; `cd mobile\android; .\gradlew :app:testDebugUnitTest` (Kotlin) | e2e y Kotlin no |
 | Juicio real (Haiku, 3 jurados, **gasta plan**; `-Installed` = copia instalada). Corre junto a la carpeta real de juicios (`%LOCALAPPDATA%`), no en `%TEMP%`: Claude Code no escribe dentro de una carpeta `.claude` ni con acceptEdits | `test\judge-e2e.ps1` | no |
 | Otros PCs: dos PCs falsos en loopback, OpenSSH instalado (o `-SshDir`): protocolo, `sshd`, los 3 clientes `ssh`, un debate con el `claude` falso; funciones de la bandeja | `test\bridge-e2e.ps1`; `test\bridge-tray-e2e.ps1 -STA` | no |
 
