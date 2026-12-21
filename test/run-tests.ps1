@@ -2361,43 +2361,56 @@ try {
     $script:MobileSection = 'sound'
     Assert-Equal 'pc-mute,media-play,media-next,media-prev' (@(Get-MobileSoundItems | Where-Object { $_.id } | ForEach-Object { $_.id }) -join ',') 'mobile: Sonido has the mute and the media keys'
 
-    # Dictado: what was said to the headphones goes where Haiku says, only to a choice of the list, and a WhatsApp only after a yes
+    # Dictado: what was said to the headphones goes where Jev or Haiku say, only to an open session of the list, and a WhatsApp only after a yes
     . (Join-Path $TrayRoot 'lib\mobiledictate.ps1')
     $rows = @("`tChats`t`t", "2`tMam\u00e1`tayer`thola", "`tFamilia mam\u00e1`tlunes`tok", "`tAna P\u00e9rez`t9:10`tsi", "`tAna Ruiz`t9:00`tno", "`tMensajes`t`t", "`tPedro`tayer`tAna dijo") | ForEach-Object { Tx $_ }
     Assert-Equal (Tx 'Mam\u00e1') ((Select-MobileChats $rows 'mama') -join '|') 'dictate: the chat with that very name wins, accents aside'
     Assert-Equal (Tx 'Ana P\u00e9rez|Ana Ruiz') ((Select-MobileChats $rows 'Ana') -join '|') 'dictate: every chat with those words, when none has that name'
     Assert-Equal 0 (Select-MobileChats $rows 'Pedro').Count 'dictate: a message is not a chat'
     $two = @(@{ id = '1'; name = 'Sofia' }, @{ id = '2'; name = 'Mateo' })
-    $route = { param($Kind, $Target, $Said = '') Read-MobileDictateRoute (ConvertTo-Json @{ is_error = $false; structured_output = @{ kind = $Kind; target = $Target; text = $Said } }) $two @('D:\a', 'D:\b') $true }
+    $route = { param($Kind, $Target, $Said = '') Read-MobileDictateRoute (ConvertTo-Json @{ is_error = $false; structured_output = @{ kind = $Kind; target = $Target; text = $Said } }) $two $true }
     Assert-Equal '2' (& $route 'session' 's2').Session.id 'dictate: a session by its key'
-    Assert-Equal 'D:\b' (& $route 'new' 'f2').Dir 'dictate: a new session in a folder of the list'
-    Assert-Equal $null (@((& $route 'session' 's3'), (& $route 'session' 'f1'), (& $route 'new' 'D:\c'), (& $route 'whatsapp' 'Ana')) | Where-Object { $_ }) 'dictate: anything out of the list, or a WhatsApp with no text, is refused'
-    Assert-Equal $null (Read-MobileDictateRoute (ConvertTo-Json @{ structured_output = @{ kind = 'whatsapp'; target = 'Ana'; text = 'hola' } }) $two @() $false) 'dictate: no WhatsApp without its script'
+    Assert-Equal $null (@((& $route 'session' 's3'), (& $route 'session' 'f1'), (& $route 'new' 'f1'), (& $route 'whatsapp' 'Ana')) | Where-Object { $_ }) 'dictate: anything out of the list, a new session, or a WhatsApp with no text, is refused'
+    Assert-Equal $null (Read-MobileDictateRoute (ConvertTo-Json @{ structured_output = @{ kind = 'whatsapp'; target = 'Ana'; text = 'hola' } }) $two $false) 'dictate: no WhatsApp without its script'
+    $jev = { param($Choice) Read-MobileJevRoute (ConvertTo-Json -Depth 5 @{ answers = @{ route = @{ type = 'choice'; choice = $Choice } } }) $two }
+    Assert-Equal '1' (& $jev 's1').Session.id 'dictate: Jev picks a session by its key'
+    Assert-Equal $null (@((& $jev 's3'), (& $jev 'whatsapp'), (& $jev '')) | Where-Object { $_ }) 'dictate: Jev out of the list, or saying WhatsApp, leaves it to Haiku'
+    $jevAsk = Format-MobileJevRequest 'hola' @(@{ name = 'Sofia'; dir = 'D:\a'; work = @{ Typed = @('fix the login'); Said = 'done' } }) $true | ConvertFrom-Json
+    Assert-Equal 's1,whatsapp fix the login' "$(@($jevAsk.questions.route.criteria.PSObject.Properties.Name) -join ',') $($jevAsk.state.s1.user_asked)" 'dictate: Jev chooses among the sessions, told by their work, or WhatsApp'
 
     $talk = Join-Path $mobileRoot 'talk.jsonl'
     $human = { param($Text, $At) ConvertTo-Json -Compress -Depth 5 ([ordered]@{ type = 'user'; message = @{ role = 'user'; content = $Text }; origin = @{ kind = 'human' }; timestamp = $At }) }
     $spokenLine = ConvertTo-Json -Compress -Depth 5 ([ordered]@{ type = 'assistant'; message = @{ role = 'assistant'; content = @(@{ type = 'text'; text = "Done.`n`n$([char]::ConvertFromUtf32(0x1F50A)) The login works." }) }; timestamp = 't4' })
-    [IO.File]::WriteAllText($talk, ((@((& $human 'fix the login' 't1'), (& $human '/effort' 't2'), (& $human "$MobileDictateNote about the headphones" 't3'), $spokenLine) -join "`n") + "`n"))
+    $summary = ConvertTo-Json -Compress -Depth 5 ([ordered]@{ type = 'user'; isCompactSummary = $true; message = @{ role = 'user'; content = 'This session is being continued: <command-args>x</command-args>' }; timestamp = 't5' })
+    [IO.File]::WriteAllText($talk, ((@((& $human 'fix the login' 't1'), (& $human '/effort' 't2'), (& $human "$MobileDictateNote about the headphones" 't3'), $spokenLine, $summary) -join "`n") + "`n"))
     $work = Get-MobileSessionWork $talk
-    Assert-Equal 't1 fix the login The login works.' "$($work.At) $($work.Typed -join '|') $($work.Said)" 'dictate: a session is told by what was typed and said there, not by what was dictated'
-    $asked = Format-MobileDictatePrompt 'hola' @(@{ id = '1'; name = 'Sofia'; dir = 'D:\a'; work = $work }) @() $false
+    Assert-Equal 't1 fix the login The login works.' "$($work.At) $($work.Typed -join '|') $($work.Said)" 'dictate: a session is told by what was typed and said there, not by what was dictated or a compacted summary'
+    $asked = Format-MobileDictatePrompt 'hola' @(@{ id = '1'; name = 'Sofia'; dir = 'D:\a'; work = $work }) $false
     Assert-Equal $true ($asked.Contains('s1 | Sofia | D:\a') -and $asked.Contains('the user asked: fix the login')) 'dictate: Haiku sees what each session is working on'
 
-    $projects = Join-Path $mobileRoot 'projects'
-    foreach ($p in 'one', 'two', 'three', '_old') { New-Item -ItemType Directory -Force -Path (Join-Path $projects $p) | Out-Null }
-    [IO.File]::WriteAllText((Join-Path $projects 'three\README.md'), "# Three`n`nCandle shop.`n")
-    $folders = Get-MobileProjectFolders @((Join-Path $projects 'one'), (Join-Path $projects 'two'), (Join-Path $projects 'gone'))
-    Assert-Equal 'one,two,projects,three' (@($folders | ForEach-Object { Split-Path -Leaf $_ }) -join ',') 'dictate: the folders in use, the one holding them and their neighbours'
-    Assert-Equal 'Candle shop.' (Get-MobileProjectSummary (Join-Path $projects 'three')) 'dictate: a project is told by the first line of its README'
-
     $MobileDictateDir = Join-Path $mobileRoot 'dictate'
+    function Get-MobileDictateTargets { @() }
+    $alone = (Get-MobileDictationAnswer (Start-MobileDictation 'hola' 'claude.cmd').Body.id).Body
+    Assert-Equal 'error' $alone.state 'dictate: with no session open and no WhatsApp nothing is sent, nor a session opened'
+
+    # the first judge gives nothing usable: the next one decides
+    $flaky = Join-Path $mobileRoot 'flaky.cmd'
+    [IO.File]::WriteAllText($flaky, "@if exist `"%~dp0judged`" (echo {`"structured_output`":{`"kind`":`"session`",`"target`":`"s2`",`"text`":`"`"}}) else (echo.>`"%~dp0judged`" & echo nonsense)`r`n")
+    function Get-MobileDictateTargets { $two }
+    $savedSend = ${function:Send-MobilePrompt}; $savedRouters = $MobileDictateRouters
+    function Send-MobilePrompt($Id, $Text) { $script:dictatedTo = $Id; @{ Status = 200 } }
+    $MobileDictateRouters = @('haiku', 'haiku')
+    $id = (Start-MobileDictation 'mateo, sigue' $flaky).Body.id
+    $end = (Get-Date).AddSeconds(30); do { Start-Sleep -Milliseconds 200; $a = (Get-MobileDictationAnswer $id).Body } while ($a.state -eq 'routing' -and (Get-Date) -lt $end)
+    Assert-Equal 'done 2' "$($a.state) $script:dictatedTo" 'dictate: when the first judge fails, the second one picks the session'
+    ${function:Send-MobilePrompt} = $savedSend; $MobileDictateRouters = $savedRouters
     $fakeClaude = Join-Path $mobileRoot 'claude.cmd'
     [IO.File]::WriteAllText($fakeClaude, "@echo {`"structured_output`":{`"kind`":`"whatsapp`",`"target`":`"ana`",`"text`":`"llego tarde`"}}`r`n")
     $fakeWa = Join-Path $mobileRoot 'wa.ps1'
     [IO.File]::WriteAllText($fakeWa, 'param($Action, $Text, $Chat, $TextFile) if ($Action -eq "search") { "`tAna`tayer`thola" } else { [IO.File]::WriteAllText("$PSScriptRoot\sent.txt", "$Chat=" + [IO.File]::ReadAllText($TextFile)) }')
     Save-MobileSettings ([pscustomobject]@{ Enabled = $true; Port = 47830; Thumbprint = 'x'; WhatsAppScript = $fakeWa })
     Assert-Equal $fakeWa (Get-MobileWhatsAppScript) 'dictate: saving the settings keeps the WhatsApp script'
-    function Get-MobileDictateTargets { @{ Sessions = @(); Folders = @($projects) } }
+    function Get-MobileDictateTargets { @() }
     $id = (Start-MobileDictation 'dile a Ana que llego tarde' $fakeClaude).Body.id
     $waitFor = { param([string]$State) $end = (Get-Date).AddSeconds(30); do { Start-Sleep -Milliseconds 200; $a = (Get-MobileDictationAnswer $id).Body } while ($a.state -ne $State -and $a.state -ne 'error' -and (Get-Date) -lt $end); $a }
     $asked = & $waitFor 'confirm'
@@ -2409,7 +2422,7 @@ try {
     Assert-Equal 'Ana=llego tarde' ([IO.File]::ReadAllText((Join-Path $mobileRoot 'sent.txt'))) 'dictate: the text that was read aloud, to that chat'
     Assert-Equal 0 @(Get-ChildItem -LiteralPath $MobileDictateDir).Count 'dictate: what was said is not kept'
     # The WhatsApp gesture: never to a session, even with one open and Haiku pointing at it.
-    function Get-MobileDictateTargets { @{ Sessions = @(@{ id = '1'; name = 'Sofia'; dir = 'D:\a' }); Folders = @($projects) } }
+    function Get-MobileDictateTargets { @(@{ id = '1'; name = 'Sofia'; dir = 'D:\a' }) }
     [IO.File]::WriteAllText($fakeClaude, "@echo {`"structured_output`":{`"kind`":`"session`",`"target`":`"s1`",`"text`":`"`"}}`r`n")
     $id = (Start-MobileDictation 'hola' $fakeClaude -WhatsAppOnly).Body.id
     Assert-Equal 'error' (& $waitFor 'done').state 'dictate: the WhatsApp gesture never goes to a session'
