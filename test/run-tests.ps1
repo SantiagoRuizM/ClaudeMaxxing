@@ -2398,6 +2398,13 @@ try {
     Assert-Equal 'done' (& $waitFor 'done').state 'dictate: sent after the yes'
     Assert-Equal 'Ana=llego tarde' ([IO.File]::ReadAllText((Join-Path $mobileRoot 'sent.txt'))) 'dictate: the text that was read aloud, to that chat'
     Assert-Equal 0 @(Get-ChildItem -LiteralPath $MobileDictateDir).Count 'dictate: what was said is not kept'
+    # The WhatsApp gesture: never to a session, even with one open and Haiku pointing at it.
+    function Get-MobileDictateTargets { @{ Sessions = @(@{ id = '1'; name = 'Sofia'; dir = 'D:\a' }); Folders = @($projects) } }
+    [IO.File]::WriteAllText($fakeClaude, "@echo {`"structured_output`":{`"kind`":`"session`",`"target`":`"s1`",`"text`":`"`"}}`r`n")
+    $id = (Start-MobileDictation 'hola' $fakeClaude -WhatsAppOnly).Body.id
+    Assert-Equal 'error' (& $waitFor 'done').state 'dictate: the WhatsApp gesture never goes to a session'
+    Save-MobileSettings ([pscustomobject]@{ Enabled = $true; Port = 47830; Thumbprint = 'x'; WhatsAppScript = '' })
+    Assert-Equal 400 (Start-MobileDictation 'dile a Ana que hola' $fakeClaude -WhatsAppOnly).Status 'dictate: the WhatsApp gesture without a script says so'
 
     # the end of the panel, in red: close every session (only with some open) and sign Claude out, both asking first
     Assert-Equal 'account-switch' (@(Get-MobileEndItems 0 | ForEach-Object { $_.id }) -join ',') 'mobile: no session open, only signing out at the end of the panel'

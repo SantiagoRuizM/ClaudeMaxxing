@@ -30,16 +30,18 @@ class Dictation {
   Timer? _unanswered;
   int _run = 0; // answers of a dictation that ended are ignored
   String _id = '';
+  bool _whatsApp = false; // the headphones' WhatsApp gesture: it goes to a chat, never to a session
   String _question = '';
   bool _questionHeard = false;
 
   /// From the app's start: [api] is the PC on screen when the headphone is held.
   Future<void> attach(Api Function() api) async {
     voice.setMethodCallHandler((call) async {
-      if (call.method == 'hold') await hold(api());
+      if (call.method == 'hold') await hold(api(), whatsApp: call.arguments == 'whatsapp');
     });
     try {
-      if (await voice.invokeMethod<bool>('pending') ?? false) await hold(api());
+      final pending = await voice.invokeMethod<Object>('pending');
+      if (pending == true || pending == 'whatsapp') await hold(api(), whatsApp: pending == 'whatsapp');
     } on MissingPluginException {
       // Tests, and platforms without the headphones' button.
     }
@@ -47,11 +49,12 @@ class Dictation {
 
   void detach() => voice.setMethodCallHandler(null);
 
-  Future<void> hold(Api api) async {
+  Future<void> hold(Api api, {bool whatsApp = false}) async {
     if (Call.instance.active) return Call.instance.press('talk'); // the microphone is the call's
     if (active) return _press('talk');
     final run = ++_run;
     _api = api;
+    _whatsApp = whatsApp;
     step = DictationStep.starting;
     _paused = PcListener.instance.active ? api.music(false).catchError((Object _) => false) : null;
     Call.channel.setMethodCallHandler(_event);
@@ -157,7 +160,7 @@ class Dictation {
   Future<void> _route(String text) async {
     final run = _run;
     step = DictationStep.routing;
-    await _follow(run, () async => _id = await _api!.dictate(text));
+    await _follow(run, () async => _id = await _api!.dictate(text, to: _whatsApp ? 'whatsapp' : null));
   }
 
   /// Asks the PC until the job needs the user or is over.

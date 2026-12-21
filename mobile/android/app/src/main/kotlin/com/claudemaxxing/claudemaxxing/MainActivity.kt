@@ -121,7 +121,7 @@ class MainActivity : FlutterActivity() {
         voice = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "claudemaxxing/voice").apply {
             setMethodCallHandler { call, result ->
                 if (call.method != "pending") return@setMethodCallHandler result.notImplemented()
-                result.success(VoiceActivity.pending)
+                result.success(if (!VoiceActivity.pending) false else if (VoiceActivity.pendingWhatsApp) "whatsapp" else true)
                 VoiceActivity.pending = false
             }
         }

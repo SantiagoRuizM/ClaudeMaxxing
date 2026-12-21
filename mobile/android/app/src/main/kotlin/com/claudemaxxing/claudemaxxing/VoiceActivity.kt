@@ -13,12 +13,14 @@ import android.view.WindowManager
 /**
  * The headphones' press and hold: Android turns it into its voice command, which opens this. Invisible, over the lock
  * screen too, because Android gives the microphone only to an app with something on screen; it closes once CallService
- * holds it. What to listen to and where it goes is lib/dictate.dart's.
+ * holds it. What to listen to and where it goes is lib/dictate.dart's. With [WHATSAPP] (PcSpeaker: the headphones'
+ * volume up, set on a gesture of their own app) it goes to a WhatsApp chat, never to a session.
  */
 class VoiceActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private var asked = false
     private var sent = false
+    private val whatsApp get() = intent.getBooleanExtra(WHATSAPP, false)
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -46,10 +48,11 @@ class VoiceActivity : Activity() {
             // The app was closed: it opens, and asks for this once it is ready.
             // shortcut: with the phone locked it waits for the unlock, run the dictation without the app's engine if that bites.
             pending = true
+            pendingWhatsApp = whatsApp
             packageManager.getLaunchIntentForPackage(packageName)?.let { startActivity(it) }
             return finish()
         }
-        voice.invokeMethod("hold", null)
+        voice.invokeMethod("hold", if (whatsApp) "whatsapp" else null)
         waitForService(SystemClock.elapsedRealtime() + 5000)
     }
 
@@ -65,5 +68,7 @@ class VoiceActivity : Activity() {
 
     companion object {
         var pending = false
+        var pendingWhatsApp = false
+        const val WHATSAPP = "whatsapp"
     }
 }

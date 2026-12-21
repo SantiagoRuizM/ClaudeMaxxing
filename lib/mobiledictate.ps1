@@ -174,18 +174,22 @@ function Receive-MobileDictateProcess($Job) {
     $result
 }
 
-function Start-MobileDictation([string]$Text, [string]$Claude = (Resolve-ClaudePath)) {
+# -WhatsAppOnly: the headphones' WhatsApp gesture, so it never goes to a session.
+function Start-MobileDictation([string]$Text, [string]$Claude = (Resolve-ClaudePath), [switch]$WhatsAppOnly) {
     $Text = $Text.Trim()
     if (-not $Text -or $Text.Length -gt 6000) { return New-MobileAnswer 400 @{ error = 'empty or too long' } }
     if (-not $Claude) { return New-MobileAnswer 500 @{ error = (L 'No encuentro Claude Code en el PC.') } }
+    if ($WhatsAppOnly -and -not (Get-MobileWhatsAppScript)) { return New-MobileAnswer 400 @{ error = (Tx 'WhatsApp no est\u00e1 configurado en el PC.') } }
     foreach ($old in @($script:MobileDictations.Values | Where-Object { -not $_.Process -and ((Get-Date) - $_.At).TotalMinutes -gt 10 })) { $script:MobileDictations.Remove($old.Id) }
-    $targets = Get-MobileDictateTargets
+    $targets = if ($WhatsAppOnly) { @{ Sessions = @(); Folders = @() } } else { Get-MobileDictateTargets }
     $job = @{ Id = (New-RandomHex 8); At = (Get-Date); Text = $Text; State = 'routing'; Kind = ''; Name = ''; Message = ''; Body = ''; Process = $null
         Sessions = $targets.Sessions; Folders = $targets.Folders; WhatsApp = (Get-MobileWhatsAppScript) }
-    $kinds = if ($job.WhatsApp) { 'session', 'new', 'whatsapp' } else { 'session', 'new' }
+    $kinds = if ($WhatsAppOnly) { @('whatsapp') } elseif ($job.WhatsApp) { 'session', 'new', 'whatsapp' } else { 'session', 'new' }
     $schema = '{"type":"object","properties":{"kind":{"enum":["' + ($kinds -join '","') + '"]},"target":{"type":"string"},"text":{"type":"string"}},"required":["kind","target","text"]}'
     $arguments = '-p --model haiku --effort low --restricted --strict-mcp-config --tools "" --permission-mode dontAsk --output-format json --no-session-persistence --json-schema "{0}"' -f $schema.Replace('"', '\"')
-    Start-MobileDictateProcess $job $Claude $arguments (Format-MobileDictatePrompt $Text $job.Sessions $job.Folders ([bool]$job.WhatsApp)) 60
+    $prompt = Format-MobileDictatePrompt $Text $job.Sessions $job.Folders ([bool]$job.WhatsApp)
+    if ($WhatsAppOnly) { $prompt = "They used the WhatsApp gesture: the kind is ""whatsapp"".`n`n$prompt" }
+    Start-MobileDictateProcess $job $Claude $arguments $prompt 60
     $script:MobileDictations[$job.Id] = $job
     New-MobileAnswer 200 @{ id = $job.Id }
 }

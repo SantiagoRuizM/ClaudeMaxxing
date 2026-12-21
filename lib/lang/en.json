@@ -1522,6 +1522,7 @@
     "El archivo pesa más de 25 MB: ábrelo en el PC.": "The file is over 25 MB: open it on the PC.",
     "No encuentro Claude Code en el PC.": "I can't find Claude Code on the PC.",
     "Haiku no supo a quién mandarlo, y no envié nada.": "Haiku couldn't tell who to send it to, and I sent nothing.",
+    "WhatsApp no está configurado en el PC.": "WhatsApp is not set up on the PC.",
     "WhatsApp no respondió en el PC.": "WhatsApp didn't answer on the PC.",
     "Hay varios chats: {0}. Dilo otra vez con el nombre completo.": "There are several chats: {0}. Say it again with the full name.",
     "No encontré un chat de {0}.": "I found no chat called {0}.",
