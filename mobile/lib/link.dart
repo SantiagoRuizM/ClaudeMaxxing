@@ -140,6 +140,7 @@ class PcLink extends ChangeNotifier {
 
   Future<void> _ask(bool force) async {
     _next?.cancel();
+    final asked = DateTime.now();
     final edits = _edits;
     _troubleSince ??= DateTime.now();
     _evaluate();
@@ -168,7 +169,12 @@ class PcLink extends ChangeNotifier {
       _failed = true;
     }
     _evaluate();
-    final wait = _again ? const Duration(milliseconds: 300) : Duration(seconds: pollDelay(_failures, foreground: foreground));
+    var wait = _again ? const Duration(milliseconds: 300) : Duration(seconds: pollDelay(_failures, foreground: foreground));
+    // A try that took seconds to fail was already the wait: the PC is found soon after it is back.
+    if (_failed && !_again) {
+      wait -= DateTime.now().difference(asked);
+      if (wait < const Duration(seconds: 1)) wait = const Duration(seconds: 1);
+    }
     _again = false;
     _next = Timer(wait, poll);
   }

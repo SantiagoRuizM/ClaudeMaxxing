@@ -294,9 +294,7 @@ class _Title extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            if (status != null)
-              Text([[status.model, status.effort].where((p) => p.isNotEmpty).join(' '), status.run].where((p) => p.isNotEmpty).join(' · '),
-                  style: small, maxLines: 1, overflow: TextOverflow.ellipsis),
+            if (status != null && status.model.isNotEmpty) Text(status.model, style: small, maxLines: 1, overflow: TextOverflow.ellipsis),
           ]),
         ),
       ]),

@@ -230,23 +230,17 @@ List<({String text, bool bold, bool code})> inlineMarks(String line) {
   return out;
 }
 
-/// The session's status line under its name, from what the PC read off its statusline: where it runs (folder, branch
-/// with its worktree when it is in one, the environment on) and how it runs (model, effort apart, context, prompt
-/// cache, cost, time). Null when the PC sent none (no statusline block, or no reply yet).
-({String place, String model, String effort, String run})? statusParts(Object? status) {
+/// What fits under a session's name in its chat: where it works, and its model with the context used. The rest of its
+/// status line (environment, cache, cost, time) is in Detalles. Null when the PC sent none.
+({String place, String model})? statusParts(Object? status) {
   if (status is! Map) return null;
   String s(String k) => '${status[k] ?? ''}';
   final branch = s('branch').isEmpty ? '' : s('worktree').isEmpty ? s('branch') : '${s('branch')} (${s('worktree')})';
-  final place = [s('folder'), branch, if (s('env').isNotEmpty) '◆ ${s('env')}'].where((p) => p.isNotEmpty).join(' · ');
   final context = status['context'];
-  final cost = status['cost'];
-  final run = [
-    if (context is num) '${context.round()}%',
-    if (s('cache').isNotEmpty) s('cache'),
-    if (cost is num) '\$${cost.toStringAsFixed(2)}',
-    if (s('elapsed').isNotEmpty) s('elapsed'),
-  ].join(' · ');
-  return (place: place, model: s('model'), effort: s('effort'), run: run);
+  return (
+    place: [s('folder'), branch].where((p) => p.isNotEmpty).join(' · '),
+    model: ['${s('model')} ${s('effort')}'.trim(), if (context is num) '${context.round()}%'].where((p) => p.isNotEmpty).join(' · '),
+  );
 }
 
 /// The version of GitHub's latest [release] when it is newer than [current] and has the APK, else null.
