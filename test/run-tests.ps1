@@ -1933,6 +1933,16 @@ try {
 } finally {
     Remove-Item -LiteralPath $costDir -Recurse -Force -ErrorAction SilentlyContinue
 }
+# Ponytail's table goes over the built-in one: a model newer than the installed Ponytail keeps its price
+try {
+    $onlyInput = [long[]]@(1, 1000000, 0, 0, 0)
+    Assert-Equal 1 ([ClaudeMaxxing.Stats]::SetPrices('{"claude-test-x":[7,0,0,0,0],"bad":[1]}', 'test')) 'stats: Ponytail prices read, bad rows skipped'
+    Assert-Equal '7|4|2' ('{0}|{1}|{2}' -f [ClaudeMaxxing.Stats]::Price('claude-test-x', $onlyInput), [ClaudeMaxxing.Stats]::Price('claude-opus-5-6[1m]', $onlyInput), [ClaudeMaxxing.Stats]::Price('claude-sonnet-5-6', $onlyInput)) 'stats: Ponytail rows added, built-in 5.6 prices kept'
+} catch {
+    Assert-Equal '' $_.Exception.Message 'stats: Ponytail prices over the built-in ones'
+} finally {
+    try { [ClaudeMaxxing.Stats]::PriceSource = 'integrada' } catch { }
+}
 
 # --- Planear sesion (lib\judge.ps1): trials on disk, progress, verdict text, status of a dead worker
 . (Join-Path $TrayRoot 'lib\judge.ps1')

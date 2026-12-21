@@ -85,14 +85,15 @@ namespace ClaudeMaxxing
         static readonly Regex StartTimeRx = new Regex("\"startTime\":(\\d{12,})", RegexOptions.Compiled);
 
         // USD per million tokens: input, 5-minute cache write, 1-hour cache write, cache read, output.
-        // Copied from Ponytail's hooks/ponytail-band-import.js (prices checked 2026-10-17); SetPrices replaces
-        // it with the table of the installed Ponytail.
+        // Copied from Ponytail's hooks/ponytail-band-import.js (prices checked 2026-10-17; the 5.6 models from
+        // Anthropic's pricing on 2026-12-21); SetPrices lays the installed Ponytail's table over it.
         static Dictionary<string, double[]> prices = DefaultPrices();
         static Dictionary<string, double[]> DefaultPrices()
         {
             var opus = new double[] { 5, 6.25, 10, 0.5, 25 };
             return new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase) {
                 { "claude-fable-5-1", new double[] { 10, 12.5, 20, 0.25, 50 } }, { "claude-fable-5", new double[] { 10, 12.5, 20, 1, 50 } },
+                { "claude-opus-5-6", new double[] { 4, 5, 8, 0.2, 20 } }, { "claude-sonnet-5-6", new double[] { 2, 2.5, 4, 0.1, 10 } },
                 { "claude-opus-5-5", new double[] { 4, 5, 8, 0.2, 20 } }, { "claude-opus-5", opus }, { "claude-opus-4-8", opus },
                 { "claude-opus-4-7", opus }, { "claude-opus-4-6", opus }, { "claude-opus-4-5", opus },
                 { "claude-sonnet-5-5", new double[] { 2, 2.5, 4, 0.1, 10 } }, { "claude-sonnet-5", new double[] { 2, 2.5, 4, 0.2, 10 } },
@@ -102,23 +103,26 @@ namespace ClaudeMaxxing
         }
         public static string PriceSource = "integrada";
 
-        // A JSON object { "model": [5 numbers] } (from Ponytail) replaces the built-in table; returns the models read.
+        // A JSON object { "model": [5 numbers] } (from Ponytail) overrides the built-in rows it names and keeps the
+        // rest, so a model newer than the installed Ponytail still has a price; returns the models read.
         public static int SetPrices(string json, string source)
         {
             try
             {
                 var raw = NewSerializer().Deserialize<Dictionary<string, object>>(json);
-                var table = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase);
+                var table = DefaultPrices();
+                int read = 0;
                 foreach (var pair in raw)
                 {
                     var list = pair.Value as System.Collections.ArrayList;
                     if (list == null || list.Count != 5) continue;
                     table[pair.Key] = list.Cast<object>().Select(v => Convert.ToDouble(v, CultureInfo.InvariantCulture)).ToArray();
+                    read++;
                 }
-                if (table.Count == 0) return 0;
+                if (read == 0) return 0;
                 prices = table;
                 PriceSource = source;
-                return table.Count;
+                return read;
             }
             catch { return 0; }
         }
