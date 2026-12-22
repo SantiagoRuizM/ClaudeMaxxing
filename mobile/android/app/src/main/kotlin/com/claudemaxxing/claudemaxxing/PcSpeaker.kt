@@ -24,7 +24,7 @@ import java.nio.ByteBuffer
  * back where the PC is, not where it stopped (LiveEdge). Writes never block: when the track is full the sound is
  * too far behind, so what it holds plays out and it comes back the same way.
  * While it exists, the headphones' buttons (play/pause, next, previous) go to [onButton] as the PC's action ids, and
- * their volume down lowers the music to a quarter or gives it back.
+ * their volume down lowers the music to an eighth or gives it back.
  */
 class PcSpeaker(private val context: Context, private val rate: Int, private val onButton: (String) -> Unit) {
     private val track: AudioTrack = AudioTrack.Builder()
@@ -84,7 +84,7 @@ class PcSpeaker(private val context: Context, private val rate: Int, private val
             if (before - now !in 1..maxOf(1, keys.maxVolume / 7) || SystemClock.elapsedRealtime() - oursAt < 500 || CallService.instance != null) return
             volume { audio.setStreamVolume(AudioManager.STREAM_MUSIC, before, 0) }
             low = !low
-            track.setVolume(if (low) 0.25f else 1f)
+            track.setVolume(if (low) 0.12f else 1f)
             Log.i("PcSpeaker", "headphones' volume down: ${if (low) "low" else "back"}")
         }
     }
