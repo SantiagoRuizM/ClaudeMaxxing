@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'chat_style.dart';
 import 'home.dart';
+import 'home_widgets.dart';
 import 'notify.dart';
 import 'pair_screen.dart';
 import 'store.dart';
@@ -15,6 +16,13 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await loadChatStyle();
   runApp(const ClaudeMaxxingApp());
+}
+
+/// Widgets.kt runs this, instead of main and with nothing on screen, for a widget's news or button.
+@pragma('vm:entry-point')
+Future<void> widgetMain(List<String> args) {
+  WidgetsFlutterBinding.ensureInitialized();
+  return HomeWidgets.instance.alone(args.first);
 }
 
 // Claude's orange, the accent of the PC window too.
@@ -117,6 +125,7 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
     }
     final pcs = [...?_pcs?.where((p) => p != pc)];
     await savePcs(pcs);
+    await HomeWidgets.instance.clear();
     setState(() {
       _pcs = pcs;
       _current = 0;

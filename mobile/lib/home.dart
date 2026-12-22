@@ -17,6 +17,7 @@ import 'chat_style.dart';
 import 'dictate.dart';
 import 'eggs.dart';
 import 'files.dart';
+import 'home_widgets.dart';
 import 'items.dart';
 import 'listen.dart';
 import 'logic.dart';
@@ -53,6 +54,7 @@ class _HomePagerState extends State<HomePager> {
   void initState() {
     super.initState();
     unawaited(Dictation.instance.attach(() => _api));
+    unawaited(HomeWidgets.instance.attach(() => _api, _openFromWidget));
     unawaited(readSetting(_ringKey).then((v) {
       if (mounted) setState(() => _alert = v == 'true' ? 'ring' : v == 'speak' ? 'speak' : 'off'); // 'true': before 'speak'
     }));
@@ -87,6 +89,7 @@ class _HomePagerState extends State<HomePager> {
     SessionNotification.instance.stop();
     VoiceStore.instance.onNew = null;
     Dictation.instance.detach();
+    HomeWidgets.instance.detach();
     PcListener.instance.onEnd = null;
     PcListener.instance.onChange = null;
     unawaited(PcListener.instance.stop());
@@ -118,6 +121,27 @@ class _HomePagerState extends State<HomePager> {
       messenger.showSnackBar(SnackBar(content: Text('${S.listenEnded} $e')));
     }
     if (mounted) setState(() {});
+  }
+
+  /// A widget's tap: Escuchar el PC, the folders for a new session, or a session's page.
+  Future<void> _openFromWidget(String what) async {
+    if (what == 'listen') {
+      if (!PcListener.instance.active) await _toggleListen();
+      return;
+    }
+    if (_state == null) {
+      await _refresh();
+      await WidgetsBinding.instance.endOfFrame; // the pages are drawn once there is a state
+    }
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    if (what == 'new') {
+      final item = _state?['newSession'] as Map<String, dynamic>?;
+      if (item != null) await NewSessionButton(api: _api, item: item)._pick(context);
+      return;
+    }
+    final i = _sessions.indexWhere((s) => '${s['id']}' == what);
+    if (i >= 0 && _pages.hasClients) _pages.jumpToPage(i + 1);
   }
 
   Future<void> _toggleRing() async {
@@ -180,6 +204,7 @@ class _HomePagerState extends State<HomePager> {
         _page = page;
       });
       SessionNotification.instance.update(api, _sessions);
+      unawaited(HomeWidgets.instance.feed(api, state, VoiceStore.instance.notes.value.lastOrNull?.toJson()));
       // The voice notes are saved on the phone as soon as the PC has them, whichever page is open. A session is closed
       // (and its notes deleted) when two answers in a row lack it: the PC lists none if it can't read its file once.
       if (!first) unawaited(VoiceStore.instance.sync(api, {...before, ...after}));
@@ -193,6 +218,7 @@ class _HomePagerState extends State<HomePager> {
         return;
       }
       setState(() => _error = e.message);
+      unawaited(HomeWidgets.instance.offline());
     }
   }
 

@@ -20,6 +20,7 @@ private const val APK_URL = "https://github.com/SantiagoRuizM/ClaudeMaxxing/rele
 class MainActivity : FlutterActivity() {
     private var pending: Pair<MethodCall, MethodChannel.Result>? = null
     private var listening: PcSpeaker? = null
+    private var toOpen: String? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -90,6 +91,9 @@ class MainActivity : FlutterActivity() {
                 VoiceActivity.pending = false
             }
         }
+        // The home screen widgets (Widgets.kt, lib/home_widgets.dart): the app asks "pending" for the tap that opened it.
+        toOpen = tapped(intent)
+        widgets = Widgets.channel(applicationContext, flutterEngine) { toOpen.also { toOpen = null } }
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "claudemaxxing/call")
         CallService.channel = channel
         channel.setMethodCallHandler { call, result ->
@@ -105,6 +109,15 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+    }
+
+    /** Where a widget's tap goes. Not when Recents brings the app back with the tap that once opened it. */
+    private fun tapped(intent: Intent) =
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) null else intent.getStringExtra(Widgets.OPEN)?.ifEmpty { null }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        tapped(intent)?.let { widgets?.invokeMethod("open", it) }
     }
 
     private fun start(call: MethodCall, result: MethodChannel.Result) {
@@ -155,11 +168,14 @@ class MainActivity : FlutterActivity() {
         stopService(Intent(this, CallService::class.java))
         CallService.channel = null
         voice = null
+        widgets = null
         super.onDestroy()
     }
 
     companion object {
         var voice: MethodChannel? = null
+            private set
+        var widgets: MethodChannel? = null
             private set
         private const val MIC_REQUEST = 4783
     }

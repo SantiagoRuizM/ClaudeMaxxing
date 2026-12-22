@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The home screen widgets; the app's own texts are in lib/strings.dart. sample_: only in the widget picker. -->
+<resources>
+    <string name="widget_plan">Claude plan</string>
+    <string name="widget_plan_help">The 5-hour session and the week: how much is used and when they renew.</string>
+    <string name="widget_ring">5-hour session</string>
+    <string name="widget_ring_help">How much of the 5-hour session is used, in a ring.</string>
+    <string name="widget_sessions">Open sessions</string>
+    <string name="widget_sessions_help">The Claude Code sessions open on the PC and what each one is doing. Tap one to open it.</string>
+    <string name="widget_said">Last thing said</string>
+    <string name="widget_said_help">The last thing an agent said out loud on the PC.</string>
+    <string name="widget_music">PC music</string>
+    <string name="widget_music_help">What plays on the PC, with its controls.</string>
+    <string name="widget_actions">Shortcuts</string>
+    <string name="widget_actions_help">Talk to your agents, open a session, listen to the PC or darken its screen.</string>
+    <string name="widget_talk">Talk</string>
+    <string name="widget_talk_help">Say something and the PC sends it to the right session.</string>
+    <string name="widget_week">Week</string>
+    <string name="widget_none">No session open on the PC.</string>
+    <string name="widget_said_none">No agent has spoken yet.</string>
+    <string name="widget_no_song">Nothing playing</string>
+    <string name="widget_previous">Previous</string>
+    <string name="widget_play">Play or pause</string>
+    <string name="widget_next">Next</string>
+    <string name="widget_mute">Mute the PC, or not</string>
+    <string name="widget_new">New</string>
+    <string name="widget_listen">Listen</string>
+    <string name="widget_dark">Screen</string>
+    <string name="widget_refresh">Refresh</string>
+    <string name="widget_offline">Offline · %1$s</string>
+    <string name="widget_pair">Open ClaudeMaxxing and add your PC.</string>
+    <string name="widget_sample_reset">Renews in 2 h 10 min</string>
+    <string name="widget_sample_state">working</string>
+    <string name="widget_sample_said">The tests pass. Shall I push it?</string>
+</resources>

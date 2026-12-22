@@ -4,6 +4,7 @@ ClaudeMaxxing follows [Semantic Versioning](https://semver.org): a new **major**
 
 ## Unreleased
 
+- **Home screen widgets on the phone**: the app comes with seven, in the phone's own colors (Android 12 and later take them from the wallpaper, light or dark): the plan's bars, the 5-hour session as a ring, the open sessions (tap one to open it), the last thing an agent said, the PC's music with its buttons, shortcuts (talk, new session, listen to the PC, darken its screen) and a talk button. They work with the app closed.
 - **The phone deletes the voice notes of closed sessions**: it kept every one forever, over a thousand after a few weeks. Now each stays while its session is open, and for an hour after it was said. The first time the updated app connects, it clears the ones piled up.
 - **Opus 5.6 and Sonnet 5.6 have a cost**: Usage and the forecast price sessions on the new models, even while the installed Ponytail's price table doesn't list them yet; its rows now add to the built-in ones instead of replacing them all.
 - **Listening to the PC comes back where the PC is**: after a network cut, the phone skips the sound that got held up instead of playing it late and in pieces, as if sped up.

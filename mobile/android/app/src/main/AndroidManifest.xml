@@ -62,6 +62,91 @@
                 <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
         </activity>
+        <!-- The home screen widgets (Widgets.kt). -->
+        <receiver
+            android:name=".PlanWidget"
+            android:exported="false"
+            android:label="@string/widget_plan">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_plan"/>
+        </receiver>
+        <receiver
+            android:name=".RingWidget"
+            android:exported="false"
+            android:label="@string/widget_ring">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_ring"/>
+        </receiver>
+        <receiver
+            android:name=".SessionsWidget"
+            android:exported="false"
+            android:label="@string/widget_sessions">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_sessions"/>
+        </receiver>
+        <receiver
+            android:name=".SaidWidget"
+            android:exported="false"
+            android:label="@string/widget_said">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_said"/>
+        </receiver>
+        <receiver
+            android:name=".MusicWidget"
+            android:exported="false"
+            android:label="@string/widget_music">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_music"/>
+        </receiver>
+        <receiver
+            android:name=".ActionsWidget"
+            android:exported="false"
+            android:label="@string/widget_actions">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_actions"/>
+        </receiver>
+        <receiver
+            android:name=".TalkWidget"
+            android:exported="false"
+            android:label="@string/widget_talk">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_talk"/>
+        </receiver>
+        <receiver
+            android:name=".WidgetAction"
+            android:exported="false"/>
+        <service
+            android:name=".WidgetRows"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS"/>
         <!-- The PC's files (files.dart), from the cache to the app that opens them. -->
         <provider
             android:name=".PcFileProvider"

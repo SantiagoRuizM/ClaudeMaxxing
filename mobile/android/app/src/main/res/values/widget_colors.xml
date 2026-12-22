@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 6 to 11 have no palette of their own: Claude's orange. -->
+<resources>
+    <color name="widget_bg">#FFEDE7</color>
+    <color name="widget_text">#231917</color>
+    <color name="widget_muted">#53433F</color>
+    <color name="widget_primary">#8F4C35</color>
+    <color name="widget_on_primary">#FFFFFF</color>
+    <color name="widget_tonal">#E7BDB1</color>
+    <color name="widget_thinking">#FFB59F</color>
+    <color name="widget_speaking">#D9C68D</color>
+</resources>
