@@ -1,6 +1,6 @@
 // What the sessions' voice said, kept on the phone like WhatsApp voice notes: the PC keeps only its last 100
 // (lib\mobile.ps1, /voices and /voice), so every new one is downloaded as soon as the app sees it and stays here,
-// in the app's own folder, one per PC, to be played whenever, even after its session closed.
+// in the app's own folder, one per PC, until its session closes.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -58,6 +58,7 @@ class VoiceStore {
     final key = pc.pin.substring(0, 16);
     if (key == _pc) return;
     _pc = key;
+    _dir = null; // a save still under way must not write this PC's empty list over the other's
     notes.value = [];
     _cursor = '';
     final dir = Directory('${(await getApplicationDocumentsDirectory()).path}/voices/$key');
@@ -86,18 +87,26 @@ class VoiceStore {
     await File('${dir.path}/cursor.txt').writeAsString(_cursor);
   }
 
-  /// Downloads what the PC said since the last note kept here. One at a time, in order: a failure leaves the rest
-  /// for the next try.
-  Future<void> sync(Api api) async {
+  /// Drops the notes of the sessions not in [open] and downloads what the PC said since the last note seen here. One
+  /// at a time, in order: a failure leaves the rest for the next try.
+  Future<void> sync(Api api, Set<String> open) async {
     final dir = _dir;
     if (_syncing || dir == null || _pc != api.pc.pin.substring(0, 16)) return;
     _syncing = true;
     final probe = AudioPlayer();
     try {
+      final playing = VoicePlayer.instance.current.value;
+      final now = DateTime.now();
+      await _remove({for (final n in notes.value) if (n.id != playing && !keepsNote(n.session, n.at, open, now)) n});
       final remote = ((await api.voices(_cursor))['voices'] as List? ?? []).cast<Map<String, dynamic>>();
       for (final v in remote) {
+        if (_dir != dir) return; // another PC was picked meanwhile: the cursor is now its own
         final id = '${v['id']}';
         if (id.compareTo(_cursor) <= 0 || notes.value.any((n) => n.id == id)) continue;
+        if (!keepsNote('${v['session'] ?? ''}', '${v['at'] ?? ''}', open, now)) {
+          _cursor = id;
+          continue;
+        }
         final answer = await api.voice(id);
         if (_dir != dir) return; // another PC was picked meanwhile
         final file = File('${dir.path}/$id.mp3');
@@ -131,13 +140,21 @@ class VoiceStore {
 
   Future<void> delete(VoiceNote note) async {
     if (VoicePlayer.instance.current.value == note.id) await VoicePlayer.instance.stop();
-    notes.value = notes.value.where((n) => n.id != note.id).toList();
-    await _save();
-    try {
-      await File(note.file).delete();
-    } on Object {
-      // Already gone.
+    await _remove({note});
+  }
+
+  /// The files first: if the app dies halfway, the index still lists the ones left and the next sync takes them.
+  Future<void> _remove(Set<VoiceNote> gone) async {
+    if (gone.isEmpty) return;
+    notes.value = notes.value.where((n) => !gone.contains(n)).toList();
+    for (final note in gone) {
+      try {
+        await File(note.file).delete();
+      } on Object {
+        // Already gone.
+      }
     }
+    await _save();
   }
 }
 
@@ -222,6 +239,14 @@ class VoicePlayer {
 bool isFresh(String at, DateTime now) {
   final t = DateTime.tryParse(at);
   return t != null && now.difference(t).inSeconds.abs() < 120;
+}
+
+/// A note stays while its session is open on the PC. The hour after it was said is for the sessions the PC does not list
+/// (not opened from its menu) and for the notes still waiting their turn to play.
+bool keepsNote(String session, String at, Set<String> open, DateTime now) {
+  if (open.contains(session)) return true;
+  final t = DateTime.tryParse(at);
+  return t != null && now.difference(t).inMinutes < 60;
 }
 
 String clockLabel(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';

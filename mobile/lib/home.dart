@@ -162,6 +162,7 @@ class _HomePagerState extends State<HomePager> {
       final before = _sessions.map((s) => '${s['id']}').toList();
       final after = (state['sessions'] as List? ?? []).map((s) => '${(s as Map)['id']}').toList();
       final page = pageAfterChange(before, after, _page);
+      final first = _state == null;
       if (_ring && _state != null && !Call.instance.active && !Dictation.instance.active) {
         final was = {for (final s in _sessions) '${s['id']}': '${s['state']}'};
         for (final s in (state['sessions'] as List? ?? []).cast<Map>()) {
@@ -179,8 +180,9 @@ class _HomePagerState extends State<HomePager> {
         _page = page;
       });
       SessionNotification.instance.update(api, _sessions);
-      // The voice notes are saved on the phone as soon as the PC has them, whichever page is open.
-      unawaited(VoiceStore.instance.sync(api));
+      // The voice notes are saved on the phone as soon as the PC has them, whichever page is open. A session is closed
+      // (and its notes deleted) when two answers in a row lack it: the PC lists none if it can't read its file once.
+      if (!first) unawaited(VoiceStore.instance.sync(api, {...before, ...after}));
       if (_pages.hasClients && _pages.page?.round() != page) _pages.jumpToPage(page);
     } on ApiError catch (e) {
       if (!mounted || api != _api) return;
