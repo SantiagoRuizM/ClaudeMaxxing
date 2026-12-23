@@ -123,24 +123,15 @@ class _HomePagerState extends State<HomePager> {
     if (mounted) setState(() {});
   }
 
-  /// A widget's tap: Escuchar el PC, the folders for a new session, or a session's page.
-  Future<void> _openFromWidget(String what) async {
-    if (what == 'listen') {
-      if (!PcListener.instance.active) await _toggleListen();
-      return;
-    }
+  /// A session tapped in a widget: its page.
+  Future<void> _openFromWidget(String session) async {
     if (_state == null) {
       await _refresh();
       await WidgetsBinding.instance.endOfFrame; // the pages are drawn once there is a state
     }
     if (!mounted) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
-    if (what == 'new') {
-      final item = _state?['newSession'] as Map<String, dynamic>?;
-      if (item != null) await NewSessionButton(api: _api, item: item)._pick(context);
-      return;
-    }
-    final i = _sessions.indexWhere((s) => '${s['id']}' == what);
+    final i = _sessions.indexWhere((s) => '${s['id']}' == session);
     if (i >= 0 && _pages.hasClients) _pages.jumpToPage(i + 1);
   }
 
@@ -204,7 +195,7 @@ class _HomePagerState extends State<HomePager> {
         _page = page;
       });
       SessionNotification.instance.update(api, _sessions);
-      unawaited(HomeWidgets.instance.feed(api, state, VoiceStore.instance.notes.value.lastOrNull?.toJson()));
+      unawaited(HomeWidgets.instance.feed(api, state));
       // The voice notes are saved on the phone as soon as the PC has them, whichever page is open. A session is closed
       // (and its notes deleted) when two answers in a row lack it: the PC lists none if it can't read its file once.
       if (!first) unawaited(VoiceStore.instance.sync(api, {...before, ...after}));

@@ -18,11 +18,11 @@ Future<void> main() async {
   runApp(const ClaudeMaxxingApp());
 }
 
-/// Widgets.kt runs this, instead of main and with nothing on screen, for a widget's news or button.
+/// Widgets.kt runs this, instead of main and with nothing on screen, for the widgets' news.
 @pragma('vm:entry-point')
-Future<void> widgetMain(List<String> args) {
+Future<void> widgetMain() {
   WidgetsFlutterBinding.ensureInitialized();
-  return HomeWidgets.instance.alone(args.first);
+  return HomeWidgets.instance.alone();
 }
 
 // Claude's orange, the accent of the PC window too.

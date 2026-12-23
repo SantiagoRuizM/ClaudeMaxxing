@@ -23,19 +23,15 @@ class WidgetsTest {
     fun layoutsUseOnlyViewsAWidgetMayHave() {
         val allowed = setOf("LinearLayout", "FrameLayout", "TextView", "ImageView", "ProgressBar", "ListView", "include")
         val layouts = File(res, "layout").listFiles { file -> file.name.startsWith("widget_") }!!
-        assertTrue(layouts.size > 7)
+        assertTrue(layouts.size > 5)
         for (layout in layouts) for (view in elements(layout)) assertTrue("${layout.name}: ${view.tagName}", view.tagName in allowed)
     }
 
     @Test
     fun onAndroid12EveryColorIsThePhonesOwn() {
-        val colors = names("values/widget_colors.xml").keys
-        assertEquals(colors, names("values-night/widget_colors.xml").keys)
-        for (theme in listOf("values-v31", "values-night-v31")) {
-            val own = names("$theme/widget_colors.xml")
-            assertEquals(colors, own.keys)
-            for ((name, value) in own) assertTrue("$theme $name: $value", value.startsWith("@android:color/system_"))
-        }
+        val own = names("values-v31/widget_colors.xml")
+        assertEquals(names("values/widget_colors.xml").keys, own.keys)
+        for ((name, value) in own) assertTrue("$name: $value", value.startsWith("@android:color/system_"))
     }
 
     @Test

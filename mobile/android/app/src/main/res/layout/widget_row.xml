@@ -23,6 +23,7 @@
         android:orientation="vertical">
         <TextView
             android:id="@+id/widget_row_name"
+            style="@style/WidgetText"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:ellipsize="end"
@@ -33,6 +34,7 @@
             android:textSize="14sp"/>
         <TextView
             android:id="@+id/widget_row_folder"
+            style="@style/WidgetText"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:ellipsize="end"
@@ -43,6 +45,7 @@
     </LinearLayout>
     <TextView
         android:id="@+id/widget_row_state"
+        style="@style/WidgetText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:background="@drawable/widget_chip_thinking"

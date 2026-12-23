@@ -163,6 +163,5 @@ class S {
   static String callRefused(String why) => t('No se envió. $why', 'Not sent. $why');
   static String get refresh => t('Actualizar', 'Refresh');
   static String get openWith => t('Abrir con…', 'Open with…');
-  static String get widgetNoPc => t('Abre ClaudeMaxxing y agrega tu PC.', 'Open ClaudeMaxxing and add your PC.');
   static String get noAppForFile => t('Ninguna app del celular abre este archivo.', 'No app on the phone opens this file.');
 }

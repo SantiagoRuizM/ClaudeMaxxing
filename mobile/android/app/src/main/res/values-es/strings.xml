@@ -1,35 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The home screen widgets. -->
 <resources>
-    <string name="widget_plan">Plan de Claude</string>
-    <string name="widget_plan_help">La sesión de 5 horas y la semana: cuánto llevas y cuándo se renuevan.</string>
-    <string name="widget_ring">Sesión de 5 h</string>
-    <string name="widget_ring_help">Cuánto llevas de la sesión de 5 horas, en un anillo.</string>
+    <string name="widget_ring">Sesión y semana</string>
+    <string name="widget_ring_help">Cuánto llevas de la sesión de 5 horas, en un anillo, y de la semana, en uno pequeño al lado.</string>
+    <string name="widget_session">Sesión de 5 h</string>
+    <string name="widget_week">Semana</string>
     <string name="widget_sessions">Sesiones abiertas</string>
     <string name="widget_sessions_help">Las sesiones de Claude Code abiertas en el PC y qué hace cada una. Toca una para abrirla.</string>
-    <string name="widget_said">Lo último que dijeron</string>
-    <string name="widget_said_help">Lo último que un agente dijo en voz alta en el PC.</string>
-    <string name="widget_music">Música del PC</string>
-    <string name="widget_music_help">Lo que suena en el PC, con sus controles.</string>
-    <string name="widget_actions">Accesos rápidos</string>
-    <string name="widget_actions_help">Háblales a tus agentes, abre una sesión, escucha el PC u oscurece su pantalla.</string>
-    <string name="widget_talk">Hablar</string>
-    <string name="widget_talk_help">Di algo y el PC lo manda a la sesión correcta.</string>
-    <string name="widget_week">Semana</string>
     <string name="widget_none">Ninguna sesión abierta en el PC.</string>
-    <string name="widget_said_none">Ningún agente ha hablado todavía.</string>
-    <string name="widget_no_song">No suena nada</string>
-    <string name="widget_previous">Anterior</string>
-    <string name="widget_play">Pausar o seguir</string>
-    <string name="widget_next">Siguiente</string>
-    <string name="widget_mute">Silenciar el PC o no</string>
-    <string name="widget_new">Nueva</string>
-    <string name="widget_listen">Escuchar</string>
-    <string name="widget_dark">Pantalla</string>
     <string name="widget_refresh">Actualizar</string>
     <string name="widget_offline">Sin conexión · %1$s</string>
     <string name="widget_pair">Abre ClaudeMaxxing y agrega tu PC.</string>
-    <string name="widget_sample_reset">Se renueva en 2 h 10 min</string>
+    <string name="widget_sample_reset">Se renueva en 2h 10m</string>
+    <string name="widget_sample_week">Se renueva en 3d 4h</string>
     <string name="widget_sample_state">trabajando</string>
-    <string name="widget_sample_said">Las pruebas pasan. ¿Lo subo?</string>
 </resources>
