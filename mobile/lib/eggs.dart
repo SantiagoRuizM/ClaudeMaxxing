@@ -1,8 +1,10 @@
 ﻿import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'api.dart';
 import 'items.dart';
@@ -57,6 +59,9 @@ class EggCache {
 
   static String? symbolOf(String pin) => _symbols[pin];
 
+  /// In the phone's cache folder; Widgets.kt reads it too.
+  static String fileName(String symbol, String color) => 'egg-$symbol-${color.replaceAll('#', '')}.json';
+
   /// The symbol the PC says it has now (`/state`), changed there or from a phone.
   static void use(String pin, String symbol) {
     if (_symbols[pin] == symbol) return;
@@ -70,12 +75,73 @@ class EggCache {
     final key = (api.pc.pin, color, symbol);
     return _frames.putIfAbsent(key, () async {
       try {
-        return EggFrames.fromJson(await api.eggs(color, symbol));
+        return await _load(api, color, symbol ?? _symbols[api.pc.pin]);
       } catch (_) {
         _frames.remove(key);
         rethrow;
       }
     });
+  }
+
+  /// Kept on the phone (some 200 KB each), so the app opens with them drawn; asked again after a week, in case the PC
+  /// draws them another way.
+  static Future<EggFrames> _load(Api api, String color, String? symbol) async {
+    File? file;
+    try {
+      if (symbol != null) file = File('${(await getTemporaryDirectory()).path}/${fileName(symbol, color)}');
+    } on Object {
+      // Nowhere to keep it.
+    }
+    EggFrames? kept;
+    if (file != null && file.existsSync()) {
+      try {
+        kept = EggFrames.fromJson(jsonDecode(file.readAsStringSync()) as Map<String, dynamic>);
+        if (DateTime.now().difference(file.lastModifiedSync()) < const Duration(days: 7)) return kept;
+      } on Object {
+        // Cut short while it was written: asked for again.
+      }
+    }
+    try {
+      final now = await api.eggs(color, symbol);
+      final frames = EggFrames.fromJson(now);
+      try {
+        file?.writeAsStringSync(jsonEncode(now));
+      } on Object {
+        // No room.
+      }
+      return frames;
+    } on ApiError {
+      if (kept != null) return kept;
+      rethrow;
+    }
+  }
+}
+
+/// One clock for every icon moving: they all change in the same frame, and it stops when none moves.
+class _Beat extends ChangeNotifier {
+  static final _all = <Duration, _Beat>{};
+  static _Beat every(Duration interval) => _all.putIfAbsent(interval, () => _Beat(interval));
+
+  _Beat(this._interval);
+  final Duration _interval;
+  Timer? _timer;
+  int tick = 0;
+
+  @override
+  void addListener(VoidCallback listener) {
+    super.addListener(listener);
+    _timer ??= Timer.periodic(_interval, (_) {
+      tick++;
+      notifyListeners();
+    });
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    if (hasListeners) return;
+    _timer?.cancel();
+    _timer = null;
   }
 }
 
@@ -100,15 +166,23 @@ class Egg extends StatefulWidget {
 
 class _EggState extends State<Egg> {
   EggFrames? _frames;
-  Timer? _timer;
-  int _tick = 0;
+  _Beat? _beat;
   bool _loading = false;
+  bool _onScreen = true;
 
   @override
   void initState() {
     super.initState();
     EggCache.changes.addListener(_symbolChanged);
     _load();
+  }
+
+  // Still in a tab or a page that is not in front.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _onScreen = TickerMode.of(context);
+    _sync();
   }
 
   // The one before must not stay on screen while the new one arrives.
@@ -157,25 +231,28 @@ class _EggState extends State<Egg> {
   }
 
   void _sync() {
-    _timer?.cancel();
-    _tick = 0;
     final frames = _frames;
-    if (frames != null && widget.state != 'idle') {
-      _timer = Timer.periodic(frames.interval, (_) => setState(() => _tick++));
-    }
+    final beat = frames != null && _onScreen && widget.state != 'idle' ? _Beat.every(frames.interval) : null;
+    if (beat == _beat) return;
+    _beat?.removeListener(_move);
+    _beat = beat;
+    beat?.addListener(_move);
   }
+
+  void _move() => setState(() {});
 
   @override
   void dispose() {
     EggCache.changes.removeListener(_symbolChanged);
-    _timer?.cancel();
+    _beat?.removeListener(_move);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final frames = _frames;
-    return SizedBox.square(
+    // Its own layer: it moves without the list around it being painted again.
+    return RepaintBoundary(child: SizedBox.square(
       dimension: widget.size,
       child: frames == null
           ? Center(
@@ -185,7 +262,7 @@ class _EggState extends State<Egg> {
                     hexColor(widget.color) ?? Theme.of(context).colorScheme.primary,
               ),
             )
-          : Image(image: frames.imageAt(widget.state, _tick), gaplessPlayback: true),
-    );
+          : Image(image: frames.imageAt(widget.state, _beat?.tick ?? 0), gaplessPlayback: true),
+    ));
   }
 }

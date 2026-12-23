@@ -65,6 +65,18 @@ void main() {
     final seen = <String>[];
     server.listen((request) {
       seen.add(request.uri.path);
+      if (request.uri.path == '/prompt') {
+        request.response.detachSocket(writeHeaders: false).then((s) => s.destroy());
+        return;
+      }
+      if (request.uri.path == '/section') return; // hangs
+      if (request.uri.path == '/upload') {
+        Future<void>.delayed(const Duration(milliseconds: 900)).then((_) => request.drain<void>()).then((_) {
+          request.response.write('{}');
+          request.response.close();
+        });
+        return;
+      }
       request.response.write('{"token":"t"}');
       request.response.close();
     }, onError: (_) {}); // a refused handshake
@@ -95,6 +107,22 @@ void main() {
     final (server, seen) = await serve(['pc'], 'pc');
     await apiFor(server, 'pc').state();
     expect(seen, ['/state']);
+  });
+
+  test('a message cut after it left is not sent again: the PC may have it', () async {
+    final (server, seen) = await serve(['pc'], 'pc');
+    await expectLater(apiFor(server, 'pc').prompt('s', 'hola'), throwsA(isA<ApiError>()));
+    expect(seen, ['/prompt']);
+  });
+
+  test('an answer that never comes does not cut the file on its way', () async {
+    final (server, seen) = await serve(['pc'], 'pc');
+    final api = apiFor(server, 'pc');
+    addTearDown(api.disconnect);
+    final upload = api.upload('s', 'a.bin', List.filled(200000, 7), '');
+    await expectLater(api.call('GET', '/section', answerWithin: const Duration(milliseconds: 300)), throwsA(isA<ApiError>()));
+    await upload;
+    expect(seen.where((p) => p == '/upload'), hasLength(1));
   });
 
   final refused = <String, (List<String>, String, String)>{

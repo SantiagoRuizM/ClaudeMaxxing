@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The home screen widgets; the app's own texts are in lib/strings.dart. sample_: only in the widget picker. -->
+<resources>
+    <string name="widget_ring">Session and week</string>
+    <string name="widget_ring_help">How much of the 5-hour session is used, in a ring, and of the week, in a small one beside it.</string>
+    <string name="widget_session">5-hour session</string>
+    <string name="widget_week">Week</string>
+    <string name="widget_sessions">Sessions</string>
+    <string name="widget_sessions_help">The Claude Code sessions open on the PC and what each one is doing. Tap one to open it.</string>
+    <string name="widget_none">No session open</string>
+    <string name="widget_refresh">Refresh</string>
+    <string name="widget_offline">Offline · %1$s</string>
+    <string name="widget_pair">Open ClaudeMaxxing and add your PC.</string>
+    <string name="widget_sample_reset">Renews in 2h 10m</string>
+    <string name="widget_sample_week">Renews in 3d 4h</string>
+    <string name="widget_sample_state">Working</string>
+</resources>

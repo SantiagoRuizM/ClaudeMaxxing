@@ -2271,6 +2271,14 @@ try {
         Assert-Equal $firstId (Get-MobileCurrentSessionId $firstId) 'mobile: no turn yet, the id the window was opened with'
         Write-JsonFile (Join-Path $mobileRoot "turn-$firstId") ([pscustomobject]@{ transcript = "C:\p\$clearedId.jsonl" })
         Assert-Equal $clearedId (Get-MobileCurrentSessionId $firstId) 'mobile: after /clear, the current conversation of the window'
+        $cachedFile = Join-Path $VoiceStateDir 'cached.json'
+        [IO.File]::WriteAllText($cachedFile, '{"a":1}')
+        $firstRead = Read-MobileJson $cachedFile
+        Assert-Equal $true ([object]::ReferenceEquals($firstRead, (Read-MobileJson $cachedFile))) 'mobile: an unchanged file is not parsed again'
+        [IO.File]::WriteAllText($cachedFile, '{"a":25}')
+        Assert-Equal 25 (Read-MobileJson $cachedFile).a 'mobile: a changed one is'
+        Remove-Item -LiteralPath $cachedFile
+        Assert-Equal $null (Read-MobileJson $cachedFile) 'mobile: a deleted one is gone'
     } finally { $VoiceStateDir = $savedVoiceStateDir }
     Assert-Equal 'cmx://pair?h=192.168.1.5,100.64.0.9&p=47830&f=ab&c=cd&n=MY%20PC' (Format-MobilePairUri @('192.168.1.5', '100.64.0.9') 47830 'ab' 'cd' 'MY PC') 'mobile: the pairing URI the QR carries'
 
@@ -2352,6 +2360,38 @@ try {
     # Sonido: the PC's mute and the media keys, in a section of their own
     $script:MobileSection = 'sound'
     Assert-Equal 'pc-mute,media-play,media-next,media-prev' (@(Get-MobileSoundItems | Where-Object { $_.id } | ForEach-Object { $_.id }) -join ',') 'mobile: Sonido has the mute and the media keys'
+    # The app's switch comes from /state, so the action was registered who knows when: the target comes with the press
+    Assert-Equal $false ([string]$script:Mobile.Actions['sound/pc-mute'] -match '\$(true|false)') 'mobile: the mute keeps no target from when it was described'
+    Assert-Equal 'On' (@($script:Mobile.Actions['sound/pc-mute'].Ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath }) -join ',') 'mobile: the phone says which way the mute goes'
+    # /state asks every 2 s on the tray's thread: an app that hangs holds it once
+    & {
+        $asked = @{ Times = 0; Task = $null }
+        $answers = { param($Song) $t = New-Object 'System.Threading.Tasks.TaskCompletionSource[object]'; if ($Song) { $t.SetResult([pscustomobject]@{ Title = $Song; Artist = 'Ana' }) }; $asked.Task = $t }
+        $app = [pscustomobject]@{ SourceAppUserModelId = 'Player.exe' }
+        $app | Add-Member ScriptMethod TryGetMediaPropertiesAsync { }
+        $app | Add-Member ScriptMethod GetPlaybackInfo { [pscustomobject]@{ PlaybackStatus = 'Playing' } }
+        function Get-MobileMediaSession { $app }
+        function Start-MobileWinRt { $asked.Times++; $asked.Task.Task }
+        $kept = $script:MobileMedia
+        $script:MobileMedia = @{}
+        & $answers 'One'
+        $now = Get-MobileNowPlaying
+        Assert-Equal 'One/Player/True' "$($now.Title)/$($now.App)/$($now.Playing)" 'mobile: what plays on the PC'
+        & $answers ''
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        $titles = 1..5 | ForEach-Object { (Get-MobileNowPlaying).Title }
+        Assert-Equal 'One,One,One,One,One' ($titles -join ',') 'mobile: a player that hangs keeps its last song'
+        Assert-Equal '2 True' "$($asked.Times) $($watch.ElapsedMilliseconds -lt 1000)" 'mobile: and holds the tray once, not on every poll'
+        $asked.Task.SetResult([pscustomobject]@{ Title = 'Late'; Artist = '' })
+        & $answers 'Two'
+        Assert-Equal 'Late' (Get-MobileNowPlaying).Title 'mobile: a slow player shows its song all the same, a poll later'
+        Assert-Equal 'Two' (Get-MobileNowPlaying).Title 'mobile: and is asked again'
+        & $answers ''
+        [void](Get-MobileNowPlaying)
+        $script:MobileMedia.AskedAt = (Get-Date).AddMinutes(-2)
+        Assert-Equal $true ($null -eq (Get-MobileNowPlaying)) 'mobile: one that never answers does not leave its song on for good'
+        $script:MobileMedia = $kept
+    }
 
     # Dictado: what was said to the headphones goes where Jev or Haiku say, only to an open session of the list, and a WhatsApp only after a yes
     . (Join-Path $TrayRoot 'lib\mobiledictate.ps1')
@@ -2458,6 +2498,8 @@ try {
         Write-JsonFile (Join-Path $voiceDir "$($v[0])-$sid.json") ([ordered]@{ time = '2026-11-21T09:34:53'; session = $sid; name = 'Ana'; text = $v[1]; audio = '' })
         if ($v[2]) { [IO.File]::WriteAllBytes((Join-Path $voiceDir "$($v[0])-$sid.mp3"), [byte[]](1, 2, 3)) }
     }
+    Assert-Equal "20261121-093453-400-$sid" (Get-MobileNewestVoice $voiceDir) 'mobile voices: the newest one with audio'
+    Assert-Equal '' (Get-MobileNewestVoice (Join-Path $mobileRoot 'none')) 'mobile voices: none yet'
     Assert-Equal 'uno,dos' (@(Get-MobileVoices '' $voiceDir | ForEach-Object { $_.text }) -join ',') 'mobile voices: oldest first, only lines with audio'
     Assert-Equal 'dos' (@(Get-MobileVoices "20261121-093306-695-$sid" $voiceDir | ForEach-Object { $_.text }) -join ',') 'mobile voices: only the ones newer than the last the phone has'
     Assert-Equal $true ((@(Get-MobileVoices '' $voiceDir))[0].at -match '^2026-11-21T09:34:53(\.0+)?[+-]\d\d:\d\d$') 'mobile voices: the time carries the PC offset'
@@ -2570,6 +2612,7 @@ try {
     }
     foreach ($id in 'egg', 'ring') { [IO.File]::WriteAllBytes("$symTmp\eggs\$id\blue.png", [byte[]](137, 80, 78, 71)) }
     $TrayRoot = $symTmp
+    $MobileHome = "$symTmp\mobile"
     $SymbolFile = "$symTmp\symbol.json"
     $TerminalFragmentFile = "$symTmp\fragment\sessions.json"
     # Away from the real Windows Terminal settings, whose timestamp writing the profiles touches.
@@ -2582,6 +2625,14 @@ try {
     $script:SessionIcons = @([pscustomobject]@{ Icon = (Get-SessionIcon 1) })
     $iconBefore = $script:SessionIcons[0].Icon
     $phoneBefore = (Get-MobileEggsAnswer '#16A34A').Body.still
+    # Marked on disk: the mark comes back if they were read, not drawn.
+    $keptFile = "$symTmp\mobile\eggs\egg-16a34a.json"
+    $kept = Read-JsonFile $keptFile; $kept.eggs.still = 'kept'; Write-JsonFile $keptFile $kept
+    $script:Mobile.Eggs = @{}
+    Assert-Equal 'kept|9|8' ((Get-MobileEggsAnswer '#16A34A').Body | ForEach-Object { "$($_.still)|$($_.thinking.Count)|$($_.speaking.Count)" }) 'symbols: the phone''s icons are drawn once, also after the tray restarts'
+    (Get-Item -LiteralPath "$symTmp\symbols\egg\still.png").LastWriteTime = Get-Date
+    $script:Mobile.Eggs = @{}
+    Assert-Equal $phoneBefore (Get-MobileEggsAnswer '#16A34A').Body.still 'symbols: and again when the symbol''s images change'
     Assert-Equal 'egg,ring' (@((Get-SessionSymbols $symTmp).Keys) -join ',') 'symbols: a folder is one more option'
     Assert-Equal 'egg' (Get-SavedSymbol $symTmp) 'symbols: the egg until one is chosen'
 

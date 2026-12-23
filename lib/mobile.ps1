@@ -1,9 +1,9 @@
 # ClaudeMaxxing on the phone: the app (mobile\) pairs with this PC by scanning a QR in Celular and then talks to
 # the tray over HTTPS on the home network, or from anywhere through Tailscale. No server of ours in between.
 #
-# lib\mobile.cs holds the server (TLS with a self-signed certificate the app pins, one HTTP request per connection)
-# and the QR encoder. The requests wait in a queue that MobileTimer drains on the tray's UI thread, where the hub's
-# functions live: the phone's panel is the hub's sections described as a list of items (texts, switches, choices,
+# lib\mobile.cs holds the server (TLS with a self-signed certificate the app pins; a paired phone keeps its connection)
+# and the QR encoder. The requests wait in a queue that Invoke-MobileTick drains on the tray's UI thread, where the hub's
+# functions live, as soon as one arrives (Start-MobileServer): the phone's panel is the hub's sections described as a list of items (texts, switches, choices,
 # buttons, meters), already translated, so the app only draws them. An item's action is one of the scriptblocks
 # this file registered while describing the section: the phone sends its id, never code.
 #
@@ -27,7 +27,7 @@ $MobileSoundLabel = 'Sonido'
 $MobileShutdownSeconds = 60
 
 $script:Mobile = @{ Running = $false; Error = ''; Cert = $null; Pairing = $null; Devices = $null; Actions = @{}
-    Dirty = $false; FirewallAt = [datetime]::MinValue; Firewall = $false; FirewallProcess = $null; CacheAt = [datetime]::MinValue
+    Dirty = $false; FirewallAt = [datetime]::MinValue; Firewall = $false; FirewallProcess = $null; CacheAt = [datetime]::MinValue; LightAt = [datetime]::MinValue
     TranscriptPaths = @{}; SeenSaved = [datetime]::MinValue; Files = @{} }
 
 function Write-MobileLog([string]$Message) {
@@ -200,6 +200,9 @@ function Start-MobileServer {
     $settings = Get-MobileSettings
     Initialize-MobileNative
     $script:Mobile.Cert = Get-MobileCertificate $settings
+    # Each request wakes the tray at once; MobileTimer is only the fallback.
+    [ClaudeTray.MobileGate]::OnRequest((New-Object System.Windows.Forms.WindowsFormsSynchronizationContext),
+        [System.Threading.SendOrPostCallback]{ try { Invoke-MobileTick } catch { Write-MobileLog "tick: $($_.Exception.Message)" } })
     [ClaudeTray.MobileGate]::Start($settings.Port, $script:Mobile.Cert)
     $script:Mobile.Running = $true
     $script:Mobile.Error = ''
@@ -242,9 +245,23 @@ $script:MobileTimer = $null
 function Start-MobileTimer {
     if ($script:MobileTimer) { return }
     $script:MobileTimer = New-Object System.Windows.Forms.Timer
-    $script:MobileTimer.Interval = 150
+    $script:MobileTimer.Interval = 500
     $script:MobileTimer.Add_Tick({ Invoke-MobileTick })
     $script:MobileTimer.Start()
+}
+
+# A few seconds after the tray starts, with a phone paired: PowerShell compiles each function on its first call, and the
+# phone's first request would otherwise wait 3 seconds for it.
+function Start-MobileWarmup {
+    if (-not $script:Mobile.Running -or -not @(Get-MobileDevices).Count) { return }
+    $script:MobileWarmup = New-Object System.Windows.Forms.Timer
+    $script:MobileWarmup.Interval = 6000
+    $script:MobileWarmup.Add_Tick({
+        $this.Stop()
+        $this.Dispose()
+        try { Initialize-MobileHub; [void](ConvertTo-Json -InputObject (Get-MobilePanelState) -Depth 10 -Compress) } catch { Write-MobileLog "warm-up: $($_.Exception.Message)" }
+    })
+    $script:MobileWarmup.Start()
 }
 
 function Stop-MobileTimer {
@@ -320,6 +337,8 @@ function Invoke-MobileRequest($Request) {
         'GET /eggs'     { return Get-MobileEggsAnswer ([string]$query['color']) ([string]$query['symbol']) }
         'POST /upload'  { return Save-MobileUpload ([string]$query['session']) ([string]$query['name']) ([string]$query['caption']) $Request.BodyBytes }
         'GET /state'    { if ($query['refresh'] -eq '1') { Request-MobileRefresh }; return New-MobileAnswer 200 (Get-MobilePanelState) }
+        # The phone keeps them: the ones in its QR stop working when the router gives this PC another.
+        'GET /hosts'    { return New-MobileAnswer 200 @{ hosts = @(Get-MobileHosts) } }
         'POST /close'   { return Close-MobileSession ([string]$body.session) }
         'GET /section'  { return New-MobileAnswer 200 (Get-MobileSection ([string]$query['id'])) }
         'POST /action'  { return Invoke-MobileAction ([string]$body.section) ([string]$body.id) $body.arg }
@@ -357,16 +376,30 @@ function Get-MobileListenAnswer([string]$Codec) {
     @{ Stream = $src; Mime = 'audio/L16;rate=48000;channels=2' }
 }
 
+# Changes with the symbol's images and with the code that draws them.
+function Get-MobileEggStamp([string]$Symbol) {
+    $files = @(Get-ChildItem -LiteralPath (Join-Path $TrayRoot "symbols\$Symbol") -File -ErrorAction SilentlyContinue | Sort-Object Name) +
+        @('lib\traysessions.ps1', 'lib\theme.ps1' | ForEach-Object { Get-Item -LiteralPath (Join-Path $TrayRoot $_) -ErrorAction SilentlyContinue })
+    @($files | ForEach-Object { "$($_.Name) $($_.Length) $($_.LastWriteTimeUtc.Ticks)" }) -join '|'
+}
+
 # The eggs of the tray for one session color, drawn by the tray's own functions (lib\traysessions.ps1): still, the
-# 9 frames of thinking and the 8 of speaking, as PNG in base64, and the tray's 120 ms per frame. Cached per color
-# until the symbol changes (Set-SessionSymbol). With $Symbol, that one's instead (the app's list of symbols).
+# 9 frames of thinking and the 8 of speaking, as PNG in base64, and the tray's 120 ms per frame. With $Symbol, that
+# one's instead of the one on (the app's list of symbols). Drawing them takes a second or two with the tray standing
+# still, so they are kept in mobile\eggs until the symbol's images or the code that draws them change.
 function Get-MobileEggsAnswer([string]$Hex, [string]$Symbol) {
     if ($Hex -notmatch '^#[0-9a-fA-F]{6}$') { return New-MobileAnswer 400 @{ error = 'bad color' } }
     # It names a folder: only one of the list gets through.
     if ($Symbol -and -not (Get-SessionSymbols $TrayRoot).Contains($Symbol)) { return New-MobileAnswer 400 @{ error = 'bad symbol' } }
     if (-not $script:Mobile.Eggs) { $script:Mobile.Eggs = @{} }
+    if (-not $Symbol) { $Symbol = Get-SessionSymbol }
     $key = $Hex.ToLowerInvariant() + '/' + $Symbol.ToLowerInvariant()
-    if (-not $script:Mobile.Eggs.ContainsKey($key)) {
+    if ($script:Mobile.Eggs.ContainsKey($key)) { return New-MobileAnswer 200 $script:Mobile.Eggs[$key] }
+    $file = Join-Path $MobileHome ('eggs\' + $Symbol.ToLowerInvariant() + '-' + $Hex.Substring(1).ToLowerInvariant() + '.json')
+    $stamp = Get-MobileEggStamp $Symbol
+    $saved = Read-JsonFile $file
+    if ($saved -and $saved.stamp -eq $stamp -and $saved.eggs.still) { $script:Mobile.Eggs[$key] = $saved.eggs }
+    else {
         $size = 96
         $png = { param($Bitmap) $ms = New-Object IO.MemoryStream; $Bitmap.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png); $Bitmap.Dispose(); [Convert]::ToBase64String($ms.ToArray()) }
         $script:Mobile.Eggs[$key] = [ordered]@{
@@ -375,6 +408,7 @@ function Get-MobileEggsAnswer([string]$Hex, [string]$Symbol) {
             thinking = @(for ($f = 0; $f -lt (Get-EggFrameCount); $f++) { & $png (New-SessionIconBitmap $Hex $size $f $Symbol) })
             speaking = @(for ($f = 0; $f -lt $script:SpeakFrameCount; $f++) { & $png (New-SpeakingIconBitmap $Hex $size $f $Symbol) })
         }
+        try { Write-JsonFile $file ([ordered]@{ stamp = $stamp; eggs = $script:Mobile.Eggs[$key] }) } catch { Write-MobileLog "eggs: $($_.Exception.Message)" }
     }
     New-MobileAnswer 200 $script:Mobile.Eggs[$key]
 }
@@ -426,25 +460,53 @@ function Invoke-MobilePair($Body, [string]$Remote) {
 
 # ---------------------------------------------------------------- the hub's data without its window
 
-# The hub's functions keep their data in $script:Hub; with the window never opened the phone gets its own.
-function Initialize-MobileHub {
+# The hub's functions keep their data in $script:Hub; with the window never opened the phone gets its own. $MaxAge: the
+# seconds its data may be old. Reading it all takes about 90 ms of the tray's UI thread, and /state, which every phone
+# asks for every 2 seconds, uses little of it.
+# -Light: only what /state shows of it. The rest takes half a second, and the tray stands still meanwhile.
+function Initialize-MobileHub([switch]$Light) {
     if (-not $script:Hub) {
         $script:Hub = @{ Section = 'home'; Cache = @{}; SlowAt = [datetime]::MinValue; Message = ''; MessageAt = [datetime]::MinValue
             Preview = $false; Timer = $null; Error = ''; StatsTab = 'summary'; StatsRange = 'recent'; StatsError = ''; PlanPreview = ''
             EnvsPreview = ''; W = 0; H = 0; Zoom = 1.0; FullScale = 1.0; Normal = $null; CodeHelp = $false; Visits = $null; SkillsTab = 'installed' }
     }
     if (-not $script:Hub.Languages) { try { $script:Hub.Languages = Get-UiLanguages } catch { } }
-    # The window refreshes every 2 seconds; the phone's requests do not refresh more often than that.
-    if (-not $script:HubDialog -and ((Get-Date) - $script:Mobile.CacheAt).TotalSeconds -ge 2) {
-        $script:Mobile.CacheAt = Get-Date
-        try { Update-HubCache -Full:($script:Hub.Cache.Count -eq 0) } catch { }
+    if ($script:HubDialog) { return }  # the window keeps it fresh
+    $now = Get-Date
+    if ($Light) {
+        if (($now - $script:Mobile.LightAt).TotalSeconds -lt 20) { return }
+        $script:Mobile.LightAt = $now
+        Update-HubAccount
+        try { $script:Hub.Cache.Harness = Get-HarnessState } catch { }
+    } elseif (($now - $script:Mobile.CacheAt).TotalSeconds -ge 2) {
+        $script:Mobile.CacheAt = $now
+        try { Update-HubCache -Full:(-not $script:Hub.Cache.ContainsKey('CodeSessions')) } catch { }
     }
 }
+
+# What the app asks for every 2 seconds reads the same small files each time (four or five per session): each one is
+# parsed again only when its date or size changes. The object is shared, so callers only read it.
+$script:MobileJson = @{}
+function Read-MobileJson([string]$Path) {
+    $file = [IO.FileInfo]::new($Path)
+    if (-not $file.Exists) { return $null }
+    $stamp = "$($file.LastWriteTimeUtc.Ticks) $($file.Length)"
+    $known = $script:MobileJson[$Path]
+    if (-not $known -or $known.Stamp -ne $stamp) {
+        if ($script:MobileJson.Count -gt 500) { $script:MobileJson.Clear() }
+        $known = @{ Stamp = $stamp; Data = (Read-JsonFile $Path) }
+        # Null is also a file caught half written: not kept.
+        if ($null -ne $known.Data) { $script:MobileJson[$Path] = $known }
+    }
+    $known.Data
+}
+
+function Read-MobileLine([string]$Path) { try { [string]([IO.File]::ReadAllLines($Path)[0]) } catch { '' } }
 
 # After /clear a window holds a new conversation (new id, transcript and voice name), but sessions.json keeps the id
 # it was opened with. The voice's turn-<that key> (Save-SessionTurn) points at the current transcript, <id>.jsonl.
 function Get-MobileCurrentSessionId([string]$Id) {
-    $turn = Read-JsonFile (Join-Path $VoiceStateDir ('turn-' + (Get-HubSessionKey $Id)))
+    $turn = Read-MobileJson (Join-Path $VoiceStateDir ('turn-' + (Get-HubSessionKey $Id)))
     $current = if ($turn -and $turn.transcript) { [IO.Path]::GetFileNameWithoutExtension([string]$turn.transcript) } else { '' }
     if (Test-MobileSessionId $current) { $current } else { $Id }
 }
@@ -463,16 +525,16 @@ function Get-MobileGitPlace([string]$Dir) {
     while ($d) {
         $git = Join-Path $d '.git'
         $head = $null
-        if (Test-Path -LiteralPath $git -PathType Container) { $head = Join-Path $git 'HEAD' }
-        elseif (Test-Path -LiteralPath $git -PathType Leaf) {
-            $gitdir = ([string](Get-Content -LiteralPath $git -TotalCount 1) -replace '^gitdir:\s*', '').Trim()
+        if ([IO.Directory]::Exists($git)) { $head = Join-Path $git 'HEAD' }
+        elseif ([IO.File]::Exists($git)) {
+            $gitdir = ((Read-MobileLine $git) -replace '^gitdir:\s*', '').Trim()
             if ($gitdir -and -not [IO.Path]::IsPathRooted($gitdir)) { $gitdir = Join-Path $d $gitdir }
             if ($gitdir) { $head = Join-Path $gitdir 'HEAD' }
             $m = [regex]::Match(($gitdir -replace '\\', '/'), '^(.*)/\.git/worktrees/([^/]+)$')
             if ($m.Success) { $place.worktree = $m.Groups[2].Value; $place.folder = Split-Path -Leaf ($m.Groups[1].Value -replace '/', '\') }
         }
-        if ($head -and (Test-Path -LiteralPath $head)) {
-            $ref = [string](Get-Content -LiteralPath $head -TotalCount 1)
+        if ($head -and [IO.File]::Exists($head)) {
+            $ref = Read-MobileLine $head
             $place.branch = if ($ref -match '^ref: refs/heads/(.+)$') { $Matches[1] } else { $ref.Substring(0, [Math]::Min(7, $ref.Length)) }
             break
         }
@@ -507,7 +569,7 @@ function Format-MobileCache($Cache, [long]$Now) {
 
 function Get-MobileSessionStatus([string]$Id, [string]$EnvName, [long]$Now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) {
     if (-not (Test-MobileSessionId $Id)) { return $null }
-    $line = Read-JsonFile (Join-Path $MobileStatusDir "$Id.json")
+    $line = Read-MobileJson (Join-Path $MobileStatusDir "$Id.json")
     if (-not $line) { return $null }
     $place = if ($line.dir) { Get-MobileGitPlace ([string]$line.dir) } else { [ordered]@{ folder = ''; branch = ''; worktree = '' } }
     [ordered]@{ model = [string]$line.model; effort = [string]$line.effort
@@ -528,17 +590,17 @@ function Remove-MobileStaleStatus {
 
 # The sessions open from the menu, as the phone swipes through them.
 function Get-MobileSessions {
-    $eggs = Read-JsonFile (Join-Path $TrayHome 'eggs.json')
+    $eggs = Read-MobileJson (Join-Path $TrayHome 'eggs.json')
     Remove-MobileStaleStatus
     # The environment on (Ambientes), as the statusline shows it: one for the whole PC.
-    $active = Read-JsonFile (Join-Path $TrayHome 'harness\run\active.json')
+    $active = Read-MobileJson (Join-Path $TrayHome 'harness\run\active.json')
     $envName = if ($active -and $active.name) { [string]$active.name } elseif ($active -and $active.id) { [string]$active.id } else { '' }
-    $list = foreach ($r in @(Read-JsonFile $SessionsFile | Where-Object { $_ -and $_.sessionId })) {
+    $list = foreach ($r in @(Read-MobileJson $SessionsFile | Where-Object { $_ -and $_.sessionId })) {
         $hwnd = [long]$r.hwnd
         if (-not ($hwnd -ne 0 -and [ClaudeTray.Native]::IsWindow([IntPtr]$hwnd))) { continue }
         $first = [string]$r.sessionId
         $id = Get-MobileCurrentSessionId $first
-        $voice = Read-JsonFile (Join-Path $VoiceStateDir ('name-' + (Get-HubSessionKey $id)))
+        $voice = Read-MobileJson (Join-Path $VoiceStateDir ('name-' + (Get-HubSessionKey $id)))
         $state = if ($eggs -and $eggs.PSObject.Properties[$first]) { [string]$eggs.$first } else { 'idle' }
         $name = if ($voice -and $voice.name) { [string]$voice.name } elseif ($r.name) { [string]$r.name } else { (L 'Ventana {0}') -f ([int]$r.slot + 1) }
         [ordered]@{ id = $id; slot = [int]$r.slot; name = $name
@@ -557,8 +619,12 @@ function Get-MobileWindow($Window) {
 }
 
 # What the app polls: the PC, the plan, the sections of the side menu and the open sessions.
+# Left out of the phone's menu: Inicio (the panel shows it), Planear (its switches and Maxx Judge are in Uso y agenda) and
+# Extras de Anthropic (installed on the PC only).
+$MobileHiddenSections = 'self', 'home', 'plan', 'anthropic'
+
 function Get-MobileState {
-    Initialize-MobileHub
+    Initialize-MobileHub -Light
     $view = $script:View
     $sections = @(Get-HubVisibleSections | ForEach-Object { [ordered]@{ id = $_.Id; label = (L $_.Label) } })
     $sections += [ordered]@{ id = 'settings'; label = (L (Ux 'Configuraci\u00f3n')) }
@@ -569,7 +635,7 @@ function Get-MobileState {
         pc = $env:COMPUTERNAME; language = [string]$script:UiLanguage
         account = $script:Hub.Cache.Account
         plan = [ordered]@{ session = (Get-MobileWindow $(if ($view -and $view.HasData) { $view.Session })); weekly = (Get-MobileWindow $(if ($view -and $view.HasData) { $view.Weekly })) }
-        sections = @($sections | Where-Object { $_.id -ne 'self' } | Group-Object { $_.id } | ForEach-Object { $_.Group[0] })
+        sections = @($sections | Where-Object { $MobileHiddenSections -notcontains $_.id } | Group-Object { $_.id } | ForEach-Object { $_.Group[0] })
         sessions = (Get-MobileSessions)
         # The app asks for the eggs again when this changes, wherever it was changed.
         symbol = (Get-SessionSymbol)
@@ -584,13 +650,28 @@ function Get-MobilePanelState {
     $state.newSession = Get-MobileNewSessionItem
     $script:MobileSection = 'power'
     $state.endItems = @(Get-MobileEndItems (@($state.sessions).Count))
+    $state.sound = Get-MobileSoundState
+    $state.voice = Get-MobileNewestVoice
+    $at = $script:Mobile.ShutdownAt
+    $state.power = [ordered]@{ dark = [bool]$script:MobileDark
+        shutdown = $(if ($at -and $at -gt (Get-Date)) { [int][Math]::Ceiling(($at - (Get-Date)).TotalSeconds) } else { $null }) }
     $state
+}
+
+# The PC's sound for the app's player: muted, and the song when there is one. $null when Windows can't say.
+function Get-MobileSoundState {
+    try {
+        Initialize-MobileNative
+        $now = Get-MobileNowPlaying
+        [ordered]@{ muted = [ClaudeTray.MobileAudio]::Muted; playing = [bool]($now -and $now.Playing)
+            title = $(if ($now) { $now.Title } else { '' }); artist = $(if ($now) { $now.Artist } else { '' }); app = $(if ($now) { $now.App } else { '' }) }
+    } catch { Write-MobileLog "sound: $($_.Exception.Message)"; $null }
 }
 
 # The phone's pull to refresh: the hub read again and the plan asked to Anthropic now, 30 s apart at most. The plan's
 # answer comes in the background, so the next poll shows it.
 function Request-MobileRefresh {
-    $script:Mobile.CacheAt = [datetime]::MinValue
+    $script:Mobile.CacheAt = $script:Mobile.LightAt = [datetime]::MinValue
     if ((Get-Command Start-UsageRefresh -ErrorAction SilentlyContinue) -and ((Get-Date) - $script:LastRefreshAt).TotalSeconds -ge 30) { Start-UsageRefresh }
 }
 
@@ -602,7 +683,7 @@ function Close-MobileWindow([long]$Hwnd) {
 }
 
 function Close-MobileSession([string]$SessionId) {
-    $record = @(Read-JsonFile $SessionsFile | Where-Object { $_ -and $_.sessionId -and (Get-MobileCurrentSessionId ([string]$_.sessionId)) -eq $SessionId })[0]
+    $record = @(Read-MobileJson $SessionsFile | Where-Object { $_ -and $_.sessionId -and (Get-MobileCurrentSessionId ([string]$_.sessionId)) -eq $SessionId })[0]
     if (-not $record -or -not (Close-MobileWindow ([long]$record.hwnd))) { return New-MobileAnswer 404 @{ error = 'unknown session' } }
     Write-MobileLog "closed session $SessionId"
     New-MobileAnswer 200 @{ ok = $true }
@@ -810,7 +891,7 @@ function ConvertFrom-MobileTranscriptLine([string]$Line) {
 
 function Get-MobileMessagesAnswer([string]$SessionId, [long]$After) {
     if (-not (Test-MobileSessionId $SessionId)) { return New-MobileAnswer 400 @{ error = 'bad session' } }
-    $record = @(Read-JsonFile $SessionsFile | Where-Object { $_ -and $_.sessionId -and (Get-MobileCurrentSessionId ([string]$_.sessionId)) -eq $SessionId })[0]
+    $record = @(Read-MobileJson $SessionsFile | Where-Object { $_ -and $_.sessionId -and (Get-MobileCurrentSessionId ([string]$_.sessionId)) -eq $SessionId })[0]
     if (-not $record) { return New-MobileAnswer 404 @{ error = 'unknown session' } }
     $path = Get-MobileTranscriptPath $SessionId ([string]$record.dir)
     if (-not $path) { return New-MobileAnswer 200 @{ offset = 0; reset = $true; items = @() } }
@@ -831,11 +912,11 @@ $MobileVoiceIdPattern = '^\d{8}-\d{6}-\d{3}-[A-Za-z0-9-]{1,64}$'
 # offset), session, name and text.
 function Get-MobileVoices([string]$After, [string]$Dir = $MobileVoiceDir) {
     if (-not (Test-Path -LiteralPath $Dir)) { return }
-    foreach ($file in @(Get-ChildItem -LiteralPath $Dir -Filter '*.json' -File -ErrorAction SilentlyContinue | Sort-Object Name)) {
-        $id = $file.BaseName
-        if ($id -notmatch $MobileVoiceIdPattern -or ($After -and [string]::CompareOrdinal($id, $After) -le 0)) { continue }
+    foreach ($path in @([IO.Directory]::GetFiles($Dir, '*.json') | Sort-Object)) {
+        $id = [IO.Path]::GetFileNameWithoutExtension($path)
+        if (($After -and [string]::CompareOrdinal($id, $After) -le 0) -or $id -notmatch $MobileVoiceIdPattern) { continue }
         if (-not (Test-Path -LiteralPath (Join-Path $Dir "$id.mp3"))) { continue }
-        $entry = Read-JsonFile $file.FullName
+        $entry = Read-MobileJson $path
         if (-not $entry) { continue }
         $at = try { ([datetimeoffset][datetime]::Parse([string]$entry.time, [Globalization.CultureInfo]::InvariantCulture)).ToString("yyyy-MM-dd'T'HH:mm:sszzz") } catch { '' }
         [ordered]@{ id = $id; at = $at; session = [string]$entry.session; name = [string]$entry.name; text = [string]$entry.text }
@@ -843,6 +924,17 @@ function Get-MobileVoices([string]$After, [string]$Dir = $MobileVoiceDir) {
 }
 
 # One spoken line's audio, as base64 (an mp3 of a sentence is tens of KB).
+# The id of the last one, so the phone asks for the list only when there is something new; '' without any.
+function Get-MobileNewestVoice([string]$Dir = $MobileVoiceDir) {
+    if (-not [IO.Directory]::Exists($Dir)) { return '' }
+    $files = [IO.Directory]::GetFiles($Dir, '*.json')
+    [Array]::Sort($files, [StringComparer]::Ordinal)
+    for ($i = $files.Count - 1; $i -ge 0; $i--) {
+        if ([IO.File]::Exists([IO.Path]::ChangeExtension($files[$i], 'mp3'))) { return [IO.Path]::GetFileNameWithoutExtension($files[$i]) }
+    }
+    ''
+}
+
 function Get-MobileVoiceAnswer([string]$Id, [string]$Dir = $MobileVoiceDir) {
     if ($Id -notmatch $MobileVoiceIdPattern) { return New-MobileAnswer 400 @{ error = 'bad id' } }
     $path = Join-Path $Dir "$Id.mp3"
@@ -958,7 +1050,7 @@ function MChoice([string]$Id, [string]$Label, $Options, [string]$Current, [strin
 function MOpenOnPc([string]$Section) { MButton 'open-pc' (L 'Abrir en el PC') ([scriptblock]::Create("Show-HubDialog '$Section'")) -OnPc }
 
 function Get-MobileSection([string]$Id) {
-    Initialize-MobileHub
+    Initialize-MobileHub -Light:($Id -in 'sound', 'power', 'screen')
     $script:MobileSection = $Id
     $visible = @(@(Get-HubVisibleSections | ForEach-Object { $_.Id }) + 'settings' + 'power' + 'sound' + 'screen')
     if ($visible -notcontains $Id) { return [ordered]@{ id = $Id; title = ''; items = @(MText (Tx 'Esta parte no est\u00e1 disponible en este PC.') 'warn') } }
@@ -1000,7 +1092,7 @@ function Invoke-MobileAction([string]$Section, [string]$Id, $Arg) {
     $step = [Math]::Max(-50, [Math]::Min(50, $step))
     try { if ($null -ne $Arg) { & $action $step } else { & $action } }
     catch { Write-MobileLog "action ${key}: $($_.Exception.Message)"; return New-MobileAnswer 500 @{ error = $_.Exception.Message } }
-    $script:Mobile.CacheAt = [datetime]::MinValue
+    $script:Mobile.CacheAt = $script:Mobile.LightAt = [datetime]::MinValue
     $message = if ($script:Hub.MessageAt -ne $before) { [string]$script:Hub.Message } else { '' }
     New-MobileAnswer 200 @{ ok = $true; message = $message; section = (Get-MobileSection $Section) }
 }
@@ -1031,7 +1123,7 @@ function Get-MobileNewSessionItem {
     $dirs = [ordered]@{ '' = (L 'Elige una carpeta') }
     # Each environment's root folder (and the one its Claude opens in) first, then the open and recent sessions'.
     $envDirs = @($script:Hub.Cache.Harness.Envs | ForEach-Object { $_.Folders })
-    $all = @($envDirs + @(Read-JsonFile $SessionsFile | Where-Object { $_ } | ForEach-Object { [string]$_.dir }) + @((Get-SnipSettings).Recent))
+    $all = @($envDirs + @(Read-MobileJson $SessionsFile | Where-Object { $_ } | ForEach-Object { [string]$_.dir }) + @((Get-SnipSettings).Recent))
     foreach ($d in $all) { if ($d -and -not $dirs.Contains($d) -and (Test-Path -LiteralPath $d -PathType Container)) { $dirs[$d] = Split-Path -Leaf $d } }
     if ($dirs.Count -le 1) { return }
     $list = @(foreach ($key in $dirs.Keys) { [ordered]@{ k = [string]$key; label = [string]$dirs[$key] } })
@@ -1062,6 +1154,7 @@ function Get-MobileUsageItems {
         $status = Get-HubRowStatus $item
         MRow (Format-DialogDateTime $item.At $now) $(if ($item.TaskName -like "$AutoTaskPrefix*") { 'AUTO' } elseif ($item.Kind -eq 'pc') { 'PC' } else { L 'NUBE' }) ([string]$status.Text)
     }
+    Get-MobileJudgeItems
     MOpenOnPc 'usage'
 }
 
@@ -1082,13 +1175,17 @@ function Get-MobileAutoItems {
 
 function Get-MobilePlanItems {
     Get-MobileAutoItems
+    Get-MobileJudgeItems
+    MOpenOnPc 'plan'
+}
+
+function Get-MobileJudgeItems {
     $c = $script:Hub.Cache
     MCaption 'MAXX JUDGE'
     $status = $c.JudgeStatus
     if ($status -and $status.state -eq 'running') { MText ((L 'Juicio en curso') + $(if ($c.JudgeProgress) { ': ' + $c.JudgeProgress } else { '' })) 'ok' }
     $trials = @($c.JudgeTrials)
     MText $(if ($trials.Count) { (L '{0} juicios recientes') -f $trials.Count } else { Tx 'Ning\u00fan juicio todav\u00eda.' }) 'muted'
-    MOpenOnPc 'plan'
 }
 
 function Get-MobileStatsItems {
@@ -1304,7 +1401,7 @@ function Get-MobileSoundItems {
     Initialize-MobileNative
     MCaption 'ALTAVOCES DEL PC'
     $muted = [ClaudeTray.MobileAudio]::Muted
-    MSwitch 'pc-mute' (L 'Silenciar el PC') (Tx 'Callan los altavoces del PC, tambi\u00e9n las voces de las sesiones. Con el altavoz de arriba en la app lo sigues oyendo aqu\u00ed.') $muted ([scriptblock]::Create("[ClaudeTray.MobileAudio]::Muted = `$$(-not $muted)"))
+    MSwitch 'pc-mute' (L 'Silenciar el PC') (Tx 'Callan los altavoces del PC, tambi\u00e9n las voces de las sesiones. Con Escuchar aqu\u00ed, en Sonido, lo sigues oyendo en el celular.') $muted { param($On) [ClaudeTray.MobileAudio]::Muted = if ($null -eq $On) { -not [ClaudeTray.MobileAudio]::Muted } else { [bool]$On } }
     MCaption 'CANCIONES'
     $now = Get-MobileNowPlaying
     if ($now) {
@@ -1317,15 +1414,19 @@ function Get-MobileSoundItems {
     MButton 'media-prev' (L 'Anterior') { [ClaudeTray.MobileAudio]::MediaKey(0xB1) }
 }
 
-# Windows' current media session, or $null. WinRT's async calls are waited for here, 3 s at most; the manager is kept.
+# Windows' current media session, or $null. The manager is waited for, 3 s at most, and kept; if it fails, the next try
+# is a minute later, as /state asks every 2 s on the tray's thread.
 function Get-MobileMediaSession {
     if (-not $script:MobileMedia) {
+        if ($script:MobileMediaFailedAt -and ((Get-Date) - $script:MobileMediaFailedAt).TotalSeconds -lt 60) { return $null }
+        $script:MobileMediaFailedAt = Get-Date
         Add-Type -AssemblyName System.Runtime.WindowsRuntime
         $asTask = @([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
         $manager = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
         $props = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime]
         $script:MobileMedia = @{ AsTask = $asTask; Props = $props; Manager = $null }
         $script:MobileMedia.Manager = Wait-MobileWinRt ($manager::RequestAsync()) $manager
+        $script:MobileMediaFailedAt = $null
     }
     $script:MobileMedia.Manager.GetCurrentSession()
 }
@@ -1344,20 +1445,37 @@ function Set-MobileMusic([bool]$On) {
 }
 
 # What Windows shows in its media flyout: @{ Title; Artist; App; Playing } of the current session, or $null (nothing
-# playing, or a Windows without it).
+# playing, or a Windows without it). An app that hangs holds the tray once, a quarter of a second: its question stays
+# open, and until it answers this gives the last it said, for a minute.
 function Get-MobileNowPlaying {
     try {
         $session = Get-MobileMediaSession
-        if (-not $session) { return $null }
-        $p = Wait-MobileWinRt ($session.TryGetMediaPropertiesAsync()) $script:MobileMedia.Props
-        if (-not $p.Title) { return $null }
-        $app = [string]$session.SourceAppUserModelId -replace '^.*!', '' -replace '\.exe$', ''
-        @{ Title = [string]$p.Title; Artist = [string]$p.Artist; App = $app; Playing = ([string]$session.GetPlaybackInfo().PlaybackStatus -eq 'Playing') }
+        $media = $script:MobileMedia
+        if (-not $session) { if ($media) { $media.Asked = $media.Now = $null }; return $null }
+        $source = [string]$session.SourceAppUserModelId
+        if ($media.Source -ne $source) { $media.Source = $source; $media.Asked = $media.Now = $null }
+        if ($media.Asked -and -not $media.Asked.IsCompleted) {
+            if (((Get-Date) - $media.AskedAt).TotalSeconds -lt 60) { return $media.Now }
+            $media.Asked = $media.Now = $null
+        }
+        # An answer that came after the wait is read here, on the next poll.
+        if (-not $media.Asked) {
+            $media.AskedAt = Get-Date
+            $media.Asked = Start-MobileWinRt ($session.TryGetMediaPropertiesAsync()) $media.Props
+            if (-not $media.Asked.Wait(250)) { return $media.Now }
+        }
+        $p = $media.Asked.Result
+        $media.Asked = $null
+        $app = $source -replace '^.*!', '' -replace '\.exe$', ''
+        $media.Now = if ($p.Title) { @{ Title = [string]$p.Title; Artist = [string]$p.Artist; App = $app; Playing = ([string]$session.GetPlaybackInfo().PlaybackStatus -eq 'Playing') } }
+        $media.Now
     } catch { $script:MobileMedia = $null; $null }
 }
 
+function Start-MobileWinRt($Operation, [type]$Type) { $script:MobileMedia.AsTask.MakeGenericMethod($Type).Invoke($null, @($Operation)) }
+
 function Wait-MobileWinRt($Operation, [type]$Type) {
-    $task = $script:MobileMedia.AsTask.MakeGenericMethod($Type).Invoke($null, @($Operation))
+    $task = Start-MobileWinRt $Operation $Type
     if (-not $task.Wait(3000)) { throw 'WinRT timeout' }
     $task.Result
 }

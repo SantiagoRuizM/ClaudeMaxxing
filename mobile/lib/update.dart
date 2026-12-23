@@ -2,6 +2,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'logic.dart';
@@ -9,6 +10,9 @@ import 'logic.dart';
 const _appVersion = String.fromEnvironment('APP_VERSION');
 const _latest = 'https://api.github.com/repos/SantiagoRuizM/ClaudeMaxxing/releases/latest';
 const _channel = MethodChannel('claudemaxxing/update');
+
+/// A newer version found and not put off yet.
+final appUpdate = ValueNotifier<String?>(null);
 
 /// The version of a newer release that has the APK, else null (also without internet: it is asked again later).
 Future<String?> findUpdate() async {

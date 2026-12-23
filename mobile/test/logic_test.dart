@@ -28,17 +28,107 @@ void main() {
     });
   });
 
-  group('pageAfterChange', () {
-    test('keeps the session on screen when others open or close', () {
-      expect(pageAfterChange(['a', 'b', 'c'], ['b', 'c'], 2), 1);
-      expect(pageAfterChange(['a', 'b'], ['x', 'a', 'b'], 2), 3);
+  group('sessionPlace', () {
+    final now = [
+      {'id': 'a', 'slot': 1},
+      {'id': 'c', 'slot': 2},
+    ];
+    test('follows the session when others open or close', () => expect(sessionPlace('c', 2, now), 1));
+    test('after a /clear, its window', () => expect(sessionPlace('b', 2, now), 1));
+    test('closed', () {
+      expect(sessionPlace('x', 3, now), -1);
+      expect(sessionPlace('x', null, now), -1);
     });
-    test('goes back to the panel when the session closed', () {
-      expect(pageAfterChange(['a', 'b'], ['a'], 2), 0);
+  });
+
+  test('mergeHosts keeps what is known of the PC, the addresses of now first', () {
+    expect(mergeHosts(['192.168.1.35'], ['192.168.1.20', '100.101.102.103']), ['192.168.1.35', '100.101.102.103', '192.168.1.20']);
+    expect(mergeHosts([], ['192.168.1.20']), ['192.168.1.20']);
+    expect(mergeHosts(['10.0.0.9'], [for (var i = 0; i < 9; i++) '10.0.0.$i', '100.64.0.1']), allOf(hasLength(8), contains('100.64.0.1')));
+  });
+
+  group('linkPhase', () {
+    LinkPhase at(int? s, {bool ever = true, bool failed = true, PhoneNet network = PhoneNet.other, bool internet = true, bool tailscaleOff = false, bool shutdown = false}) =>
+        linkPhase(trouble: s == null ? null : Duration(seconds: s), everOnline: ever, failed: failed, network: network, internet: internet, tailscaleOff: tailscaleOff, shutdown: shutdown);
+    test('where it is cut: the phone, Tailscale or the PC', () {
+      expect(at(12, internet: false, tailscaleOff: true), LinkPhase.noNetwork);
+      expect(at(5, internet: false, network: PhoneNet.cellular), LinkPhase.noNetwork);
+      expect(at(12, tailscaleOff: true), LinkPhase.away);
+      expect(at(12), LinkPhase.offline);
+      // On the PC's Wi-Fi it answers without either.
+      expect(at(null, internet: false, tailscaleOff: true), LinkPhase.online);
+      expect(at(5, tailscaleOff: true), LinkPhase.reconnecting);
     });
-    test('the panel stays the panel', () {
-      expect(pageAfterChange(['a'], [], 0), 0);
+    test('one answer lost is not shown', () => expect(at(2), LinkPhase.online));
+    test('then it reconnects, and then it is lost', () {
+      expect(at(4), LinkPhase.reconnecting);
+      expect(at(12), LinkPhase.offline);
     });
+    test('the first time it connects, until it is lost too', () {
+      expect(at(5, ever: false, failed: false), LinkPhase.connecting);
+      expect(at(12, ever: false), LinkPhase.offline);
+      expect(at(null), LinkPhase.online);
+    });
+    test('without a network in the phone, it says so at once', () {
+      expect(at(1, network: PhoneNet.none), LinkPhase.noNetwork);
+      // The phone may have lost its default network and still reach the PC.
+      expect(at(1, network: PhoneNet.none, failed: false), LinkPhase.online);
+      expect(at(null, network: PhoneNet.none), LinkPhase.online);
+    });
+    test('on mobile data without a VPN, that is the reason, unless it answers (the PC on the phone\'s hotspot)', () {
+      expect(at(5, ever: false, network: PhoneNet.cellular), LinkPhase.away);
+      expect(at(30, network: PhoneNet.cellular), LinkPhase.away);
+      expect(at(2, network: PhoneNet.cellular), LinkPhase.online);
+      expect(at(null, network: PhoneNet.cellular), LinkPhase.online);
+      expect(at(30, network: PhoneNet.cellular, shutdown: true), LinkPhase.off);
+    });
+    test('after a shutdown asked from here, it is off', () => expect(at(12, shutdown: true), LinkPhase.off));
+  });
+
+  test('pollDelay waits longer while it fails, less with the app on screen', () {
+    expect([for (final f in [0, 1, 3, 9]) pollDelay(f, foreground: true)], [2, 1, 3, 5]);
+    expect([for (final f in [0, 1, 9, 40]) pollDelay(f, foreground: false)], [3, 1, 9, 15]);
+  });
+
+  test('unseenAfter: a turn that ended waits for a look, until it works again or is on screen', () {
+    Map<String, dynamic> s(String id, String state) => {'id': id, 'state': state};
+    final ended = unseenAfter({}, [s('a', 'thinking'), s('b', 'speaking'), s('c', 'idle')], [s('a', 'idle'), s('b', 'idle'), s('c', 'idle')], 'b');
+    expect(ended, {'a'});
+    expect(unseenAfter(ended, [s('a', 'idle')], [s('a', 'idle')], null), {'a'});
+    expect(unseenAfter(ended, [s('a', 'idle')], [s('a', 'thinking')], null), isEmpty);
+    expect(unseenAfter(ended, [s('a', 'idle')], [], null), isEmpty);
+  });
+
+  test('outboxLeft: a message sent from here goes when the transcript has it', () {
+    Map<String, dynamic> mine(String text) => {'role': 'user', 'text': text};
+    final outbox = [mine('dos\nlineas'), mine('mira\n[phone attachment] foto.png'), mine('otro')];
+    expect(outboxLeft(outbox, [{'role': 'assistant', 'text': 'otro'}]), outbox);
+    expect(outboxLeft(outbox, [mine('dos lineas')]), outbox.sublist(1));
+    expect(outboxLeft(outbox, [mine('mira\n[phone attachment] C:\\u\\20261221-100000-foto.png')]), [outbox[0], outbox[2]]);
+    // The same words twice: one each.
+    expect(outboxLeft([mine('si'), mine('si')], [mine('si')]), hasLength(1));
+    // The same words of an hour ago are not it.
+    Map<String, dynamic> at(String text, String hour) => {...mine(text), 'at': '2026-12-21T$hour:00Z'};
+    expect(outboxLeft([at('sigue', '10:00')], [at('sigue', '09:00')], history: true), hasLength(1));
+    expect(outboxLeft([at('sigue', '10:00')], [at('sigue', '09:58')], history: true), isEmpty);
+    // A new one is, whatever the PC's clock says.
+    expect(outboxLeft([at('sigue', '10:00')], [at('sigue', '09:00')]), isEmpty);
+    // The PC sends a long one cut.
+    final long = 'una palabra ' * 600;
+    expect(outboxLeft([mine(long)], [mine('${long.substring(0, 6000)}…')]), isEmpty);
+    expect(outboxLeft([mine('una palabra más')], [mine('una palabra')]), hasLength(1));
+  });
+
+  test('itemGroups: a caption starts a card, a muted text is its note', () {
+    final groups = itemGroups([
+      {'t': 'switch', 'id': 'a'},
+      {'t': 'caption', 'text': 'PANTALLA', 'right': '2'},
+      {'t': 'text', 'text': 'nota', 'tone': 'muted'},
+      {'t': 'button', 'id': 'b'},
+      {'t': 'text', 'text': 'otra', 'tone': 'muted'},
+      {'t': 'button', 'id': 'c'},
+    ]);
+    expect([for (final g in groups) (g.header, g.right, g.rows.length, g.notes.length)], [('', '', 1, 0), ('PANTALLA', '2', 1, 2), ('', '', 1, 0)]);
   });
 
   group('mergeMessages', () {
@@ -147,14 +237,13 @@ void main() {
         ['hola', 'listo', '2026-11-21T09:01:30-05:00', 'sigue', '2026-11-21T09:06:00-05:00']);
     expect(withVoices(items, []), same(items));
   });
-  test('statusParts: place with the worktree only when there is one, and the run', () {
+  test('statusParts: place with the worktree only when there is one, and the model with the context', () {
     final p = statusParts({'model': 'Opus 5.5', 'effort': 'high', 'folder': 'ClaudeMaxxing', 'branch': 'feat/ambientes',
       'worktree': '', 'env': 'StartDay', 'context': 34, 'cache': '◷ 115k → 17:18', 'cost': 1.842, 'elapsed': '1h12m'})!;
-    expect(p.place, 'ClaudeMaxxing · feat/ambientes · ◆ StartDay');
-    expect((p.model, p.effort, p.run), ('Opus 5.5', 'high', '34% · ◷ 115k → 17:18 · \$1.84 · 1h12m'));
+    expect(p, (place: 'ClaudeMaxxing · feat/ambientes', model: 'Opus 5.5 high · 34%'));
     final w = statusParts({'folder': 'ClaudeMaxxing', 'branch': 'fix/x', 'worktree': 'whip-umbral', 'context': null, 'cost': null})!;
     expect(w.place, 'ClaudeMaxxing · fix/x (whip-umbral)');
-    expect(w.run, '');
+    expect(w.model, '');
     expect(statusParts(null), isNull);
   });
   test('apkUpdate: only a newer X.Y.Z that has the APK', () {

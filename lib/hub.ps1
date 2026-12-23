@@ -173,6 +173,15 @@ function Get-HubFreeLlm($Previous, [switch]$Slow, [switch]$Full) {
     $state
 }
 
+# The account, read again only when ~/.claude.json or the plan changed; while Claude Code is writing it, the last one stays.
+function Update-HubAccount {
+    $c = $script:Hub.Cache
+    try {
+        $stamp = "$([IO.File]::GetLastWriteTimeUtc($ClaudeJsonFile).Ticks)|$($script:Plan)"
+        if ($stamp -ne $c.AccountStamp) { $c.Account = Get-AccountInfo $ClaudeJsonFile $script:Plan; $c.ClaudeVersion = Get-ClaudeCodeVersion $ClaudeJsonFile; $c.AccountStamp = $stamp }
+    } catch { }
+}
+
 function Update-HubCache([switch]$Full) {
     $hub = $script:Hub
     if (-not $hub -or $hub.Preview) { return }
@@ -197,11 +206,7 @@ function Update-HubCache([switch]$Full) {
     try { Update-HubBusiness } catch { }
     if ($slow) {
         $hub.SlowAt = $now
-        try {
-            # Read again only when it or the plan changed; while Claude Code is writing it, the last one read stays.
-            $stamp = "$([IO.File]::GetLastWriteTimeUtc($ClaudeJsonFile).Ticks)|$($script:Plan)"
-            if ($stamp -ne $c.AccountStamp) { $c.Account = Get-AccountInfo $ClaudeJsonFile $script:Plan; $c.ClaudeVersion = Get-ClaudeCodeVersion $ClaudeJsonFile; $c.AccountStamp = $stamp }
-        } catch { }
+        Update-HubAccount
         try { $c.Ship = Get-ClaudeShipState } catch { $c.Ship = $null }
         $c.Calls = Get-WhisperCalls 5
         $c.VoiceSessions = Get-HubVoiceSessions

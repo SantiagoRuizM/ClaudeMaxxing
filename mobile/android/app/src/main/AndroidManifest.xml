@@ -62,6 +62,36 @@
                 <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
         </activity>
+        <!-- The home screen widgets (Widgets.kt). -->
+        <receiver
+            android:name=".RingWidget"
+            android:exported="false"
+            android:label="@string/widget_ring">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_ring"/>
+        </receiver>
+        <receiver
+            android:name=".SessionsWidget"
+            android:exported="false"
+            android:label="@string/widget_sessions">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_sessions"/>
+        </receiver>
+        <receiver
+            android:name=".WidgetRefresh"
+            android:exported="false"/>
+        <service
+            android:name=".WidgetRows"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS"/>
         <!-- The PC's files (files.dart), from the cache to the app that opens them. -->
         <provider
             android:name=".PcFileProvider"
@@ -89,6 +119,7 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <package android:name="com.tailscale.ipn"/>
         <intent>
             <action android:name="android.speech.RecognitionService"/>
         </intent>

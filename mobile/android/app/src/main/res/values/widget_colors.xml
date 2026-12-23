@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Light on the wallpaper, like the launcher's own labels, whatever the theme. Android 6 to 11 have no palette of their own: after the app's dark one (lib/ui.dart). -->
+<resources>
+    <color name="widget_bg">#1C1C1E</color>
+    <color name="widget_text">#FFFFFF</color>
+    <color name="widget_muted">#C7C7CC</color>
+    <color name="widget_primary">#D97757</color>
+    <color name="widget_tonal">#48484A</color>
+</resources>

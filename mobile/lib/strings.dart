@@ -1,8 +1,8 @@
 // The app's own texts, in the phone's language (Spanish or English). What comes from the PC is already in the
 // language chosen in ClaudeMaxxing there.
-import 'dart:ui';
+import 'package:flutter/widgets.dart';
 
-final bool _es = PlatformDispatcher.instance.locale.languageCode == 'es';
+final bool _es = WidgetsBinding.instance.platformDispatcher.locale.languageCode == 'es';
 
 String t(String es, String en) => _es ? es : en;
 
@@ -20,27 +20,152 @@ class S {
   static String unreachable(String why) => t('No se pudo llegar al PC: $why', 'Could not reach the PC: $why');
   static String get welcome => t('Tu ClaudeMaxxing en el celular', 'Your ClaudeMaxxing on the phone');
   static String get welcomeHelp => t(
-      'Ve el panel y las sesiones abiertas en tu PC, desliza para pasar de una a otra y escríbeles.',
-      'See the panel and the sessions open on your PC, swipe between them and write to them.');
-  static String get panel => t('Panel', 'Panel');
-  static String get forget => t('Olvidar este PC', 'Forget this PC');
-  static String get offline => t('Sin conexión con el PC', 'Not connected to the PC');
-  static String get retrying => t('Reintentando…', 'Retrying…');
-  static String get revoked => t('Este celular ya no está emparejado: escanea el QR otra vez.', 'This phone is no longer paired: scan the QR again.');
-  static String get session5h => t('SESIÓN DE 5 H', '5-HOUR SESSION');
-  static String get week => t('SEMANA', 'WEEK');
-  static String get sessions => t('SESIONES', 'SESSIONS');
-  static String get noSessions => t('Ninguna sesión abierta en el PC.', 'No session open on the PC.');
+      'Ve las sesiones abiertas en tu PC, desliza para pasar de una a otra y escríbeles.',
+      'See the sessions open on your PC, swipe between them and write to them.');
+  static String get welcomeSound => t('Escucha en el celular lo que suena en el PC, controla la música y siléncialo.', 'Hear on the phone what plays on the PC, control the music and mute it.');
+  static String get welcomePc => t('Mira sus ventanas, oscurece la pantalla, apágalo y cambia los ajustes de ClaudeMaxxing.', "See its windows, darken its screen, shut it down and change ClaudeMaxxing's settings.");
+  static String get deviceNameHelp => t('Así aparece este celular en ClaudeMaxxing › Celular.', 'How this phone shows in ClaudeMaxxing › Phone.');
+  static String get cameraDenied => t('La app necesita la cámara para leer el QR. Actívala en Ajustes de Android › Apps › ClaudeMaxxing › Permisos.',
+      'The app needs the camera to read the QR. Turn it on in Android Settings › Apps › ClaudeMaxxing › Permissions.');
+  static String get cameraFailed => t('No se pudo abrir la cámara.', 'Could not open the camera.');
+  static String get sessions => t('Sesiones', 'Sessions');
+  static String get sound => t('Sonido', 'Sound');
+  static String get noSessions => t('Ninguna sesión abierta', 'No session open');
+  static String get noSessionsHelp => t('Abre una en una carpeta de tu PC y síguela desde aquí.', 'Open one in a folder of your PC and follow it from here.');
+  static String get newSession => t('Nueva sesión', 'New session');
+  static String get pickFolder => t('¿En qué carpeta?', 'In which folder?');
   static String get thinking => t('Trabajando', 'Working');
   static String get speaking => t('Hablando', 'Speaking');
-  static String get idle => t('Esperándote', 'Waiting for you');
-  static String get writeHint => t('Escribe a la sesión…', 'Write to the session…');
+  static String get waiting => t('Te espera', 'Waiting for you');
+  static String get idle => t('Inactiva', 'Idle');
+  static String get session5h => t('Sesión de 5 h', '5-hour session');
+  static String get week => t('Semana', 'Week');
+  static String writeTo(String name) => t('Escribe a $name', 'Write to $name');
+  static String get sending => t('Enviando', 'Sending');
+  static String get notSent => t('Sin conexión con el PC: no se envió. Tu texto sigue aquí.', 'No connection to the PC: not sent. Your text is still here.');
+  static String get notConfirmed => t('El PC no confirmó el mensaje. Mira si la sesión lo tiene antes de enviarlo otra vez.', 'The PC did not confirm the message. Check whether the session has it before sending it again.');
+  static String get newMessages => t('Mensajes nuevos', 'New messages');
+  static String get toLatest => t('Ir al final', 'Go to the latest');
+  static String get more => t('Más opciones', 'More options');
+  static String get details => t('Detalles', 'Details');
+  static String get folder => t('Carpeta', 'Folder');
+  static String get branch => t('Rama', 'Branch');
+  static String get worktree => 'Worktree';
+  static String get environment => t('Ambiente', 'Environment');
+  static String get model => t('Modelo', 'Model');
+  static String get contextUsed => t('Contexto usado', 'Context used');
+  static String get promptCache => t('Caché', 'Cache');
+  static String get cost => t('Costo', 'Cost');
+  static String get elapsed => t('Tiempo', 'Time');
+  static String get sessionGone => t('La sesión se cerró en el PC.', 'The session closed on the PC.');
+
+  // The connection.
+  static String get connecting => t('Conectando…', 'Connecting…');
+  static String get connected => t('Conectado', 'Connected');
+  static String get connectedAgain => t('Conectado de nuevo', 'Connected again');
+  static String get reconnecting => t('Reconectando…', 'Reconnecting…');
+  static String get offline => t('Sin conexión', 'Not connected');
+  static String get noNetwork => t('Sin red', 'No network');
+  static String get noInternet => t('Sin internet', 'No internet');
+  static String get withInternet => t('Con internet', 'Has internet');
+  static String get yourPhone => t('Tu celular', 'Your phone');
+  static String get turnedOn => t('Encendido', 'On');
+  static String get turningOn => t('Encendiendo…', 'Turning on…');
+  static String get silent => t('No responde', 'No answer');
+  static String get looking => t('Buscando…', 'Looking…');
+  static String get unchecked => t('Sin comprobar', 'Not checked');
+  static String get off => t('Apagado', 'Off');
+  static String get retry => t('Reintentar ahora', 'Try again now');
+  static String offlineTitle(String pc) => t('$pc no responde', '$pc does not answer');
+  static String offlineHelp(String seen) => t('${seen}Puede estar suspendido, apagado o en otra red. Sigo intentando.',
+      '${seen}It may be asleep, off or on another network. I keep trying.');
+  static String get noNetworkTitle => t('Tu celular no tiene red', 'Your phone has no network');
+  static String noNetworkHelp(String pc) => t('Activa el Wi-Fi o los datos: me conecto a $pc apenas vuelva.', 'Turn on Wi-Fi or mobile data: I connect to $pc as soon as it is back.');
+  static String offlinePcHelp(String seen) => t('${seen}Tu celular y Tailscale están bien: el problema está en el PC. Puede estar suspendido, apagado, sin internet o con su Tailscale apagado. Sigo intentando.',
+      '${seen}Your phone and Tailscale are fine: the problem is on the PC. It may be asleep, off, without internet or with its Tailscale off. I keep trying.');
+  static String get noInternetTitle => t('Tu celular no tiene internet', 'Your phone has no internet');
+  static String noInternetHelp(String pc) => t('Está conectado a una red que no llega a internet. Revisa el Wi-Fi o usa los datos: me conecto a $pc apenas vuelva.',
+      'It is on a network that does not reach the internet. Check the Wi-Fi or use mobile data: I connect to $pc as soon as it is back.');
+  static String get tailscaleOff => t('Tailscale apagado', 'Tailscale off');
+  static String get tailscaleOffTitle => t('Tailscale está apagado en tu celular', 'Tailscale is off on your phone');
+  static String tailscaleOffHelp(String pc) => t('Sin él solo llego a $pc en su misma Wi-Fi. Lo enciendo desde aquí, sin salir de la app.', 'Without it I only reach $pc on its own Wi-Fi. I can turn it on from here, without leaving the app.');
+  static String get turnOnTailscale => t('Encender Tailscale', 'Turn on Tailscale');
+  static String get tailscaleTurning => t('Encendiendo Tailscale…', 'Turning on Tailscale…');
+  static String get tailscaleTurningHelp => t('Tarda unos segundos.', 'It takes a few seconds.');
+  static String get tailscaleIsOn => t('Tailscale encendido', 'Tailscale is on');
+  static String lookingFor(String pc) => t('Buscando a $pc…', 'Looking for $pc…');
+  static String get tailscaleFailed => t('No pude encender Tailscale', 'Could not turn on Tailscale');
+  static String get tailscaleFailedHelp => t('Ábrelo y enciéndelo ahí: puede pedirte iniciar sesión o un permiso. Me conecto solo apenas esté encendido.',
+      'Open it and turn it on there: it may ask you to sign in or for a permission. I connect as soon as it is on.');
+  static String get awayTitle => t('Estás con datos móviles', 'You are on mobile data');
+  static String awayHelpWifi(String pc) => t('$pc solo se alcanza desde su Wi-Fi. Entro solo apenas te conectes.', '$pc is only reachable on its Wi-Fi. I connect as soon as you join it.');
+  static String get openTailscale => t('Abrir Tailscale', 'Open Tailscale');
+  static String offTitle(String pc) => t('$pc está apagado', '$pc is off');
+  static String get offHelp => t('Lo apagaste desde aquí. Me conecto solo cuando lo enciendas.', 'You shut it down from here. I connect on my own when you turn it on.');
+  static String shutdownIn(String pc, int s) => t('$pc se apaga en $s s', '$pc shuts down in $s s');
+  static String get shutdownHelp => t('Se cierra todo, también las sesiones.', 'Everything closes, the sessions too.');
+  static String get cancelShutdown => t('Cancelar el apagado', 'Cancel the shutdown');
+  static String seen(DateTime? at, DateTime now) => at == null ? '' : t('Visto ${ago(now.difference(at))}. ', 'Seen ${ago(now.difference(at))}. ');
+  static String ago(Duration d) => d.inMinutes < 1
+      ? t('hace un momento', 'a moment ago')
+      : d.inHours < 1
+          ? t('hace ${d.inMinutes} min', '${d.inMinutes} min ago')
+          : d.inDays < 1
+              ? t('hace ${d.inHours} h', '${d.inHours} h ago')
+              : t('hace ${d.inDays} d', '${d.inDays} d ago');
+  static String get lastSeen => t('Última respuesta', 'Last answer');
+  static String get route => t('Llega por', 'Reached through');
+  static String get sameNetwork => t('la misma red', 'the same network');
+  static String get status => t('Estado', 'Status');
+  static String get myPcs => t('Mis PCs', 'My PCs');
+  static String forgetAsk(String pc) => t('¿Olvidar $pc? Sus notas de voz se borran de este celular, y para volver a usarlo hay que escanear su QR otra vez.', 'Forget $pc? Its voice notes are deleted from this phone, and to use it again you scan its QR again.');
+  static String get writeOffline => t('Tu texto se guarda aquí', 'Your text is kept here');
+
+  // The PC's sound, and what the phone does when an agent speaks.
+  static String get nothingPlaying => t('Nada sonando en el PC', 'Nothing playing on the PC');
+  static String get nothingPlayingHelp => t('Pon música o un video en el PC y contrólalo desde aquí.', 'Play music or a video on the PC and control it from here.');
+  static String get previous => t('Anterior', 'Previous');
+  static String get next => t('Siguiente', 'Next');
+  static String get listenHere => t('Escuchar aquí', 'Listen here');
+  static String get listenHereOff => t('El sonido del PC en tu celular', "The PC's sound on your phone");
+  static String get listenLive => t('En vivo', 'Live');
+  static String get listenLiveData => t('En vivo · comprimido', 'Live · compressed');
+  static String get mutePc => t('Silenciar el PC', 'Mute the PC');
+  static String get mutePcOn => t('Altavoces apagados', 'Speakers off');
+  static String get mutePcOff => t('Altavoces encendidos', 'Speakers on');
+  static String get listenNote => t('Usa unos 690 MB por hora en Wi-Fi y 58 MB en datos móviles. Los botones de tus audífonos controlan la música del PC, y silenciarlo no corta lo que oyes aquí.',
+      'Uses about 690 MB an hour on Wi-Fi and 58 MB on mobile data. The buttons on your headphones control the music on the PC, and muting it does not cut what you hear here.');
+  static String listeningTo(String pc) => t('Escuchando $pc', 'Listening to $pc');
+  static String get stopListening => t('Dejar de escuchar', 'Stop listening');
+  static String get whenSpeaks => t('Cuando un agente termine', 'When an agent finishes');
+  static String get alertOff => t('Nada', 'Nothing');
+  static String get alertRing => t('Llamarme', 'Call me');
+  static String get alertSpeak => t('Decirlo', 'Say it');
+  static String get alertOffHelp => t('El celular no suena cuando un agente termina.', 'The phone stays quiet when an agent finishes.');
+  static String get alertRingHelp => t('El celular suena como una llamada: contesta y te lee lo que dijo.', 'The phone rings like a call: answer and it reads you what it said.');
+  static String get alertSpeakHelp => t('El celular dice en voz alta lo mismo que el agente dijo en el PC.', 'The phone says aloud what the agent said on the PC.');
+  static String get voices => t('Voz y música', 'Voice and music');
+  static String get pcSound => t('Música y altavoces', 'Music and speakers');
+
+  // The PC tab.
+  static String get windows => t('Ver ventanas', 'See windows');
+  static String get darken => t('Oscurecer', 'Darken');
+  static String get lighten => t('Encender pantalla', 'Screen on');
+  static String get shutDown => t('Apagar', 'Shut down');
+  static String shutDownAsk(String pc) => t('¿Apagar $pc? Se cierra todo lo abierto, también las sesiones de Claude Code. Tienes un minuto para cancelarlo.',
+      'Shut down $pc? Everything open closes, the Claude Code sessions too. You have a minute to cancel it.');
+  static String get power => t('Energía', 'Power');
+  static String get groupPlan => t('Plan', 'Plan');
+  static String get groupWork => t('Trabajo', 'Work');
+  static String get groupDevices => t('Equipos', 'Devices');
+  static String get groupSettings => t('Ajustes', 'Settings');
+  static String get noAnswer => t('El PC no respondió. Inténtalo otra vez.', 'The PC did not answer. Try again.');
+  static String get nothingHere => t('Nada por aquí todavía.', 'Nothing here yet.');
+  static String get forget => t('Olvidar este PC', 'Forget this PC');
+  static String get revoked => t('Este celular ya no está emparejado: escanea el QR otra vez.', 'This phone is no longer paired: scan the QR again.');
   static String get cannotWrite => t('Esta sesión no recibe mensajes: ábrela de nuevo desde el menú del PC.',
       'This session does not take messages: open it again from the PC\'s menu.');
-  static String get sent => t('Enviado', 'Sent');
   static String get emptyChat => t('Todavía no hay mensajes.', 'No messages yet.');
-  static String get fromPhoneNote => t('Llega como mensaje de otra sesión: los permisos se aprueban en el PC.',
-      'It arrives as a message from another session: permissions are approved on the PC.');
 
   static String get attach => t('Adjuntar', 'Attach');
   static String get camera => t('Cámara', 'Camera');
@@ -75,7 +200,6 @@ class S {
   static String get send => t('Enviar', 'Send');
   static String get attachmentTooLarge => t('El archivo supera el límite de 25 MB.', 'The file exceeds the 25 MB limit.');
   static String attachmentError(Object error) => t('No se pudo adjuntar el archivo: $error', 'Could not attach the file: $error');
-  static String get uploading => t('Enviando archivo…', 'Uploading file…');
   static String get dictate => t('Dictar mensaje', 'Dictate message');
   static String get stopDictation => t('Detener dictado', 'Stop dictation');
   static String get dictationError => t('El dictado no está disponible o se interrumpió.', 'Dictation is unavailable or was interrupted.');
@@ -89,26 +213,12 @@ class S {
   static String updateAvailable(String v) => t(
       'ClaudeMaxxing $v está disponible. Descárgalo y ábrelo: se instala encima, sin perder el emparejamiento.',
       'ClaudeMaxxing $v is available. Download and open it: it installs over this one and stays paired.');
-  static String get closeSession => t('Cerrar la sesión', 'Close the session');
-  static String closeSessionAsk(String name) => t('¿Cerrar la sesión $name en el PC?', 'Close the session $name on the PC?');
+  static String get closeSession => t('Terminar la sesión', 'End the session');
+  static String closeSessionAsk(String name) => t('¿Terminar la sesión $name? Se cierra su ventana en el PC.', 'End the session $name? Its window closes on the PC.');
   static String get updateLater => t('Después', 'Later');
   static String get updateDownload => t('Descargar', 'Download');
   static String get updateFailed => t('No se pudo abrir la descarga.', 'Could not open the download.');
-  static String get ringOn => t('Te llamo cuando un agente hable', "I'll call you when an agent speaks");
-  static String get ringOff => t('Llamarme cuando un agente hable', 'Call me when an agent speaks');
-  static String get ringOnHelp => t('Cuando un agente termine y hable en el PC, el celular sonará como una llamada. Contesta y te lee lo que dijo.',
-      'When an agent finishes and speaks on the PC, the phone rings like a call. Answer and it reads you what it said.');
-  static String get listenOff => t('Escuchar lo que suena en el PC', 'Listen to what the PC plays');
-  static String get listenOn => t('Escuchando el PC', 'Listening to the PC');
-  static String get listenOnData => t('Escuchando el PC, comprimido para datos móviles', 'Listening to the PC, compressed for mobile data');
-  static String get listenOnHelp => t('Suena aquí todo lo que suena en el PC, también desde fuera de casa con Tailscale. Gasta unos 690 MB por hora en Wi-Fi y unos 58 MB en datos móviles, donde va comprimido. Si la red falla, vuelvo a conectar solo. Los botones de los audífonos pausan y pasan las canciones del PC, y bajar volumen la deja bajita o la restablece. Toca otra vez para parar.',
-      'Everything the PC plays sounds here, also away from home with Tailscale. Uses about 690 MB an hour on Wi-Fi and about 58 MB on mobile data, where it goes compressed. If the network drops, I reconnect on my own. The buttons on your headphones pause and skip the songs on the PC, and volume down makes it quiet or brings it back. Tap again to stop.');
-  static String get listenReconnecting => t('Se cayó la conexión: reconectando con el PC', 'The connection dropped: reconnecting to the PC');
   static String get listenEnded => t('Dejé de escuchar el PC.', 'Stopped listening to the PC.');
-  static String get speakOn => t('Hablo apenas un agente termine', "I'll speak as soon as an agent finishes");
-  static String get speakOnHelp => t('Cuando un agente termine y hable en el PC, el celular dice lo mismo en voz alta, sin llamada. Toca otra vez para apagarlo.',
-      'When an agent finishes and speaks on the PC, the phone says it aloud too, with no call. Tap again to turn it off.');
-  static String get ringOffHelp => t('Ya no te aviso cuando un agente hable.', "I won't tell you when an agent speaks anymore.");
   static String get ringChannel => t('Llamadas de los agentes', "Agents' calls");
   static String get ringText => t('Terminó y habló en el PC', 'Finished and spoke on the PC');
   static String ringTitle(String name) => t('$name te llama', '$name is calling');

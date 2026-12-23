@@ -13,6 +13,7 @@ import 'api.dart';
 import 'chat.dart';
 import 'chat_style.dart';
 import 'strings.dart';
+import 'ui.dart';
 
 class VoiceNote {
   VoiceNote({required this.id, required this.at, required this.session, required this.name, required this.text, required this.file, this.ms});
@@ -78,6 +79,26 @@ class VoiceStore {
     }
   }
 
+  /// The PC was forgotten: what its sessions said goes with it.
+  Future<void> forget(Pc pc) async {
+    final key = pc.pin.substring(0, 16);
+    if (key == _pc) {
+      unawaited(VoicePlayer.instance.stop());
+      _pc = _cursor = '';
+      _dir = null;
+      notes.value = [];
+    }
+    final dir = Directory('${(await getApplicationDocumentsDirectory()).path}/voices/$key');
+    // A note on its way may land in it while it is deleted. Paired again meanwhile, it is in use.
+    for (var tries = 0; tries < 10 && _pc != key && await dir.exists(); tries++) {
+      try {
+        await dir.delete(recursive: true);
+      } on FileSystemException {
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+    }
+  }
+
   Future<void> _save() async {
     final dir = _dir;
     if (dir == null) return;
@@ -88,16 +109,18 @@ class VoiceStore {
   }
 
   /// Drops the notes of the sessions not in [open] and downloads what the PC said since the last note seen here. One
-  /// at a time, in order: a failure leaves the rest for the next try.
-  Future<void> sync(Api api, Set<String> open) async {
+  /// at a time, in order: a failure leaves the rest for the next try. [newest] is the PC's last one, when it says so
+  /// (/state): without a newer one, nothing is asked.
+  Future<void> sync(Api api, Set<String> open, {String? newest}) async {
     final dir = _dir;
     if (_syncing || dir == null || _pc != api.pc.pin.substring(0, 16)) return;
     _syncing = true;
-    final probe = AudioPlayer();
+    AudioPlayer? probe;
     try {
       final playing = VoicePlayer.instance.current.value;
       final now = DateTime.now();
       await _remove({for (final n in notes.value) if (n.id != playing && !keepsNote(n.session, n.at, open, now)) n});
+      if (newest != null && newest.compareTo(_cursor) <= 0) return;
       final remote = ((await api.voices(_cursor))['voices'] as List? ?? []).cast<Map<String, dynamic>>();
       for (final v in remote) {
         if (_dir != dir) return; // another PC was picked meanwhile: the cursor is now its own
@@ -114,11 +137,13 @@ class VoiceStore {
         final note = VoiceNote(id: id, at: '${v['at'] ?? ''}', session: '${v['session'] ?? ''}', name: '${v['name'] ?? ''}', text: '${v['text'] ?? ''}', file: file.path);
         // Its length, shown before playing it, as WhatsApp does.
         try {
+          probe ??= AudioPlayer();
           await probe.setSource(DeviceFileSource(file.path));
           note.ms = (await probe.getDuration())?.inMilliseconds;
         } on Object {
           // Shown once it plays.
         }
+        if (_dir != dir) return; // forgotten or changed while it was saved: not a note of the PC now open
         notes.value = [...notes.value, note]..sort((a, b) => a.id.compareTo(b.id));
         if (id.compareTo(_cursor) > 0) _cursor = id;
         await _save();
@@ -128,7 +153,7 @@ class VoiceStore {
       // Offline or the PC without voice: the panel's banner says so; tried again on the next refresh.
     } finally {
       _syncing = false;
-      unawaited(probe.dispose());
+      unawaited(probe?.dispose());
     }
   }
 
@@ -333,7 +358,7 @@ class VoiceBubble extends StatelessWidget {
               if (note.text.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 4, 0, 0),
-                  child: SelectableText(note.text, style: TextStyle(color: fg.withOpacity(0.85), fontSize: size * 0.8, height: 1.3)),
+                  child: Text(note.text, style: TextStyle(color: fg.withOpacity(0.85), fontSize: size * 0.8, height: 1.3)),
                 ),
             ]);
           },
@@ -403,16 +428,6 @@ class VoiceNotesPage extends StatelessWidget {
   }
 
   Future<void> _confirmDelete(BuildContext context, VoiceNote note) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        content: Text(S.deleteVoiceNote),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(S.cancel)),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(S.delete)),
-        ],
-      ),
-    );
-    if (ok == true) await VoiceStore.instance.delete(note);
+    if (await confirm(context, S.deleteVoiceNote, yes: S.delete, no: S.cancel, danger: true)) await VoiceStore.instance.delete(note);
   }
 }
