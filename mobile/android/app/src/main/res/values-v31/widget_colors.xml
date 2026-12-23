@@ -6,6 +6,4 @@
     <color name="widget_muted">@android:color/system_neutral2_200</color>
     <color name="widget_primary">@android:color/system_accent1_200</color>
     <color name="widget_tonal">@android:color/system_accent2_700</color>
-    <color name="widget_thinking">@android:color/system_accent1_700</color>
-    <color name="widget_speaking">@android:color/system_accent3_700</color>
 </resources>

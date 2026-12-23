@@ -14,7 +14,8 @@
         android:id="@+id/widget_rows"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:divider="@null"/>
+        android:divider="@drawable/widget_divider"
+        android:dividerHeight="1px"/>
     <TextView
         android:id="@+id/widget_none"
         style="@style/WidgetText"

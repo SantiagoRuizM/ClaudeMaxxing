@@ -5,12 +5,19 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'eggs.dart';
+import 'logic.dart';
 import 'notify.dart';
+import 'session.dart' show stateLabel;
 import 'store.dart';
 import 'strings.dart';
 
-/// What the widgets show of the PC's /state.
-String widgetState(String pc, Map<String, dynamic> state) {
+List<Map<String, dynamic>> _sessions(Map<String, dynamic> state) => (state['sessions'] as List? ?? const []).cast<Map<String, dynamic>>();
+String _symbol(Map<String, dynamic> state) => '${state['symbol'] ?? 'egg'}';
+
+/// What the widgets show of the PC's /state, in the words of the Sessions tab; [unseen] are the sessions that wait for
+/// the person.
+String widgetState(String pc, Map<String, dynamic> state, Set<String> unseen) {
   final plan = state['plan'] as Map? ?? {};
   Map<String, Object> window(Object? w) =>
       {'percent': (w is Map ? w['percent'] as num? : null)?.toInt() ?? -1, 'reset': w is Map ? '${w['reset'] ?? ''}' : ''};
@@ -18,15 +25,17 @@ String widgetState(String pc, Map<String, dynamic> state) {
     'pc': pc,
     'session': window(plan['session']),
     'week': window(plan['weekly']),
-    'icon': statusIcon('${state['symbol'] ?? 'egg'}'),
+    'icon': statusIcon(_symbol(state)),
     'sessions': [
-      for (final s in (state['sessions'] as List? ?? []).cast<Map>())
+      for (final s in _sessions(state))
         {
           'id': '${s['id']}',
           'name': '${s['name']}',
+          'role': '${s['role'] ?? ''}',
           'folder': '${s['folder']}',
-          'state': '${s['state']}',
-          'label': S.notificationState('${s['state']}'),
+          'state': unseen.contains('${s['id']}') ? 'waiting' : '${s['state']}',
+          'label': unseen.contains('${s['id']}') ? S.waiting : stateLabel('${s['state']}'),
+          'egg': EggCache.fileName(_symbol(state), '${s['color']}'),
         }
     ],
   });
@@ -66,12 +75,12 @@ class HomeWidgets {
   }
 
   /// The app's poll, every 3 seconds: Widgets.kt redraws only what changed.
-  Future<void> feed(Api api, Map<String, dynamic> state) async {
+  Future<void> feed(Api api, Map<String, dynamic> state, Set<String> unseen) async {
     if (_pin != api.pc.pin) {
       _pin = api.pc.pin;
       await writeSetting(_pcKey, _pin);
     }
-    await _save({'online': true, 'state': widgetState(api.pc.name, state)});
+    await _save({'online': true, 'state': widgetState(api.pc.name, state, unseen)});
   }
 
   Future<void> offline() => _save({'online': false});
@@ -85,7 +94,14 @@ class HomeWidgets {
   /// News of the PC, for a widget.
   Future<void> refresh(Api api) async {
     try {
-      await _save({'online': true, 'state': widgetState(api.pc.name, await api.state())});
+      final state = await api.state();
+      final shown = await channel.invokeMethod<String>('shown') ?? '';
+      final before = shown.isEmpty ? const <Map<String, dynamic>>[] : _sessions(jsonDecode(shown) as Map<String, dynamic>);
+      final waited = {for (final s in before) if (s['state'] == 'waiting') '${s['id']}'};
+      await _save({'online': true, 'state': widgetState(api.pc.name, state, unseenAfter(waited, before, _sessions(state), null))});
+      // The symbols the phone doesn't have yet, where Widgets.kt looks for them.
+      EggCache.use(api.pc.pin, _symbol(state));
+      await Future.wait([for (final color in {for (final s in _sessions(state)) '${s['color']}'}) EggCache.of(api, color).then((_) {}, onError: (_) {})]);
     } on ApiError catch (e) {
       if (e.status == 401) await clear();
       if (e.status == 0) await offline();

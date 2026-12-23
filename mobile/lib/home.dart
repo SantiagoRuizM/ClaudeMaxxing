@@ -43,7 +43,7 @@ class _HomeState extends State<Home> {
       ..onRevoked = widget.onRevoked
       ..onState = _news
       ..onAnswer = (() {
-        if (link.state case final state?) unawaited(HomeWidgets.instance.feed(link.api, state));
+        if (link.state case final state?) unawaited(HomeWidgets.instance.feed(link.api, state, link.unseen));
         // The voice notes are saved on the phone as soon as the PC has them, whichever screen is open. A session is closed
         // (and its notes deleted) when two answers in a row lack it: the PC lists none if it can't read its file once.
         final open = {for (final s in link.sessions) '${s['id']}'};

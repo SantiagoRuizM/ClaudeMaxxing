@@ -59,6 +59,9 @@ class EggCache {
 
   static String? symbolOf(String pin) => _symbols[pin];
 
+  /// In the phone's cache folder; Widgets.kt reads it too.
+  static String fileName(String symbol, String color) => 'egg-$symbol-${color.replaceAll('#', '')}.json';
+
   /// The symbol the PC says it has now (`/state`), changed there or from a phone.
   static void use(String pin, String symbol) {
     if (_symbols[pin] == symbol) return;
@@ -85,7 +88,7 @@ class EggCache {
   static Future<EggFrames> _load(Api api, String color, String? symbol) async {
     File? file;
     try {
-      if (symbol != null) file = File('${(await getTemporaryDirectory()).path}/egg-$symbol-${color.replaceAll('#', '')}.json');
+      if (symbol != null) file = File('${(await getTemporaryDirectory()).path}/${fileName(symbol, color)}');
     } on Object {
       // Nowhere to keep it.
     }

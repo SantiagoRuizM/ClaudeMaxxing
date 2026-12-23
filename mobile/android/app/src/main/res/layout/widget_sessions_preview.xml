@@ -13,5 +13,4 @@
     <include layout="@layout/widget_header"/>
     <include layout="@layout/widget_row"/>
     <include layout="@layout/widget_row"/>
-    <include layout="@layout/widget_row"/>
 </LinearLayout>

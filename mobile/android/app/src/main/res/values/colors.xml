@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#303030</color>
+    <!-- The widgets' fine, take care and wrong: the app's own (lib/ui.dart), whatever the wallpaper. -->
+    <color name="widget_ok">#30D158</color>
+    <color name="widget_warn">#FF9F0A</color>
+    <color name="widget_error">#FF6961</color>
 </resources>

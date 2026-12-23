@@ -7,10 +7,13 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.format.DateFormat
+import android.util.Base64
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
@@ -21,11 +24,13 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.Date
 
 /**
- * The home screen widgets. lib/home_widgets.dart says what they show and this draws it, in the phone's own palette:
- * res/values-v31/widget_colors.xml, which the launcher resolves, so they follow the wallpaper alone.
+ * The home screen widgets. lib/home_widgets.dart says what they show and this draws it as the app does (its Sessions
+ * tab), in the phone's own palette: res/values-v31/widget_colors.xml, which the launcher resolves, so they follow the
+ * wallpaper alone.
  */
 object Widgets {
     const val OPEN = "open"
@@ -38,12 +43,15 @@ object Widgets {
 
     fun prefs(context: Context) = context.getSharedPreferences("widgets", Context.MODE_PRIVATE)!!
 
-    /** The Dart side, in the app's engine or in one of its own; [other] answers what is not "save". */
+    /** The Dart side, in the app's engine or in one of its own; [other] answers what is not of the widgets' state. */
     fun channel(context: Context, engine: FlutterEngine, other: (MethodCall) -> Any?) =
         MethodChannel(engine.dartExecutor.binaryMessenger, "claudemaxxing/widgets").apply {
             setMethodCallHandler { call, result ->
-                if (call.method == "save") save(context, call.arguments as Map<*, *>)
-                result.success(if (call.method == "save") null else other(call))
+                result.success(when (call.method) {
+                    "save" -> { save(context, call.arguments as Map<*, *>); null }
+                    "shown" -> prefs(context).getString("state", "")
+                    else -> other(call)
+                })
             }
         }
 
@@ -138,7 +146,7 @@ class Shown(context: Context) {
         .let { if (online) it else context.getString(R.string.widget_offline, it) }
 
     fun percent(window: String) = state?.optJSONObject(window)?.optInt("percent", -1) ?: -1
-    fun percentText(window: String) = percent(window).let { if (it < 0) "–" else "$it%" }
+    fun percentText(window: String) = percent(window).let { if (it < 0) "–" else "$it\u00a0%" }
     /** With "2h 35m" kept on one line. */
     fun reset(window: String) = state?.optJSONObject(window)?.optString("reset").orEmpty().replace(Regex("(\\d[dh]) (?=\\d)"), "\$1\u00a0")
 }
@@ -161,7 +169,8 @@ abstract class MaxxWidget(private val layout: Int, private val card: Int) : AppW
 
     protected fun header(context: Context, views: RemoteViews, shown: Shown, title: String) {
         views.setTextViewText(R.id.widget_title, title)
-        views.setTextViewText(R.id.widget_seen, shown.seen)
+        views.setTextViewText(R.id.widget_seen, if (shown.online) "${shown.state?.optString("pc")} · ${shown.seen}" else shown.seen)
+        views.setInt(R.id.widget_link, "setColorFilter", context.getColor(if (shown.online) R.color.widget_ok else R.color.widget_error))
         views.setViewVisibility(R.id.widget_refresh, if (Widgets.busy) View.GONE else View.VISIBLE)
         views.setViewVisibility(R.id.widget_busy, if (Widgets.busy) View.VISIBLE else View.GONE)
         views.setOnClickPendingIntent(R.id.widget_refresh, Widgets.arrow(context))
@@ -176,13 +185,19 @@ abstract class MaxxWidget(private val layout: Int, private val card: Int) : AppW
 class RingWidget : MaxxWidget(R.layout.widget_ring, R.layout.widget_ring_card) {
     override fun draw(context: Context, views: RemoteViews, shown: Shown): Boolean {
         if (shown.state == null) return false
-        views.setProgressBar(R.id.widget_session_ring, 100, maxOf(0, shown.percent("session")), false)
+        ring(views, R.id.widget_session_ring, shown.percent("session"))
         views.setTextViewText(R.id.widget_session_percent, shown.percentText("session"))
         views.setTextViewText(R.id.widget_session_reset, if (shown.online) shown.reset("session") else shown.seen)
-        views.setProgressBar(R.id.widget_week_ring, 100, maxOf(0, shown.percent("week")), false)
+        ring(views, R.id.widget_week_ring, shown.percent("week"))
         views.setTextViewText(R.id.widget_week_percent, shown.percentText("week"))
         views.setTextViewText(R.id.widget_week_reset, shown.reset("week"))
         return true
+    }
+
+    /** From 90 % in the warning color, as the app's meter: the ring's secondary value (drawable/widget_ring.xml). */
+    private fun ring(views: RemoteViews, id: Int, percent: Int) {
+        views.setProgressBar(id, 100, if (percent < 90) maxOf(0, percent) else 0, false)
+        views.setInt(id, "setSecondaryProgress", if (percent < 90) 0 else percent)
     }
 }
 
@@ -206,10 +221,14 @@ class SessionsWidget : MaxxWidget(R.layout.widget_sessions, R.layout.widget_sess
 class WidgetRows : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent) = object : RemoteViewsFactory {
         private var sessions = JSONArray()
+        private var online = true
         private var icon = 0
+        private val eggs = HashMap<String, Bitmap>()
 
         override fun onDataSetChanged() {
-            val state = Shown(this@WidgetRows).state
+            val shown = Shown(this@WidgetRows)
+            val state = shown.state
+            online = shown.online
             sessions = state?.optJSONArray("sessions") ?: JSONArray()
             icon = resources.getIdentifier(state?.optString("icon").orEmpty(), "drawable", packageName)
         }
@@ -217,17 +236,33 @@ class WidgetRows : RemoteViewsService() {
         override fun getViewAt(position: Int): RemoteViews {
             val row = RemoteViews(packageName, R.layout.widget_row)
             val session = sessions.optJSONObject(position) ?: return row
-            row.setImageViewResource(R.id.widget_row_icon, if (icon != 0) icon else R.drawable.ic_launcher_monochrome)
+            val egg = egg(session.optString("egg"))
+            if (egg != null) row.setImageViewBitmap(R.id.widget_row_egg, egg)
+            else row.setImageViewResource(R.id.widget_row_icon, if (icon != 0) icon else R.drawable.ic_launcher_monochrome)
+            row.setViewVisibility(R.id.widget_row_egg, if (egg != null) View.VISIBLE else View.GONE)
+            row.setViewVisibility(R.id.widget_row_icon, if (egg != null) View.GONE else View.VISIBLE)
             row.setTextViewText(R.id.widget_row_name, session.optString("name"))
-            row.setTextViewText(R.id.widget_row_folder, session.optString("folder"))
-            row.setTextViewText(R.id.widget_row_state, session.optString("label"))
-            row.setInt(R.id.widget_row_state, "setBackgroundResource", when (session.optString("state")) {
-                "thinking" -> R.drawable.widget_chip_thinking
-                "speaking" -> R.drawable.widget_chip_speaking
-                else -> 0
-            })
+            row.setTextViewText(R.id.widget_row_role, session.optString("role"))
+            // Without the PC, what it was doing is no news.
+            val waits = session.optString("state") == "waiting"
+            val says = waits || online
+            row.setTextViewText(R.id.widget_row_state, if (says) session.optString("label") else "")
+            row.setTextViewText(R.id.widget_row_folder, (if (says) " · " else "") + session.optString("folder"))
+            val color = if (waits) R.color.widget_primary else if (session.optString("state") == "idle") R.color.widget_muted else R.color.widget_text
+            // By its name where it can be: the launcher resolves it again when the wallpaper changes.
+            if (Build.VERSION.SDK_INT >= 31) row.setColor(R.id.widget_row_state, "setTextColor", color)
+            else row.setTextColor(R.id.widget_row_state, getColor(color))
+            row.setViewVisibility(R.id.widget_row_waits, if (waits) View.VISIBLE else View.GONE)
             row.setOnClickFillInIntent(R.id.widget_row, Intent().putExtra(Widgets.OPEN, session.optString("id")))
             return row
+        }
+
+        /** The session's symbol in its color, from the ones the app keeps (EggCache in lib/eggs.dart); null until it has it. */
+        private fun egg(file: String) = eggs[file] ?: try {
+            val png = Base64.decode(JSONObject(File(cacheDir, file).readText()).getString("still"), Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(png, 0, png.size)?.also { eggs[file] = it }
+        } catch (_: Exception) {
+            null
         }
 
         override fun onCreate() {}
