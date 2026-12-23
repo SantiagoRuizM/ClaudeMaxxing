@@ -36,14 +36,13 @@ class WidgetsTest {
 
     @Test
     fun theRingsTakeTheRoomOfTheWidget() {
-        // Two cells wide: the week's goes under the session's. Three or four, beside it.
-        assertEquals(153f, ringOver(197f, 267f, 1f))
-        assertEquals(105f, ringBeside(197f, 267f, 1f), 1f)
-        assertEquals(169f, ringBeside(303f, 267f, 1f), 1f)
-        assertEquals(213f, ringBeside(410f, 267f, 1f))
+        // Two, three and four cells wide.
+        assertEquals(105f, sessionRing(197f, 267f, 1f), 1f)
+        assertEquals(169f, sessionRing(303f, 267f, 1f), 1f)
+        assertEquals(213f, sessionRing(410f, 267f, 1f))
         // At its smallest, on its side and with large text it still fits.
         for ((width, height, scale) in listOf(Triple(176f, 130f, 1f), Triple(327f, 143f, 1f), Triple(197f, 215f, 1.3f))) {
-            val ring = ringBeside(width, height, scale)
+            val ring = sessionRing(width, height, scale)
             assertTrue(maxOf(96f, ring + 8) + 8 + maxOf(72f, ring * 0.65f + 8) <= width && ring + 54 * scale <= height)
         }
     }

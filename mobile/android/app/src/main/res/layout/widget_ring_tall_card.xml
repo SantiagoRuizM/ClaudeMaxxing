@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Its text is light: over a light wallpaper, and in the widget picker, it needs a card. -->
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/widget_background">
-    <include layout="@layout/widget_ring_tall"/>
-</FrameLayout>

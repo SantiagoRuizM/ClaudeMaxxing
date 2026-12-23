@@ -162,7 +162,7 @@ abstract class MaxxWidget(private val layout: Int, private val card: Int) : AppW
 
     open fun show(context: Context, manager: AppWidgetManager, ids: IntArray) = manager.updateAppWidget(ids, views(context))
 
-    protected fun views(context: Context, layout: Int = this.layout, card: Int = this.card): RemoteViews {
+    protected fun views(context: Context): RemoteViews {
         var views = RemoteViews(context.packageName, layout)
         if (Build.VERSION.SDK_INT >= 29) views.setLightBackgroundLayoutId(card)
         if (!draw(context, views, Shown(context))) views = RemoteViews(context.packageName, R.layout.widget_empty)
@@ -189,11 +189,8 @@ abstract class MaxxWidget(private val layout: Int, private val card: Int) : AppW
 private const val WEEK = 0.65f
 
 /** The session's ring, in dp, in a widget of this size with the week's beside it (layout/widget_ring.xml, 54 of text). */
-fun ringBeside(width: Float, height: Float, fontScale: Float) =
+fun sessionRing(width: Float, height: Float, fontScale: Float) =
     minOf((width - 24) / (1 + WEEK), width - 88, height - 54 * fontScale).coerceAtLeast(40f)
-
-/** The same with the week's under it (layout/widget_ring_tall.xml: 74 of its row and the margins, 40 of text). */
-fun ringOver(width: Float, height: Float, fontScale: Float) = minOf(width - 16, height - 74 - 40 * fontScale)
 
 class RingWidget : MaxxWidget(R.layout.widget_ring, R.layout.widget_ring_card) {
     override fun draw(context: Context, views: RemoteViews, shown: Shown): Boolean {
@@ -221,17 +218,13 @@ class RingWidget : MaxxWidget(R.layout.widget_ring, R.layout.widget_ring_card) {
 
     @RequiresApi(31)
     private fun sized(context: Context, size: SizeF): RemoteViews {
-        val scale = context.resources.configuration.fontScale
-        val beside = ringBeside(size.width, size.height, scale)
-        val over = ringOver(size.width, size.height, scale)
-        // Whichever leaves the session's ring larger.
-        if (over > beside) return views(context, R.layout.widget_ring_tall, R.layout.widget_ring_tall_card).apply { size(R.id.widget_session_box, R.id.widget_session_percent, over) }
+        val ring = sessionRing(size.width, size.height, context.resources.configuration.fontScale)
         return views(context).apply {
-            size(R.id.widget_session_box, R.id.widget_session_percent, beside)
-            size(R.id.widget_week_box, R.id.widget_week_percent, beside * WEEK)
-            setViewLayoutWidth(R.id.widget_session_column, maxOf(96f, beside + 8), TypedValue.COMPLEX_UNIT_DIP)
-            setViewLayoutWidth(R.id.widget_week_column, maxOf(72f, beside * WEEK + 8), TypedValue.COMPLEX_UNIT_DIP)
-            if (beside < 120) return@apply
+            size(R.id.widget_session_box, R.id.widget_session_percent, ring)
+            size(R.id.widget_week_box, R.id.widget_week_percent, ring * WEEK)
+            setViewLayoutWidth(R.id.widget_session_column, maxOf(96f, ring + 8), TypedValue.COMPLEX_UNIT_DIP)
+            setViewLayoutWidth(R.id.widget_week_column, maxOf(72f, ring * WEEK + 8), TypedValue.COMPLEX_UNIT_DIP)
+            if (ring < 120) return@apply
             for (label in listOf(R.id.widget_session_label, R.id.widget_week_label)) setTextViewTextSize(label, TypedValue.COMPLEX_UNIT_SP, 14f)
             for (reset in listOf(R.id.widget_session_reset, R.id.widget_week_reset)) setTextViewTextSize(reset, TypedValue.COMPLEX_UNIT_SP, 12f)
         }
