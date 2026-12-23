@@ -267,13 +267,29 @@ class SessionsWidget : MaxxWidget(R.layout.widget_sessions, R.layout.widget_sess
     }
 }
 
+/** A session's symbol, as the PC draws it (EggFrames in lib/eggs.dart). */
+private class Egg(private val json: JSONObject) {
+    private val drawn = HashMap<String, Bitmap>()
+    val still = draw(json.getString("still"))
+    val interval = json.getInt("interval")
+
+    /** Its frames working or speaking; none in any other state. */
+    fun moving(state: String): List<Bitmap> {
+        val frames = if (state == "thinking" || state == "speaking") json.getJSONArray(state) else return emptyList()
+        return (0 until frames.length()).map { draw(frames.getString(it)) }
+    }
+
+    /** One bitmap for the frames that repeat: a widget's memory has a limit. */
+    private fun draw(png: String) = drawn.getOrPut(png) { Base64.decode(png, Base64.DEFAULT).let { BitmapFactory.decodeByteArray(it, 0, it.size) } }
+}
+
 /** The rows of SessionsWidget: a list that scrolls, on every Android. */
 class WidgetRows : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent) = object : RemoteViewsFactory {
         private var sessions = JSONArray()
         private var online = true
         private var icon = 0
-        private val eggs = HashMap<String, Bitmap>()
+        private val eggs = HashMap<String, Egg>()
 
         override fun onDataSetChanged() {
             val shown = Shown(this@WidgetRows)
@@ -287,9 +303,15 @@ class WidgetRows : RemoteViewsService() {
             val row = RemoteViews(packageName, R.layout.widget_row)
             val session = sessions.optJSONObject(position) ?: return row
             val egg = egg(session.optString("egg"))
-            if (egg != null) row.setImageViewBitmap(R.id.widget_row_egg, egg)
+            // Without the PC nobody knows if it still works.
+            val moving = if (online && egg != null) egg.moving(session.optString("state")) else emptyList()
+            if (egg != null) row.setImageViewBitmap(R.id.widget_row_egg, egg.still)
             else row.setImageViewResource(R.id.widget_row_icon, if (icon != 0) icon else R.drawable.ic_launcher_monochrome)
-            row.setViewVisibility(R.id.widget_row_egg, if (egg != null) View.VISIBLE else View.GONE)
+            row.removeAllViews(R.id.widget_row_moving)
+            for (frame in moving) row.addView(R.id.widget_row_moving, RemoteViews(packageName, R.layout.widget_frame).apply { setImageViewBitmap(R.id.widget_frame, frame) })
+            row.setInt(R.id.widget_row_moving, "setFlipInterval", if (egg != null && moving.isNotEmpty()) egg.interval else 60_000)
+            row.setViewVisibility(R.id.widget_row_moving, if (moving.isEmpty()) View.GONE else View.VISIBLE)
+            row.setViewVisibility(R.id.widget_row_egg, if (egg != null && moving.isEmpty()) View.VISIBLE else View.GONE)
             row.setViewVisibility(R.id.widget_row_icon, if (egg != null) View.GONE else View.VISIBLE)
             row.setTextViewText(R.id.widget_row_name, session.optString("name"))
             row.setTextViewText(R.id.widget_row_role, session.optString("role"))
@@ -309,8 +331,7 @@ class WidgetRows : RemoteViewsService() {
 
         /** The session's symbol in its color, from the ones the app keeps (EggCache in lib/eggs.dart); null until it has it. */
         private fun egg(file: String) = eggs[file] ?: try {
-            val png = Base64.decode(JSONObject(File(cacheDir, file).readText()).getString("still"), Base64.DEFAULT)
-            BitmapFactory.decodeByteArray(png, 0, png.size)?.also { eggs[file] = it }
+            Egg(JSONObject(File(cacheDir, file).readText())).also { eggs[file] = it }
         } catch (_: Exception) {
             null
         }

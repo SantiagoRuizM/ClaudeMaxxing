@@ -16,6 +16,13 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:importantForAccessibility="no"/>
+        <!-- The symbol working or speaking: a frame per view (widget_frame.xml), the only way a widget moves. -->
+        <ViewFlipper
+            android:id="@+id/widget_row_moving"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:autoStart="true"
+            android:importantForAccessibility="no"/>
         <ImageView
             android:id="@+id/widget_row_icon"
             android:layout_width="match_parent"

@@ -233,9 +233,9 @@ class MainActivity : FlutterActivity() {
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) launchCall(call, result) else result.success(false)
     }
 
-    // Back during a call hides the app instead of closing it: the conversation's logic lives in this engine.
+    // Back hides the app, as the home button does, instead of closing it: a call, the sessions' notification and the
+    // widgets live in this engine, and without it they stay as they were.
     override fun popSystemNavigator(): Boolean {
-        if (CallService.instance == null) return super.popSystemNavigator()
         moveTaskToBack(true)
         return true
     }

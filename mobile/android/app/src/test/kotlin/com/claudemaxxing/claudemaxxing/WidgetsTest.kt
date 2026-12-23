@@ -21,7 +21,7 @@ class WidgetsTest {
 
     @Test
     fun layoutsUseOnlyViewsAWidgetMayHave() {
-        val allowed = setOf("LinearLayout", "FrameLayout", "TextView", "ImageView", "ProgressBar", "ListView", "include")
+        val allowed = setOf("LinearLayout", "FrameLayout", "TextView", "ImageView", "ProgressBar", "ListView", "ViewFlipper", "include")
         val layouts = File(res, "layout").listFiles { file -> file.name.startsWith("widget_") }!!
         assertTrue(layouts.size > 5)
         for (layout in layouts) for (view in elements(layout)) assertTrue("${layout.name}: ${view.tagName}", view.tagName in allowed)
