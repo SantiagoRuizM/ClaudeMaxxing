@@ -4,6 +4,8 @@ ClaudeMaxxing follows [Semantic Versioning](https://semver.org): a new **major**
 
 ## Unreleased
 
+## 1.3.0 - 2026-12-23
+
 - **The phone app, redesigned**: three tabs. **Sessions** (every open session, which ones wait for you, a new one, and the plan at a glance), **Sound** (what plays on the PC with its controls, Listen here, Mute the PC, and what the phone does when an agent finishes, all in one place) and **PC** (see the windows, darken, shut down, and every section in groups). What plays stays in a bar above the tabs. Light and dark follow the phone.
 - **The phone says how the connection is**: connected, reconnecting, no answer from the PC (with when it was last seen and Try again now), no network or no internet on the phone, Tailscale off on the phone, or the PC shutting down with its countdown and Cancel. A short cut no longer shows; a long one keeps the last thing seen on screen, and what you were writing stays in its box. When it is cut, a card checks your phone, Tailscale and the PC one by one, and turns Tailscale on without leaving the app; if it can't, it opens it. The app also learns the PC's new addresses each time it connects, so a router that gives the PC another one no longer leaves it out.
 - **A chat's header says only what fits**: what the session is doing, its folder and branch, and its model with the context used. Tap it for the environment, the prompt cache, the cost and the time.
