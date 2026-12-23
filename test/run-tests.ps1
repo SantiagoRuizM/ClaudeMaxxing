@@ -2360,6 +2360,32 @@ try {
     # Sonido: the PC's mute and the media keys, in a section of their own
     $script:MobileSection = 'sound'
     Assert-Equal 'pc-mute,media-play,media-next,media-prev' (@(Get-MobileSoundItems | Where-Object { $_.id } | ForEach-Object { $_.id }) -join ',') 'mobile: Sonido has the mute and the media keys'
+    # The app's switch comes from /state, so the action was registered who knows when: it can't carry its target
+    Assert-Equal $false ([string]$script:Mobile.Actions['sound/pc-mute'] -match '\$(true|false)') 'mobile: the mute reads how the PC is when it is pressed'
+    # /state asks every 2 s on the tray's thread: an app that hangs holds it once
+    & {
+        $asked = @{ Times = 0; Task = $null }
+        $answers = { param($Song) $t = New-Object 'System.Threading.Tasks.TaskCompletionSource[object]'; if ($Song) { $t.SetResult([pscustomobject]@{ Title = $Song; Artist = 'Ana' }) }; $asked.Task = $t }
+        $app = [pscustomobject]@{ SourceAppUserModelId = 'Player.exe' }
+        $app | Add-Member ScriptMethod TryGetMediaPropertiesAsync { }
+        $app | Add-Member ScriptMethod GetPlaybackInfo { [pscustomobject]@{ PlaybackStatus = 'Playing' } }
+        function Get-MobileMediaSession { $app }
+        function Start-MobileWinRt { $asked.Times++; $asked.Task.Task }
+        $kept = $script:MobileMedia
+        $script:MobileMedia = @{}
+        & $answers 'One'
+        $now = Get-MobileNowPlaying
+        Assert-Equal 'One/Player/True' "$($now.Title)/$($now.App)/$($now.Playing)" 'mobile: what plays on the PC'
+        & $answers ''
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        $titles = 1..5 | ForEach-Object { (Get-MobileNowPlaying).Title }
+        Assert-Equal 'One,One,One,One,One' ($titles -join ',') 'mobile: a player that hangs keeps its last song'
+        Assert-Equal '2 True' "$($asked.Times) $($watch.ElapsedMilliseconds -lt 1000)" 'mobile: and holds the tray once, not on every poll'
+        $asked.Task.SetResult([pscustomobject]@{ Title = 'One'; Artist = '' })
+        & $answers 'Two'
+        Assert-Equal 'Two' (Get-MobileNowPlaying).Title 'mobile: once it answers, it is asked again'
+        $script:MobileMedia = $kept
+    }
 
     # Dictado: what was said to the headphones goes where Jev or Haiku say, only to an open session of the list, and a WhatsApp only after a yes
     . (Join-Path $TrayRoot 'lib\mobiledictate.ps1')

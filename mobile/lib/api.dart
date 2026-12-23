@@ -82,16 +82,19 @@ Future<dynamic> _send(String pin, String host, int port, String method, String p
     {Map<String, String>? query, Object? body, List<int>? rawBody, String? token, bool binary = false, HttpClient? kept,
     Duration answerWithin = const Duration(seconds: 30)}) async {
   final client = kept ?? _client(pin);
+  HttpClientRequest? req;
   var sent = false;
   try {
     final uri = Uri(scheme: 'https', host: host, port: port, path: path, queryParameters: query);
-    final req = await client.openUrl(method, uri).timeout(const Duration(seconds: 6));
+    req = await client.openUrl(method, uri).timeout(const Duration(seconds: 6));
     if (token != null) req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
     if (rawBody != null || body != null) {
       final bytes = rawBody ?? utf8.encode(jsonEncode(body));
       req.headers.contentType = rawBody == null ? ContentType.json : ContentType.binary;
       req.contentLength = bytes.length;
       req.add(bytes);
+      // A file cut halfway never got there: the PC takes only whole ones.
+      if (rawBody != null) await req.flush().timeout(const Duration(minutes: 2));
     }
     sent = true;
     final res = await req.close().timeout(answerWithin);
@@ -107,6 +110,7 @@ Future<dynamic> _send(String pin, String host, int port, String method, String p
   } on ApiError {
     rethrow;
   } on Object catch (e) {
+    req?.abort(); // its connection only: the client's others may be sending a message
     throw ApiError(0, e.toString(), sent: sent);
   } finally {
     if (kept == null) client.close(force: true);
@@ -142,9 +146,10 @@ class Api {
   final Pc pc;
   HttpClient? _kept;
 
-  /// Lets go of the kept connections: the phone changed networks, and they may hang instead of failing.
-  void disconnect() {
-    _kept?.close(force: true);
+  /// Lets go of the kept connections: the phone changed networks, and they may hang instead of failing. Without [force],
+  /// what is on its way through them goes on.
+  void disconnect({bool force = true}) {
+    _kept?.close(force: force);
     _kept = null;
   }
 
@@ -162,7 +167,7 @@ class Api {
       } on ApiError catch (e) {
         // Something the PC may have done already is not asked for twice.
         if (e.status != 0 || (e.sent && method != 'GET')) rethrow;
-        if (identical(_kept, kept)) disconnect();
+        if (identical(_kept, kept)) disconnect(force: false);
       }
     }
     final host = await reachable(pc.pin, pc.hosts, pc.port);

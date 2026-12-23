@@ -16,6 +16,8 @@ class FakePc extends HttpOverrides {
 
   /// The sound and the sections as an older ClaudeMaxxing describes them (no sound in /state).
   bool old = false;
+  /// The path whose requests get there but whose answers are lost.
+  String? cut;
   final requests = <String>[];
   final actions = <Json>[];
   /// The icons by color (/eggs), a dot for the ones not here.
@@ -203,6 +205,7 @@ class _Request implements HttpClientRequest {
     if (uri.path == '/listen') return _Response(200, StreamController<List<int>>().stream);
     final text = utf8.decode(_body.takeBytes(), allowMalformed: true);
     final (status, data) = pc.answer(method, uri, text.startsWith('{') ? jsonDecode(text) as Json : {});
+    if (uri.path == pc.cut) throw const SocketException('Connection reset');
     return _Response(status, Stream.value(Uint8List.fromList(utf8.encode(jsonEncode(data)))));
   }
 

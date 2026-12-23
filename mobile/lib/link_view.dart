@@ -159,6 +159,16 @@ class _LinkCardState extends State<LinkCard> {
     if (mounted) setState(() => _trying = false);
   }
 
+  // The card stays until the PC says it is cancelled.
+  Future<void> _cancelShutdown() async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _trying = true);
+    final done = await widget.link.act('power', 'shutdown-cancel');
+    say(messenger, done.message);
+    if (done.ok) await widget.link.poll();
+    if (mounted) setState(() => _trying = false);
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: widget.link,
@@ -187,6 +197,7 @@ class _LinkCardState extends State<LinkCard> {
     };
     if (title.isEmpty) return null;
     final theme = Theme.of(context);
+    Widget label(String text) => _trying ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5)) : Text(text);
     return Container(
       width: double.infinity,
       margin: widget.margin,
@@ -202,14 +213,11 @@ class _LinkCardState extends State<LinkCard> {
             Text(help, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant, height: 1.35)),
             const SizedBox(height: 12),
             if (link.live)
-              FilledButton(onPressed: () => link.act('power', 'shutdown-cancel', part: 'power', change: const {'shutdown': null}), child: Text(S.cancelShutdown))
+              FilledButton(onPressed: _trying ? null : _cancelShutdown, child: label(S.cancelShutdown))
             else if (link.phase == LinkPhase.away && tailscale)
               FilledButton(onPressed: PcLink.openTailscale, child: Text(S.openTailscale))
             else
-              FilledButton(
-                onPressed: _trying ? null : _retry,
-                child: _trying ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5)) : Text(S.retry),
-              ),
+              FilledButton(onPressed: _trying ? null : _retry, child: label(S.retry)),
           ]),
         ),
       ]),

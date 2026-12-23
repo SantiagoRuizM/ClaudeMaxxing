@@ -476,6 +476,10 @@ class _SessionPageState extends State<SessionPage> with AutomaticKeepAliveClient
       chat.lastSent = text;
       unawaited(widget.link.poll());
     } on ApiError catch (e) {
+      if (e.sent) {
+        chat.lastSent = text;
+        return _showMessage(S.notConfirmed);
+      }
       // Back in the box, before what was written meanwhile.
       final later = chat.input.text;
       final back = [text, later].where((p) => p.isNotEmpty).join('\n');

@@ -118,12 +118,14 @@ class _HomeState extends State<Home> {
 
   /// A session tapped in a widget: its chat, as from the list.
   Future<void> _openFromWidget(String session) async {
-    bool listed() => _link.sessions.any((s) => '${s['id']}' == session);
-    if (!listed()) await _link.poll();
     if (!mounted) return;
+    bool listed() => _link.sessions.any((s) => '${s['id']}' == session);
     final navigator = Navigator.of(context)..popUntil((route) => route.isFirst);
     setState(() => _tab = 0);
-    if (listed()) unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => SessionScreen(link: _link, id: session))));
+    if (!listed()) await _link.poll();
+    // They may have gone somewhere else meanwhile.
+    if (!mounted || !listed() || _tab != 0 || navigator.canPop()) return;
+    unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => SessionScreen(link: _link, id: session))));
   }
 
   /// A ring answered: the call with that session starts by reading what it said.

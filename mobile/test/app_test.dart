@@ -1,8 +1,10 @@
 // The whole app against the PC of fake_pc.dart: its tabs, a message, the sound, and the connection lost and back.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:claudemaxxing/home_widgets.dart';
+import 'package:claudemaxxing/link.dart';
 import 'package:claudemaxxing/main.dart';
 import 'package:claudemaxxing/session.dart';
 import 'package:flutter/material.dart';
@@ -12,6 +14,7 @@ import 'fake_pc.dart';
 
 void main() {
   late FakePc pc;
+  late Directory dir;
 
   // The home screen widgets: what they were given, and the session tapped in one that opened the app.
   late List<Map<Object?, Object?>> widgets;
@@ -29,7 +32,7 @@ void main() {
     tester.view.devicePixelRatio = 2;
     tester.platformDispatcher.localeTestValue = const Locale('es');
     addTearDown(tester.view.reset);
-    final dir = Directory.systemTemp.createTempSync('cmx-app-');
+    dir = Directory.systemTemp.createTempSync('cmx-app-');
     HttpOverrides.global = pc;
     FakePc.mockChannels(dir, {'pcs': jsonEncode([FakePc.pc.toJson()]), 'notificationsPermissionRequested': 'true'});
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(HomeWidgets.channel, (call) async {
@@ -100,6 +103,122 @@ void main() {
     await settle(tester);
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Sin red');
     await close(tester);
+  });
+
+  Future<void> chat(WidgetTester tester, String name) async {
+    await tester.tap(find.textContaining(name).first);
+    await settle(tester);
+  }
+
+  Future<void> send(WidgetTester tester, String text) async {
+    await tester.enterText(find.byType(TextField), text);
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.arrow_upward));
+    await settle(tester);
+  }
+
+  String box(WidgetTester tester) => tester.widget<TextField>(find.byType(TextField)).controller!.text;
+
+  testWidgets('a message the PC did not confirm stays in the chat, not in the box: sent again, it would be there twice', (tester) async {
+    await open(tester);
+    await chat(tester, 'Emilio');
+    pc.cut = '/prompt';
+    await send(tester, 'Borra la rama');
+    expect(box(tester), '');
+    expect(find.text('Borra la rama'), findsOneWidget);
+    expect(find.textContaining('no confirmó'), findsOneWidget);
+    pc.later.add({'role': 'user', 'text': 'Borra la rama', 'at': '2026-12-20T15:06:00Z'});
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+    expect(find.text('Borra la rama'), findsOneWidget);
+    expect(find.byIcon(Icons.schedule), findsNothing);
+    expect(pc.requests.where((r) => r == 'POST /prompt'), hasLength(1));
+
+    // The number of a menu's option: the transcript never has it.
+    pc.cut = null;
+    await tester.pump(const Duration(seconds: 5)); // the notice, over the button
+    await settle(tester);
+    await send(tester, '1');
+    expect(find.text('1'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('a chat survives an answer without sessions, and its draft a /clear', (tester) async {
+    await open(tester);
+    await chat(tester, 'Emilio');
+    await tester.enterText(find.byType(TextField), 'A medio escribir');
+    final all = pc.sessions;
+    pc.sessions = [];
+    final asked = pc.requests.where((r) => r == 'GET /state').length;
+    while (pc.requests.where((r) => r == 'GET /state').length == asked) {
+      await settle(tester, 1);
+    }
+    pc.sessions = [{...all[0], 'id': '00000009-0000-4000-8000-000000000000'}, ...all.skip(1)];
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+    expect(find.byType(SessionScreen), findsOneWidget);
+    expect(box(tester), 'A medio escribir');
+
+    // Closed for good.
+    pc.sessions = [];
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(seconds: 3));
+      await settle(tester);
+    }
+    expect(find.byType(SessionScreen), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('the shutdown: its card goes only when the PC has cancelled it', (tester) async {
+    pc.shutdown = 50;
+    await open(tester);
+    final cancel = find.text('Cancelar el apagado').hitTestable();
+    pc.up = false;
+    await tester.tap(cancel);
+    await settle(tester);
+    expect(find.text('El PC no respondió. Inténtalo otra vez.'), findsOneWidget);
+    expect(cancel, findsOneWidget);
+    pc.up = true;
+    await tester.tap(cancel);
+    await settle(tester);
+    expect(pc.shutdown, isNull);
+    expect(cancel, findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('a PC forgotten leaves nothing of it on the phone', (tester) async {
+    await open(tester);
+    List<String> kept() => [for (final f in dir.listSync()) if (f.path.contains('state-')) f.path];
+    await tester.tap(find.textContaining('Conectado').first);
+    await settle(tester);
+    expect(kept(), hasLength(1));
+    await tester.tap(find.text('Olvidar este PC').last);
+    await settle(tester);
+    await tester.tap(find.text('Olvidar este PC').last);
+    await settle(tester, 12);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(kept(), isEmpty);
+    await close(tester);
+  });
+
+  testWidgets('the state kept from before is not news: nothing rings for it', (tester) async {
+    await open(tester);
+    await close(tester);
+    HttpOverrides.global = pc;
+    final link = PcLink(FakePc.pc);
+    final before = <Json?>[];
+    link.onState = (was, _) => before.add(was);
+    pc.up = false;
+    link.start();
+    await settle(tester);
+    expect(link.state, isNotNull, reason: 'the one on disk');
+    expect(before, isEmpty);
+    pc.up = true;
+    unawaited(link.retry());
+    await settle(tester);
+    expect(before, [null]);
+    link.dispose();
+    HttpOverrides.global = null;
   });
 
   testWidgets('the sound: the switch moves at once and the PC gets it', (tester) async {

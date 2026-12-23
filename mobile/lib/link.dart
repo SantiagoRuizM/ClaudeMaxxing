@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'api.dart';
 import 'eggs.dart';
 import 'logic.dart';
+import 'strings.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -43,6 +44,16 @@ class PcLink extends ChangeNotifier {
   Set<String> unseen = {};
   bool foreground = true;
 
+  /// The sessions the last answer lacked: closed when the next one lacks them too, as the PC lists none if it can't read
+  /// its file once.
+  Set<String> _missing = {};
+
+  /// [state] is the one kept on disk, from before the app was closed.
+  bool _fromDisk = false;
+
+  /// The PCs forgotten: what the phone kept of them is not written again.
+  static final _forgotten = <String>{};
+
   static const _net = MethodChannel('claudemaxxing/net');
   final _chats = <String, Chat>{};
   AppLifecycleListener? _life;
@@ -66,6 +77,7 @@ class PcLink extends ChangeNotifier {
   Json? get sound => state?['sound'] as Json?;
 
   void start() {
+    _forgotten.remove(pc.pin);
     _life = AppLifecycleListener(onStateChange: (s) {
       final now = s == AppLifecycleState.resumed || s == AppLifecycleState.inactive;
       if (now == foreground) return;
@@ -180,10 +192,19 @@ class PcLink extends ChangeNotifier {
   }
 
   void _accept(Json now) {
+    final next = (now['sessions'] as List? ?? const []).cast<Json>();
+    final missing = {for (final s in sessions) if (sessionPlace('${s['id']}', s['slot'], next) < 0) '${s['id']}'};
+    final sure = _fromDisk || _missing.containsAll(missing);
+    _missing = missing;
+    if (!sure) {
+      _again = true;
+      return;
+    }
     final text = jsonEncode(now);
     if (text == _text) return;
     _text = text;
-    final before = state;
+    final before = _fromDisk ? null : state;
+    _fromDisk = false;
     final old = sessions;
     state = now;
     _shutdown = (now['power'] as Json?)?['shutdown'] != null;
@@ -192,6 +213,12 @@ class PcLink extends ChangeNotifier {
     EggCache.use(pc.pin, '${now['symbol'] ?? 'egg'}');
     onState?.call(before, now);
     final ids = {for (final s in sessions) '${s['id']}'};
+    // After a /clear the window has a new conversation: what was being written there goes on in it.
+    for (final s in old) {
+      if (ids.contains('${s['id']}')) continue;
+      final place = sessionPlace('${s['id']}', s['slot'], sessions);
+      if (place >= 0) _chats['${s['id']}']?.handOver(chat('${sessions[place]['id']}'));
+    }
     _chats.removeWhere((id, chat) => !ids.contains(id) && !chat.shown);
     if (DateTime.now().difference(_savedAt) > const Duration(minutes: 1)) unawaited(_save());
     notifyListeners();
@@ -251,7 +278,7 @@ class PcLink extends ChangeNotifier {
       return (ok: true, message: '${answer['message'] ?? ''}');
     } on ApiError catch (e) {
       if (!_disposed && before is Json) show(before);
-      return (ok: false, message: e.message);
+      return (ok: false, message: e.status == 0 ? S.noAnswer : e.message);
     } finally {
       _edits++;
       if (!_disposed && _running == null) {
@@ -287,6 +314,7 @@ class PcLink extends ChangeNotifier {
       final saved = jsonDecode(await (await _file(pc)).readAsString()) as Json;
       if (_disposed || state != null) return;
       state = saved['state'] as Json;
+      _fromDisk = true;
       for (final MapEntry(:key, :value) in (saved['sections'] as Json? ?? const {}).entries) {
         sections.putIfAbsent(key, () => (value as List).cast<Json>());
       }
@@ -303,13 +331,15 @@ class PcLink extends ChangeNotifier {
     _savedAt = DateTime.now();
     final text = jsonEncode({'at': lastSeen!.toIso8601String(), 'state': state, 'sections': sections});
     try {
-      await (await _file(pc)).writeAsString(text);
+      final file = await _file(pc);
+      if (!_forgotten.contains(pc.pin)) await file.writeAsString(text);
     } on Object {
       // No room: the app opens with nothing to show, as the first time.
     }
   }
 
   static Future<void> forget(Pc pc) async {
+    _forgotten.add(pc.pin);
     try {
       await (await _file(pc)).delete();
     } on Object {
@@ -355,7 +385,7 @@ class Chat extends ChangeNotifier {
       if (outbox.isNotEmpty) {
         // One the PC wrote another way in the transcript is not left hanging.
         final old = DateTime.now().toUtc().subtract(const Duration(minutes: 10)).toIso8601String();
-        outbox = [for (final o in outboxLeft(outbox, added)) if (o['pending'] == true || '${o['at']}'.compareTo(old) > 0) o];
+        outbox = [for (final o in outboxLeft(outbox, added)) if (o['pending'] == true && o['doubt'] != true || '${o['at']}'.compareTo(old) > 0) o];
       }
       notifyListeners();
     } on ApiError {
@@ -365,7 +395,15 @@ class Chat extends ChangeNotifier {
     }
   }
 
-  /// Shows the message at once; an ApiError takes it back.
+  /// What was being written, for the conversation that takes this one's place.
+  void handOver(Chat next) {
+    if (next.input.text.isNotEmpty || next.file != null) return;
+    next.input.value = input.value;
+    next.file = file;
+  }
+
+  /// Shows the message at once; an ApiError takes it back, unless the PC may have it ([ApiError.sent]): the transcript
+  /// says, and sending it again could have it there twice.
   Future<void> send(String text, ({String name, Uint8List bytes})? file) async {
     final shownText = [if (text.isNotEmpty) text, if (file != null) '$attachmentMark ${file.name}'].join('\n');
     final item = <String, dynamic>{'role': 'user', 'text': shownText, 'at': DateTime.now().toUtc().toIso8601String(), 'pending': true};
@@ -374,12 +412,13 @@ class Chat extends ChangeNotifier {
     try {
       await (file == null ? _api.prompt(id, text) : _api.upload(id, file.name, file.bytes, text));
       if (_disposed) return;
-      // A command (/clear, /model...) is not in the transcript as it was written: the PC has it, and that is all.
-      outbox = [for (final o in outbox) if (!identical(o, item)) o else if (!text.startsWith('/')) {...o}..remove('pending')];
+      // A command (/clear, /model...) and the number of a menu's option are not in the transcript as they were written:
+      // the PC has them, and that is all.
+      outbox = [for (final o in outbox) if (!identical(o, item)) o else if (!RegExp(r'^(/|\d$)').hasMatch(text)) {...o}..remove('pending')];
       notifyListeners();
       unawaited(poll());
-    } on ApiError {
-      outbox = [...outbox]..remove(item);
+    } on ApiError catch (e) {
+      outbox = [for (final o in outbox) if (!identical(o, item)) o else if (e.sent) {...o, 'doubt': true}];
       if (!_disposed) notifyListeners();
       rethrow;
     }

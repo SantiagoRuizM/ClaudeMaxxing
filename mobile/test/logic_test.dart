@@ -92,6 +92,10 @@ void main() {
     expect(outboxLeft(outbox, [mine('mira\n[phone attachment] C:\\u\\20261221-100000-foto.png')]), [outbox[0], outbox[2]]);
     // The same words twice: one each.
     expect(outboxLeft([mine('si'), mine('si')], [mine('si')]), hasLength(1));
+    // The PC sends a long one cut.
+    final long = 'una palabra ' * 600;
+    expect(outboxLeft([mine(long)], [mine('${long.substring(0, 6000)}…')]), isEmpty);
+    expect(outboxLeft([mine('una palabra más')], [mine('una palabra')]), hasLength(1));
   });
 
   test('itemGroups: a caption starts a card, a muted text is its note', () {

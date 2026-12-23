@@ -55,17 +55,22 @@ Set<String> unseenAfter(Set<String> unseen, List<Map<String, dynamic>> before, L
 
 String _oneLine(String text) => text.replaceAll(RegExp(r'\s+'), ' ').trim();
 
+/// What the PC sends of a long message (lib\mobile.ps1 Limit-MobileText); it ends in an ellipsis.
+const _messageLimit = 6000;
+
 /// The messages sent from here ([outbox], as chat items) that the transcript does not have yet, given the [items] that
-/// just came from it. It holds them on one line, and a file as a path.
+/// just came from it. It holds them on one line, a file as a path, and a long one cut.
 List<Map<String, dynamic>> outboxLeft(List<Map<String, dynamic>> outbox, List<Map<String, dynamic>> items) {
   final left = [...outbox];
   for (final item in items) {
     if (item['role'] != 'user') continue;
-    final said = _oneLine('${item['text']}');
+    final raw = '${item['text']}';
+    final cut = raw.length > _messageLimit;
+    final said = _oneLine(cut ? raw.substring(0, _messageLimit) : raw);
     final i = left.indexWhere((o) {
       final parts = splitAttachments('${o['text']}');
       final text = _oneLine(parts.textLines.join(' '));
-      return parts.attachments.isEmpty ? said == text : said.startsWith(text) && said.contains(attachmentMark);
+      return parts.attachments.isEmpty ? (cut ? text.startsWith(said) : said == text) : said.startsWith(text) && said.contains(attachmentMark);
     });
     if (i >= 0) left.removeAt(i);
   }

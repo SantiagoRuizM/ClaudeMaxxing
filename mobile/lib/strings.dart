@@ -43,6 +43,7 @@ class S {
   static String writeTo(String name) => t('Escribe a $name', 'Write to $name');
   static String get sending => t('Enviando', 'Sending');
   static String get notSent => t('Sin conexión con el PC: no se envió. Tu texto sigue aquí.', 'No connection to the PC: not sent. Your text is still here.');
+  static String get notConfirmed => t('El PC no confirmó el mensaje. Si se queda con el reloj, no llegó: envíalo otra vez.', 'The PC did not confirm the message. If it keeps its clock, it did not arrive: send it again.');
   static String get newMessages => t('Mensajes nuevos', 'New messages');
   static String get toLatest => t('Ir al final', 'Go to the latest');
   static String get more => t('Más opciones', 'More options');

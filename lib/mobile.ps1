@@ -1399,7 +1399,7 @@ function Get-MobileSoundItems {
     Initialize-MobileNative
     MCaption 'ALTAVOCES DEL PC'
     $muted = [ClaudeTray.MobileAudio]::Muted
-    MSwitch 'pc-mute' (L 'Silenciar el PC') (Tx 'Callan los altavoces del PC, tambi\u00e9n las voces de las sesiones. Con Escuchar aqu\u00ed, en Sonido, lo sigues oyendo en el celular.') $muted ([scriptblock]::Create("[ClaudeTray.MobileAudio]::Muted = `$$(-not $muted)"))
+    MSwitch 'pc-mute' (L 'Silenciar el PC') (Tx 'Callan los altavoces del PC, tambi\u00e9n las voces de las sesiones. Con Escuchar aqu\u00ed, en Sonido, lo sigues oyendo en el celular.') $muted { [ClaudeTray.MobileAudio]::Muted = -not [ClaudeTray.MobileAudio]::Muted }
     MCaption 'CANCIONES'
     $now = Get-MobileNowPlaying
     if ($now) {
@@ -1412,15 +1412,19 @@ function Get-MobileSoundItems {
     MButton 'media-prev' (L 'Anterior') { [ClaudeTray.MobileAudio]::MediaKey(0xB1) }
 }
 
-# Windows' current media session, or $null. WinRT's async calls are waited for here, 3 s at most; the manager is kept.
+# Windows' current media session, or $null. The manager is waited for, 3 s at most, and kept; if it fails, the next try
+# is a minute later, as /state asks every 2 s on the tray's thread.
 function Get-MobileMediaSession {
     if (-not $script:MobileMedia) {
+        if ($script:MobileMediaFailedAt -and ((Get-Date) - $script:MobileMediaFailedAt).TotalSeconds -lt 60) { return $null }
+        $script:MobileMediaFailedAt = Get-Date
         Add-Type -AssemblyName System.Runtime.WindowsRuntime
         $asTask = @([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
         $manager = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
         $props = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime]
         $script:MobileMedia = @{ AsTask = $asTask; Props = $props; Manager = $null }
         $script:MobileMedia.Manager = Wait-MobileWinRt ($manager::RequestAsync()) $manager
+        $script:MobileMediaFailedAt = $null
     }
     $script:MobileMedia.Manager.GetCurrentSession()
 }
@@ -1439,20 +1443,29 @@ function Set-MobileMusic([bool]$On) {
 }
 
 # What Windows shows in its media flyout: @{ Title; Artist; App; Playing } of the current session, or $null (nothing
-# playing, or a Windows without it).
+# playing, or a Windows without it). An app that hangs holds the tray once, a quarter of a second: its question stays
+# open, and until it answers this gives the last it said.
 function Get-MobileNowPlaying {
     try {
         $session = Get-MobileMediaSession
         if (-not $session) { return $null }
-        $p = Wait-MobileWinRt ($session.TryGetMediaPropertiesAsync()) $script:MobileMedia.Props
-        if (-not $p.Title) { return $null }
-        $app = [string]$session.SourceAppUserModelId -replace '^.*!', '' -replace '\.exe$', ''
-        @{ Title = [string]$p.Title; Artist = [string]$p.Artist; App = $app; Playing = ([string]$session.GetPlaybackInfo().PlaybackStatus -eq 'Playing') }
+        $media = $script:MobileMedia
+        $source = [string]$session.SourceAppUserModelId
+        if ($media.Source -ne $source) { $media.Source = $source; $media.Asked = $null; $media.Now = $null }
+        if ($media.Asked -and -not $media.Asked.IsCompleted) { return $media.Now }
+        $media.Asked = Start-MobileWinRt ($session.TryGetMediaPropertiesAsync()) $media.Props
+        if (-not $media.Asked.Wait(250)) { return $media.Now }
+        $p = $media.Asked.Result
+        $app = $source -replace '^.*!', '' -replace '\.exe$', ''
+        $media.Now = if ($p.Title) { @{ Title = [string]$p.Title; Artist = [string]$p.Artist; App = $app; Playing = ([string]$session.GetPlaybackInfo().PlaybackStatus -eq 'Playing') } }
+        $media.Now
     } catch { $script:MobileMedia = $null; $null }
 }
 
+function Start-MobileWinRt($Operation, [type]$Type) { $script:MobileMedia.AsTask.MakeGenericMethod($Type).Invoke($null, @($Operation)) }
+
 function Wait-MobileWinRt($Operation, [type]$Type) {
-    $task = $script:MobileMedia.AsTask.MakeGenericMethod($Type).Invoke($null, @($Operation))
+    $task = Start-MobileWinRt $Operation $Type
     if (-not $task.Wait(3000)) { throw 'WinRT timeout' }
     $task.Result
 }
