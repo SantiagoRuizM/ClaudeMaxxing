@@ -11,12 +11,14 @@
         android:baselineAligned="false"
         android:orientation="horizontal">
         <LinearLayout
+            android:id="@+id/widget_session_column"
             android:layout_width="96dp"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom"
             android:gravity="center_horizontal"
             android:orientation="vertical">
             <FrameLayout
+                android:id="@+id/widget_session_box"
                 android:layout_width="80dp"
                 android:layout_height="80dp">
                 <ProgressBar
@@ -41,6 +43,7 @@
                     android:textStyle="bold"/>
             </FrameLayout>
             <TextView
+                android:id="@+id/widget_session_label"
                 style="@style/WidgetText"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -64,6 +67,7 @@
                 android:textSize="11sp"/>
         </LinearLayout>
         <LinearLayout
+            android:id="@+id/widget_week_column"
             android:layout_width="72dp"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom"
@@ -71,6 +75,7 @@
             android:gravity="center_horizontal"
             android:orientation="vertical">
             <FrameLayout
+                android:id="@+id/widget_week_box"
                 android:layout_width="52dp"
                 android:layout_height="52dp">
                 <ProgressBar
@@ -95,6 +100,7 @@
                     android:textStyle="bold"/>
             </FrameLayout>
             <TextView
+                android:id="@+id/widget_week_label"
                 style="@style/WidgetText"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

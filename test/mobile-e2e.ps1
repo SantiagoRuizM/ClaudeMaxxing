@@ -138,6 +138,8 @@ try {
     Assert-Equal $true ((Call 'GET' '/voices?after=' $token) -like "200 *`"voices`":``[{*`"id`":`"$voiceId`"*") 'e2e: /voices lists the spoken lines'
     Assert-Equal $true ((Call 'GET' "/voice?id=$voiceId" $token) -like '200 *"audio":"AQID"*') 'e2e: /voice sends the mp3'
     Assert-Equal $true ((Call 'GET' '/voices' '') -like '401 *') 'e2e: the voice notes need a paired phone'
+    Assert-Equal $true ((Call 'GET' '/hosts' $token) -like '200 *"hosts":`[*') 'e2e: /hosts lists the addresses this PC has now'
+    Assert-Equal $true ((Call 'GET' '/hosts' '') -like '401 *') 'e2e: the addresses need a paired phone'
     # A paired phone's requests share one connection, and each wakes the tray: here only its messages are pumped, no tick.
     function Wait-Pumped($Task) {
         $deadline = (Get-Date).AddSeconds(20)

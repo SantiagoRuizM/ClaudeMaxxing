@@ -7,12 +7,20 @@ int sessionPlace(String id, Object? slot, List<Map<String, dynamic>> after) {
   return i >= 0 || slot == null ? i : after.indexWhere((s) => s['slot'] == slot);
 }
 
-/// How the link with the PC is. noNetwork, away and off are offline with a known reason: the phone's own network, only
-/// mobile data (the PC is on its Wi-Fi or on Tailscale), or the shutdown asked from the app.
+/// How the link with the PC is. noNetwork, away and off are offline with a known reason: the phone has no network or no
+/// internet, it has no way to the PC (Tailscale off, or only mobile data), or the shutdown asked from the app.
 enum LinkPhase { connecting, online, reconnecting, offline, noNetwork, away, off }
 
 /// The phone's network, as MainActivity says it; cellular is mobile data with no VPN on.
 enum PhoneNet { none, cellular, other }
+
+/// The phone's side of the link, as MainActivity says it: [internet] is that some network of it reaches the internet, and
+/// [tailscale] that Tailscale is on.
+typedef PhoneSide = ({PhoneNet net, bool internet, bool tailscale});
+
+/// The addresses to try for a PC that now says [now]: those, then the ones known from before ([old]), as the PC may be
+/// back on another network of its own. Tailscale's are the last to go.
+List<String> mergeHosts(List<String> now, List<String> old) => {...now, ...old.where(isTailscale), ...old}.take(8).toList();
 
 /// An address of Tailscale's (100.64.0.0/10).
 bool isTailscale(String host) {
@@ -24,13 +32,14 @@ const linkGrace = Duration(seconds: 4);
 const linkLost = Duration(seconds: 12);
 
 /// The phase [trouble] after the oldest request still without an answer (null: the last one was answered). One slow or
-/// lost answer is not shown; [failed] is that the phone could not reach the PC at least once since.
-LinkPhase linkPhase({required Duration? trouble, required bool everOnline, required bool failed, required PhoneNet network, bool shutdown = false}) {
+/// lost answer is not shown; [failed] is that the phone could not reach the PC at least once since, and [tailscaleOff] that
+/// it could through Tailscale, which is off on the phone.
+LinkPhase linkPhase({required Duration? trouble, required bool everOnline, required bool failed, required PhoneNet network, bool internet = true, bool tailscaleOff = false, bool shutdown = false}) {
   if (trouble == null) return everOnline ? LinkPhase.online : LinkPhase.connecting;
   if (failed && network == PhoneNet.none) return LinkPhase.noNetwork;
   if (trouble >= linkLost && shutdown) return LinkPhase.off;
-  if (failed && network == PhoneNet.cellular && trouble >= linkGrace) return LinkPhase.away;
-  if (trouble >= linkLost) return LinkPhase.offline;
+  if (failed && network == PhoneNet.cellular && trouble >= linkGrace) return internet ? LinkPhase.away : LinkPhase.noNetwork;
+  if (trouble >= linkLost) return !internet ? LinkPhase.noNetwork : tailscaleOff ? LinkPhase.away : LinkPhase.offline;
   if (!everOnline) return LinkPhase.connecting;
   return trouble >= linkGrace ? LinkPhase.reconnecting : LinkPhase.online;
 }

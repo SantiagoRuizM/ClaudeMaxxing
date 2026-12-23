@@ -9,6 +9,7 @@ import 'package:claudemaxxing/link.dart';
 import 'package:claudemaxxing/main.dart';
 import 'package:claudemaxxing/session.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fake_pc.dart';
@@ -19,6 +20,7 @@ void main() {
 
   // The home screen widgets: what they were given, and the session tapped in one that opened the app.
   late List<Map<Object?, Object?>> widgets;
+  late Map<String, String> stored;
   String? tapped;
 
   Future<void> settle(WidgetTester tester, [int times = 6]) async {
@@ -35,7 +37,8 @@ void main() {
     addTearDown(tester.view.reset);
     dir = Directory.systemTemp.createTempSync('cmx-app-');
     HttpOverrides.global = pc;
-    FakePc.mockChannels(dir, {'pcs': jsonEncode([FakePc.pc.toJson()]), 'notificationsPermissionRequested': 'true'});
+    stored = {'pcs': jsonEncode([FakePc.pc.toJson()]), 'notificationsPermissionRequested': 'true'};
+    FakePc.mockChannels(dir, stored);
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(HomeWidgets.channel, (call) async {
       if (call.method == 'save') widgets.add(call.arguments as Map);
       return call.method == 'pending' ? tapped : null;
@@ -292,6 +295,75 @@ void main() {
     await tab(tester, 'PC');
     expect(find.text('Energía'), findsOneWidget);
     expect(find.text('Oscurecer'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('Tailscale off on the phone: the app says so and turns it on', (tester) async {
+    pc.hosts = ['192.168.1.35', '100.101.102.103'];
+    await open(tester);
+    await settle(tester);
+    // The PC's addresses of now are saved for the next time.
+    expect(((jsonDecode(stored['pcs']!) as List).single as Map)['hosts'], ['192.168.1.35', '100.101.102.103', '192.168.1.20']);
+
+    var works = false;
+    final asked = <String>[];
+    final phone = <String, Object>{'net': 'cellular', 'internet': true, 'tailscale': false};
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('claudemaxxing/net'), (call) async {
+      if (call.method != 'watch') asked.add(call.method);
+      if (call.method == 'tailscaleOn' && works) pc.up = phone['tailscale'] = true;
+      return call.method == 'watch' ? phone : true;
+    });
+    Future<void> lose() async {
+      pc.up = phone['tailscale'] = false;
+      for (var i = 0; i < 7; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await settle(tester);
+      expect(find.text('Tailscale está apagado en tu celular').hitTestable(), findsOneWidget);
+      expect(find.text('Con internet').hitTestable(), findsOneWidget);
+      expect(find.text('Sin comprobar').hitTestable(), findsOneWidget);
+    }
+
+    // It does not turn on: then it is opened.
+    await lose();
+    await tester.tap(find.text('Encender Tailscale').hitTestable());
+    await tester.pump();
+    expect(find.text('Encendiendo…').hitTestable(), findsOneWidget);
+    for (var i = 0; i < 22; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    await settle(tester);
+    expect(find.text('No pude encender Tailscale').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Abrir Tailscale').hitTestable());
+    await tester.pump();
+    expect(asked, ['tailscaleOn', 'tailscale']);
+
+    // The same phase, with another reason.
+    phone['net'] = 'none';
+    await tester.pump(const Duration(seconds: 6));
+    await settle(tester);
+    expect(find.text('Tu celular no tiene red').hitTestable(), findsOneWidget);
+    phone.addAll({'net': 'cellular', 'internet': false});
+    await tester.pump(const Duration(seconds: 6));
+    await settle(tester);
+    expect(find.text('Tu celular no tiene internet').hitTestable(), findsOneWidget);
+    phone['internet'] = true;
+
+    // Turned on there, the app connects on its own.
+    pc.up = phone['tailscale'] = true;
+    await tester.pump(const Duration(seconds: 6));
+    await settle(tester);
+    expect(find.textContaining('Tailscale'), findsNothing);
+    expect(find.textContaining('Conectado'), findsWidgets);
+
+    works = true;
+    await lose();
+    await tester.tap(find.text('Encender Tailscale').hitTestable());
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+    expect(find.textContaining('Tailscale'), findsNothing);
+    expect(find.textContaining('Conectado'), findsWidgets);
     await close(tester);
   });
 

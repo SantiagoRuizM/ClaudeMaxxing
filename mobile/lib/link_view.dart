@@ -14,8 +14,9 @@ String linkLabel(PcLink link) => switch (link.phase) {
       LinkPhase.connecting => S.connecting,
       LinkPhase.online => link.back ? S.connectedAgain : S.connected,
       LinkPhase.reconnecting => S.reconnecting,
+      LinkPhase.away when link.usesTailscale => S.tailscaleOff,
       LinkPhase.offline || LinkPhase.away => S.offline,
-      LinkPhase.noNetwork => S.noNetwork,
+      LinkPhase.noNetwork => link.phone.net == PhoneNet.none ? S.noNetwork : S.noInternet,
       LinkPhase.off => S.off,
     };
 
@@ -169,6 +170,42 @@ class _LinkCardState extends State<LinkCard> {
     if (mounted) setState(() => _trying = false);
   }
 
+  /// Where it is cut: the phone, Tailscale or the PC. What is behind a cut can't be known.
+  Widget _checks(BuildContext context) {
+    final link = widget.link;
+    final phone = link.phone;
+    final online = phone.net != PhoneNet.none && phone.internet;
+    final looking = _trying || link.turning && phone.tailscale;
+    return Column(children: [
+      _check(context, S.yourPhone, online ? S.withInternet : phone.net == PhoneNet.none ? S.noNetwork : S.noInternet, ok: online),
+      if (link.usesTailscale)
+        _check(context, 'Tailscale', phone.tailscale ? S.turnedOn : link.turning ? S.turningOn : S.off, ok: phone.tailscale, busy: link.turning && !phone.tailscale),
+      _check(context, link.pc.name, looking ? S.looking : link.phase == LinkPhase.offline ? S.silent : S.unchecked, ok: link.phase == LinkPhase.offline ? false : null, busy: looking),
+    ]);
+  }
+
+  Widget _check(BuildContext context, String name, String how, {required bool? ok, bool busy = false}) {
+    final theme = Theme.of(context);
+    final quiet = theme.colorScheme.onSurfaceVariant;
+    final color = busy || ok == null ? quiet : ok ? okColor(context) : theme.colorScheme.error;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: MergeSemantics(
+        child: Row(children: [
+          SizedBox.square(
+            dimension: 18,
+            child: busy
+                ? const Padding(padding: EdgeInsets.all(2), child: CircularProgressIndicator(strokeWidth: 2))
+                : Icon(ok == null ? Icons.remove_circle_outline : ok ? Icons.check_circle : Icons.cancel, size: 18, color: color),
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyMedium)),
+          Text(how, style: theme.textTheme.bodyMedium?.copyWith(color: color)),
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: widget.link,
@@ -186,18 +223,22 @@ class _LinkCardState extends State<LinkCard> {
     final power = link.state?['power'] as Json?;
     final seconds = _left(!link.live ? null : power?['shutdown']);
     final seen = S.seen(link.lastSeen, DateTime.now());
-    final tailscale = link.pc.hosts.any(isTailscale);
+    final tailscale = link.usesTailscale;
     final (IconData icon, String title, String help) = switch (link.phase) {
-      LinkPhase.offline => (Icons.cloud_off_outlined, S.offlineTitle(pc), S.offlineHelp(seen)),
-      LinkPhase.noNetwork => (Icons.wifi_off, S.noNetworkTitle, S.noNetworkHelp(pc)),
-      LinkPhase.away => (Icons.signal_cellular_alt, S.awayTitle, tailscale ? S.awayHelp(pc) : S.awayHelpWifi(pc)),
+      _ when link.turning && !link.live => link.phone.tailscale ? (Icons.vpn_lock, S.tailscaleIsOn, S.lookingFor(pc)) : (Icons.vpn_lock, S.tailscaleTurning, S.tailscaleTurningHelp),
+      LinkPhase.offline => (Icons.cloud_off_outlined, S.offlineTitle(pc), tailscale ? S.offlinePcHelp(seen) : S.offlineHelp(seen)),
+      LinkPhase.noNetwork => link.phone.net == PhoneNet.none ? (Icons.wifi_off, S.noNetworkTitle, S.noNetworkHelp(pc)) : (Icons.wifi_off, S.noInternetTitle, S.noInternetHelp(pc)),
+      LinkPhase.away when tailscale && link.tailscaleFailed => (Icons.vpn_lock, S.tailscaleFailed, S.tailscaleFailedHelp),
+      LinkPhase.away when tailscale => (Icons.vpn_lock, S.tailscaleOffTitle, S.tailscaleOffHelp(pc)),
+      LinkPhase.away => (Icons.signal_cellular_alt, S.awayTitle, S.awayHelpWifi(pc)),
       LinkPhase.off => (Icons.power_settings_new, S.offTitle(pc), S.offHelp),
       LinkPhase.online when seconds != null => (Icons.power_settings_new, S.shutdownIn(pc, seconds), S.shutdownHelp),
       _ => (Icons.check, '', ''),
     };
     if (title.isEmpty) return null;
     final theme = Theme.of(context);
-    Widget label(String text) => _trying ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5)) : Text(text);
+    final busy = _trying || link.turning;
+    Widget label(String text) => busy ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5)) : Text(text);
     return Container(
       width: double.infinity,
       margin: widget.margin,
@@ -211,13 +252,16 @@ class _LinkCardState extends State<LinkCard> {
             Text(title, style: theme.textTheme.titleMedium),
             const SizedBox(height: 3),
             Text(help, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant, height: 1.35)),
+            if (!link.live && link.phase != LinkPhase.off) ...[const SizedBox(height: 10), _checks(context)],
             const SizedBox(height: 12),
             if (link.live)
-              FilledButton(onPressed: _trying ? null : _cancelShutdown, child: label(S.cancelShutdown))
-            else if (link.phase == LinkPhase.away && tailscale)
+              FilledButton(onPressed: busy ? null : _cancelShutdown, child: label(S.cancelShutdown))
+            else if (link.phase == LinkPhase.away && tailscale && link.tailscaleFailed)
               FilledButton(onPressed: PcLink.openTailscale, child: Text(S.openTailscale))
+            else if (link.phase == LinkPhase.away && tailscale)
+              FilledButton(onPressed: busy ? null : link.turnOnTailscale, child: label(S.turnOnTailscale))
             else
-              FilledButton(onPressed: _trying ? null : _retry, child: label(S.retry)),
+              FilledButton(onPressed: busy ? null : _retry, child: label(S.retry)),
           ]),
         ),
       ]),

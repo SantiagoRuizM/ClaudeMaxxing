@@ -66,6 +66,14 @@ class S {
   static String get reconnecting => t('Reconectando…', 'Reconnecting…');
   static String get offline => t('Sin conexión', 'Not connected');
   static String get noNetwork => t('Sin red', 'No network');
+  static String get noInternet => t('Sin internet', 'No internet');
+  static String get withInternet => t('Con internet', 'Has internet');
+  static String get yourPhone => t('Tu celular', 'Your phone');
+  static String get turnedOn => t('Encendido', 'On');
+  static String get turningOn => t('Encendiendo…', 'Turning on…');
+  static String get silent => t('No responde', 'No answer');
+  static String get looking => t('Buscando…', 'Looking…');
+  static String get unchecked => t('Sin comprobar', 'Not checked');
   static String get off => t('Apagado', 'Off');
   static String get retry => t('Reintentar ahora', 'Try again now');
   static String offlineTitle(String pc) => t('$pc no responde', '$pc does not answer');
@@ -73,9 +81,23 @@ class S {
       '${seen}It may be asleep, off or on another network. I keep trying.');
   static String get noNetworkTitle => t('Tu celular no tiene red', 'Your phone has no network');
   static String noNetworkHelp(String pc) => t('Activa el Wi-Fi o los datos: me conecto a $pc apenas vuelva.', 'Turn on Wi-Fi or mobile data: I connect to $pc as soon as it is back.');
+  static String offlinePcHelp(String seen) => t('${seen}Tu celular y Tailscale están bien: el problema está en el PC. Puede estar suspendido, apagado, sin internet o con su Tailscale apagado. Sigo intentando.',
+      '${seen}Your phone and Tailscale are fine: the problem is on the PC. It may be asleep, off, without internet or with its Tailscale off. I keep trying.');
+  static String get noInternetTitle => t('Tu celular no tiene internet', 'Your phone has no internet');
+  static String noInternetHelp(String pc) => t('Está conectado a una red que no llega a internet. Revisa el Wi-Fi o usa los datos: me conecto a $pc apenas vuelva.',
+      'It is on a network that does not reach the internet. Check the Wi-Fi or use mobile data: I connect to $pc as soon as it is back.');
+  static String get tailscaleOff => t('Tailscale apagado', 'Tailscale off');
+  static String get tailscaleOffTitle => t('Tailscale está apagado en tu celular', 'Tailscale is off on your phone');
+  static String tailscaleOffHelp(String pc) => t('Sin él solo llego a $pc en su misma Wi-Fi. Lo enciendo desde aquí, sin salir de la app.', 'Without it I only reach $pc on its own Wi-Fi. I can turn it on from here, without leaving the app.');
+  static String get turnOnTailscale => t('Encender Tailscale', 'Turn on Tailscale');
+  static String get tailscaleTurning => t('Encendiendo Tailscale…', 'Turning on Tailscale…');
+  static String get tailscaleTurningHelp => t('Tarda unos segundos.', 'It takes a few seconds.');
+  static String get tailscaleIsOn => t('Tailscale encendido', 'Tailscale is on');
+  static String lookingFor(String pc) => t('Buscando a $pc…', 'Looking for $pc…');
+  static String get tailscaleFailed => t('No pude encender Tailscale', 'Could not turn on Tailscale');
+  static String get tailscaleFailedHelp => t('Ábrelo y enciéndelo ahí: puede pedirte iniciar sesión o un permiso. Me conecto solo apenas esté encendido.',
+      'Open it and turn it on there: it may ask you to sign in or for a permission. I connect as soon as it is on.');
   static String get awayTitle => t('Estás con datos móviles', 'You are on mobile data');
-  static String awayHelp(String pc) => t('Para llegar a $pc, enciende Tailscale en el celular o conéctate a su Wi-Fi. Entro solo apenas pueda.',
-      'To reach $pc, turn on Tailscale on the phone or join its Wi-Fi. I connect as soon as I can.');
   static String awayHelpWifi(String pc) => t('$pc solo se alcanza desde su Wi-Fi. Entro solo apenas te conectes.', '$pc is only reachable on its Wi-Fi. I connect as soon as you join it.');
   static String get openTailscale => t('Abrir Tailscale', 'Open Tailscale');
   static String offTitle(String pc) => t('$pc está apagado', '$pc is off');

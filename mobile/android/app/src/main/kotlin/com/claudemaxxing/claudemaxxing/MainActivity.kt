@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -105,6 +106,12 @@ class MainActivity : FlutterActivity() {
         net.setMethodCallHandler { call, result ->
             when (call.method) {
                 "watch" -> result.success(watchNetwork(net))
+                // Tailscale's own entry for automations: it turns on without showing, if it was set up once. False: it is not installed.
+                "tailscaleOn" -> {
+                    val installed = packageManager.getLaunchIntentForPackage(TAILSCALE) != null
+                    if (installed) sendBroadcast(Intent("$TAILSCALE.CONNECT_VPN").setClassName(TAILSCALE, "$TAILSCALE.IPNReceiver").addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES))
+                    result.success(installed)
+                }
                 "tailscale" -> {
                     val app = packageManager.getLaunchIntentForPackage(TAILSCALE)
                         ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$TAILSCALE"))
@@ -146,30 +153,45 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** The network now (PhoneNet in logic.dart); from here on, [net] hears "network" when it is another one. */
-    private fun watchNetwork(net: MethodChannel): String {
+    /** The phone's side now; from here on, [net] hears "network" when it is another one. */
+    private fun watchNetwork(net: MethodChannel): Map<String, Any> {
         val manager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-        if (Build.VERSION.SDK_INT < 24) return "other"
-        val start = manager.activeNetwork
-        val kind = start?.let { kindOf(manager.getNetworkCapabilities(it)) } ?: "none"
-        if (watching == null) {
-            var last = start to kind
+        val side = phoneSide(manager)
+        if (watching == null && Build.VERSION.SDK_INT >= 24) {
+            var last = manager.activeNetwork to side
             watching = object : ConnectivityManager.NetworkCallback() {
                 // Follows every new network, and comes again with each change of its signal.
-                override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = tell(network, kindOf(caps))
-                override fun onLost(network: Network) = tell(null, "none")
-                private fun tell(network: Network?, kind: String) = runOnUiThread {
-                    if (last != network to kind) net.invokeMethod("network", kind)
-                    last = network to kind
+                override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = tell(network)
+                override fun onLinkPropertiesChanged(network: Network, link: LinkProperties) = tell(network)
+                override fun onLost(network: Network) = tell(null)
+                private fun tell(network: Network?) = runOnUiThread {
+                    val now = network to if (network == null) mapOf("net" to "none", "internet" to false, "tailscale" to false) else phoneSide(manager)
+                    if (last != now) net.invokeMethod("network", now.second)
+                    last = now
                 }
             }.also { manager.registerDefaultNetworkCallback(it) }
         }
-        return kind
+        return side
     }
 
-    private fun kindOf(caps: NetworkCapabilities?): String {
+    /** PhoneSide in logic.dart: the network in use, whether the phone reaches the internet and whether Tailscale is on. */
+    @Suppress("DEPRECATION")
+    private fun phoneSide(manager: ConnectivityManager): Map<String, Any> {
+        val active = manager.activeNetwork
+        val all = manager.allNetworks.associateWith { manager.getNetworkCapabilities(it) }
+        val caps = active?.let { manager.getNetworkCapabilities(it) }
         val mobileOnly = caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) && !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-        return if (mobileOnly) "cellular" else "other"
+        return mapOf(
+            "net" to if (active == null) "none" else if (mobileOnly) "cellular" else "other",
+            // Not by the VPN's word: Android takes it as good without trying it.
+            "internet" to all.values.any {
+                it != null && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+                    it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            },
+            "tailscale" to all.any { (network, its) ->
+                its?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true && manager.getLinkProperties(network)?.linkAddresses.orEmpty().any { isTailscale(it.address.address) }
+            },
+        )
     }
 
     /** Where a widget's tap goes. Not when Recents brings the app back with the tap that once opened it. */
@@ -244,6 +266,9 @@ class MainActivity : FlutterActivity() {
         private const val TAILSCALE = "com.tailscale.ipn"
     }
 }
+
+/** An address of 100.64.0.0/10: Tailscale's on a VPN; on mobile data it can be the carrier's own. */
+fun isTailscale(address: ByteArray) = address.size == 4 && address[0].toInt() == 100 && address[1].toInt() and 0xC0 == 64
 
 /** Its own class: the manifest merger would mix it up with the plugins' FileProviders. */
 class PcFileProvider : FileProvider()

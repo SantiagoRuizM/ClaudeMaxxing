@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
@@ -27,6 +28,9 @@ class PcLink extends ChangeNotifier {
   /// A new state of the PC, with the one before (null, the first): what rings and what the notification shows.
   void Function(Json? before, Json now)? onState;
 
+  /// The PC has other addresses than the ones saved: [pc] has them, to be saved.
+  VoidCallback? onHosts;
+
   /// Every answer, changed or not: what is downloaded along (the voice notes).
   VoidCallback? onAnswer;
 
@@ -35,6 +39,12 @@ class PcLink extends ChangeNotifier {
   /// The last items of each section, so it opens drawn while the PC answers with the ones of now.
   final sections = <String, List<Json>>{};
   LinkPhase phase = LinkPhase.connecting;
+
+  /// The phone's side, which says where the connection is cut.
+  PhoneSide phone = _unsaid;
+
+  /// Tailscale is being turned on from here, and that the last try did not.
+  bool turning = false, tailscaleFailed = false;
 
   /// The connection just came back: said for a moment.
   bool back = false;
@@ -55,15 +65,15 @@ class PcLink extends ChangeNotifier {
   static final _forgotten = <String>{};
 
   static const _net = MethodChannel('claudemaxxing/net');
+  static const PhoneSide _unsaid = (net: PhoneNet.other, internet: true, tailscale: true);
   final _chats = <String, Chat>{};
   AppLifecycleListener? _life;
   Timer? _next, _watch, _backOver;
   Future<void>? _running;
   DateTime? _troubleSince;
-  DateTime _savedAt = DateTime(0);
+  DateTime _savedAt = DateTime(0), _hostsAt = DateTime(0);
   String _text = '';
   String? _watching;
-  PhoneNet _network = PhoneNet.other;
   int _failures = 0;
   int _edits = 0; // bumped by act: a state asked for before it is old
   bool _failed = false, _everOnline = false, _again = false, _disposed = false, _shutdown = false;
@@ -73,6 +83,9 @@ class PcLink extends ChangeNotifier {
 
   /// Given up on for now: what is shown is from before.
   bool get lost => phase != LinkPhase.connecting && phase != LinkPhase.online && phase != LinkPhase.reconnecting;
+
+  /// The phone can reach this PC through Tailscale, once it is on.
+  bool get usesTailscale => pc.hosts.any(isTailscale);
   List<Json> get sessions => (state?['sessions'] as List? ?? const []).cast<Json>();
   Json? get sound => state?['sound'] as Json?;
 
@@ -92,9 +105,9 @@ class PcLink extends ChangeNotifier {
       }
     });
     _net.setMethodCallHandler((call) async {
-      if (call.method == 'network') _networkIs(_netOf(call.arguments));
+      if (call.method == 'network') _networkIs(_phoneOf(call.arguments));
     });
-    unawaited(_net.invokeMethod<String>('watch').then<void>((net) => _network = _netOf(net), onError: (Object _) {}));
+    unawaited(_askPhone());
     unawaited(_load());
     poll();
   }
@@ -114,7 +127,51 @@ class PcLink extends ChangeNotifier {
     super.dispose();
   }
 
-  static PhoneNet _netOf(Object? name) => PhoneNet.values.asNameMap()[name] ?? PhoneNet.other;
+  static PhoneSide _phoneOf(Object? said) => said is! Map
+      ? _unsaid
+      : (net: PhoneNet.values.asNameMap()[said['net']] ?? PhoneNet.other, internet: said['internet'] != false, tailscale: said['tailscale'] != false);
+
+  /// The card says it even when the phase stays the same.
+  void _phoneIs(PhoneSide side) {
+    if (_disposed || side == phone) return;
+    phone = side;
+    notifyListeners();
+  }
+
+  Future<void> _askPhone() async {
+    try {
+      _phoneIs(_phoneOf(await _net.invokeMethod<Object>('watch')));
+    } on Object {
+      // Not on Android: nothing is blamed on the phone.
+    }
+  }
+
+  /// Turns Tailscale on without leaving the app, and looks for the PC through it.
+  Future<void> turnOnTailscale() async {
+    if (turning) return;
+    turning = true;
+    tailscaleFailed = false;
+    notifyListeners();
+    try {
+      final asked = await _net.invokeMethod<bool>('tailscaleOn') ?? false;
+      for (var i = 0; asked && i < 20 && !phone.tailscale && !_disposed; i++) {
+        await Future<void>.delayed(const Duration(seconds: 1));
+        await _askPhone();
+      }
+    } on PlatformException {
+      // Said below: it is not on.
+    }
+    // Tailscale takes a moment to find the PC.
+    for (var i = 0; i < 3 && phone.tailscale && !live && !_disposed; i++) {
+      if (i == 0) notifyListeners();
+      await retry();
+    }
+    if (_disposed) return;
+    turning = false;
+    tailscaleFailed = !phone.tailscale;
+    _evaluate();
+    notifyListeners();
+  }
 
   /// Opens Tailscale on the phone, or its page in the store.
   static Future<void> openTailscale() async {
@@ -125,11 +182,12 @@ class PcLink extends ChangeNotifier {
     }
   }
 
-  void _networkIs(PhoneNet net) {
-    _network = net;
+  void _networkIs(PhoneSide side) {
+    _phoneIs(side);
+    _hostsAt = DateTime(0);
     // The kept connections belong to the network before; what waits on them fails now and asks through the new one.
     api.disconnect();
-    if (net != PhoneNet.none) _failures = 0;
+    if (side.net != PhoneNet.none) _failures = 0;
     poll();
   }
 
@@ -163,6 +221,7 @@ class PcLink extends ChangeNotifier {
       _failed = false;
       _troubleSince = null;
       _everOnline = true;
+      tailscaleFailed = false;
       lastSeen = DateTime.now();
       if (edits == _edits) {
         _accept(now);
@@ -170,6 +229,7 @@ class PcLink extends ChangeNotifier {
         _again = true;
       }
       onAnswer?.call();
+      if (DateTime.now().difference(_hostsAt) > const Duration(minutes: 30)) unawaited(_askHosts());
     } on Object catch (e) {
       // Also an answer that makes no sense: whatever it is, it asks again.
       if (_disposed) return;
@@ -179,6 +239,9 @@ class PcLink extends ChangeNotifier {
       }
       _failures++;
       _failed = true;
+      _hostsAt = DateTime(0);
+      await _askPhone();
+      if (_disposed) return;
     }
     _evaluate();
     var wait = _again ? const Duration(milliseconds: 300) : Duration(seconds: pollDelay(_failures, foreground: foreground));
@@ -189,6 +252,19 @@ class PcLink extends ChangeNotifier {
     }
     _again = false;
     _next = Timer(wait, poll);
+  }
+
+  /// The addresses in the QR stop working when the router gives the PC another, or the PC joins Tailscale later.
+  Future<void> _askHosts() async {
+    _hostsAt = DateTime.now();
+    try {
+      final hosts = mergeHosts(await api.hosts(), pc.hosts);
+      if (_disposed || _forgotten.contains(pc.pin) || listEquals(hosts, pc.hosts)) return;
+      pc.hosts = hosts;
+      onHosts?.call();
+    } on Object {
+      // A PC from before this does not say them.
+    }
   }
 
   void _accept(Json now) {
@@ -241,7 +317,7 @@ class PcLink extends ChangeNotifier {
   void _evaluate() {
     final since = _troubleSince;
     final trouble = since == null ? null : DateTime.now().difference(since);
-    final now = linkPhase(trouble: trouble, everOnline: _everOnline, failed: _failed, network: _network, shutdown: _shutdown);
+    final now = linkPhase(trouble: trouble, everOnline: _everOnline, failed: _failed, network: phone.net, internet: phone.internet, tailscaleOff: usesTailscale && !phone.tailscale, shutdown: _shutdown);
     _watch?.cancel();
     if (trouble != null && trouble < linkLost) {
       _watch = Timer((trouble < linkGrace ? linkGrace : linkLost) - trouble, _evaluate);

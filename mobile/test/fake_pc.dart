@@ -18,6 +18,8 @@ class FakePc extends HttpOverrides {
   bool old = false;
   /// The path whose requests get there but whose answers are lost.
   String? cut;
+  /// The addresses it says it has now; a PC from before /hosts, without them.
+  List<String> hosts = [];
   final requests = <String>[];
   final actions = <Json>[];
   /// The icons by color (/eggs), a dot for the ones not here.
@@ -126,6 +128,7 @@ class FakePc extends HttpOverrides {
     switch ('$method ${uri.path}') {
       case 'GET /info': return (200, {'app': 'ClaudeMaxxing', 'pc': 'ESTUDIO'});
       case 'GET /state': return (200, state);
+      case 'GET /hosts': return hosts.isEmpty ? (404, {'error': 'unknown route'}) : (200, {'hosts': hosts});
       case 'GET /section': return (200, section('${q['id']}'));
       case 'GET /eggs': return (200, eggs[q['color']] ?? {'interval': 120, 'still': _dot, 'thinking': [_dot], 'speaking': [_dot]});
       case 'GET /voices': return (200, {'voices': <Json>[]});
@@ -161,7 +164,7 @@ class FakePc extends HttpOverrides {
     for (final name in ['xyz.luan/audioplayers', 'xyz.luan/audioplayers.global', 'claudemaxxing/voice', 'claudemaxxing/call', 'claudemaxxing/update']) {
       on(name, (c) async => null);
     }
-    on('claudemaxxing/net', (c) async => c.method == 'watch' ? 'other' : null);
+    on('claudemaxxing/net', (c) async => c.method == 'watch' ? {'net': 'other', 'internet': true, 'tailscale': false} : null);
     // Every audio player opens a channel of its own; a real one that says nothing.
     m.allMessagesHandler = (channel, handler, message) async =>
         channel.startsWith('xyz.luan/audioplayers') ? const StandardMethodCodec().encodeSuccessEnvelope(null) : handler?.call(message);

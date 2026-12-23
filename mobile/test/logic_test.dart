@@ -41,9 +41,24 @@ void main() {
     });
   });
 
+  test('mergeHosts keeps what is known of the PC, the addresses of now first', () {
+    expect(mergeHosts(['192.168.1.35'], ['192.168.1.20', '100.101.102.103']), ['192.168.1.35', '100.101.102.103', '192.168.1.20']);
+    expect(mergeHosts([], ['192.168.1.20']), ['192.168.1.20']);
+    expect(mergeHosts(['10.0.0.9'], [for (var i = 0; i < 9; i++) '10.0.0.$i', '100.64.0.1']), allOf(hasLength(8), contains('100.64.0.1')));
+  });
+
   group('linkPhase', () {
-    LinkPhase at(int? s, {bool ever = true, bool failed = true, PhoneNet network = PhoneNet.other, bool shutdown = false}) =>
-        linkPhase(trouble: s == null ? null : Duration(seconds: s), everOnline: ever, failed: failed, network: network, shutdown: shutdown);
+    LinkPhase at(int? s, {bool ever = true, bool failed = true, PhoneNet network = PhoneNet.other, bool internet = true, bool tailscaleOff = false, bool shutdown = false}) =>
+        linkPhase(trouble: s == null ? null : Duration(seconds: s), everOnline: ever, failed: failed, network: network, internet: internet, tailscaleOff: tailscaleOff, shutdown: shutdown);
+    test('where it is cut: the phone, Tailscale or the PC', () {
+      expect(at(12, internet: false, tailscaleOff: true), LinkPhase.noNetwork);
+      expect(at(5, internet: false, network: PhoneNet.cellular), LinkPhase.noNetwork);
+      expect(at(12, tailscaleOff: true), LinkPhase.away);
+      expect(at(12), LinkPhase.offline);
+      // On the PC's Wi-Fi it answers without either.
+      expect(at(null, internet: false, tailscaleOff: true), LinkPhase.online);
+      expect(at(5, tailscaleOff: true), LinkPhase.reconnecting);
+    });
     test('one answer lost is not shown', () => expect(at(2), LinkPhase.online));
     test('then it reconnects, and then it is lost', () {
       expect(at(4), LinkPhase.reconnecting);

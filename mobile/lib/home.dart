@@ -17,6 +17,7 @@ import 'pc_tab.dart';
 import 'session.dart';
 import 'sessions_tab.dart';
 import 'sound.dart';
+import 'store.dart';
 import 'strings.dart';
 import 'ui.dart';
 import 'voices.dart';
@@ -42,6 +43,7 @@ class _HomeState extends State<Home> {
     link
       ..onRevoked = widget.onRevoked
       ..onState = _news
+      ..onHosts = (() => unawaited(savePcs(widget.choice.pcs)))
       ..onAnswer = (() {
         if (link.state case final state?) unawaited(HomeWidgets.instance.feed(link.api, state, link.unseen));
         // The voice notes are saved on the phone as soon as the PC has them, whichever screen is open. A session is closed

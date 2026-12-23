@@ -337,6 +337,8 @@ function Invoke-MobileRequest($Request) {
         'GET /eggs'     { return Get-MobileEggsAnswer ([string]$query['color']) ([string]$query['symbol']) }
         'POST /upload'  { return Save-MobileUpload ([string]$query['session']) ([string]$query['name']) ([string]$query['caption']) $Request.BodyBytes }
         'GET /state'    { if ($query['refresh'] -eq '1') { Request-MobileRefresh }; return New-MobileAnswer 200 (Get-MobilePanelState) }
+        # The phone keeps them: the ones in its QR stop working when the router gives this PC another.
+        'GET /hosts'    { return New-MobileAnswer 200 @{ hosts = @(Get-MobileHosts) } }
         'POST /close'   { return Close-MobileSession ([string]$body.session) }
         'GET /section'  { return New-MobileAnswer 200 (Get-MobileSection ([string]$query['id'])) }
         'POST /action'  { return Invoke-MobileAction ([string]$body.section) ([string]$body.id) $body.arg }

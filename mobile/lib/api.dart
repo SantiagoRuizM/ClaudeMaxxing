@@ -12,7 +12,7 @@ class Pc {
   Pc({required this.name, required this.hosts, required this.port, required this.pin, required this.token, this.lastHost});
 
   final String name;
-  final List<String> hosts;
+  List<String> hosts; // the QR's, and the ones the PC says it has since
   final int port;
   final String pin;
   final String token;
@@ -176,6 +176,9 @@ class Api {
     return _send(pc.pin, host, pc.port, method, path,
         query: query, body: body, rawBody: rawBody, token: pc.token, binary: binary, kept: _kept ??= _client(pc.pin), answerWithin: answerWithin);
   }
+
+  /// The addresses the PC has now.
+  Future<List<String>> hosts() async => ((await call('GET', '/hosts')) as Map<String, dynamic>)['hosts'].cast<String>().toList() as List<String>;
 
   /// With refresh (pull to refresh) the PC also asks Anthropic for the plan now.
   Future<Map<String, dynamic>> state({bool refresh = false}) async =>
