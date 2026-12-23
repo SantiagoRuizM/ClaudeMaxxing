@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'chat_style.dart';
 import 'home.dart';
+import 'home_widgets.dart';
 import 'link.dart';
 import 'link_view.dart';
 import 'notify.dart';
@@ -21,6 +22,13 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await loadChatStyle();
   runApp(const ClaudeMaxxingApp());
+}
+
+/// Widgets.kt runs this, instead of main and with nothing on screen, for the widgets' news.
+@pragma('vm:entry-point')
+Future<void> widgetMain() {
+  WidgetsFlutterBinding.ensureInitialized();
+  return HomeWidgets.instance.alone();
 }
 
 class ClaudeMaxxingApp extends StatelessWidget {
@@ -123,6 +131,7 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
     unawaited(PcLink.forget(pc));
     final pcs = [...?_pcs?.where((p) => p != pc)];
     await savePcs(pcs);
+    await HomeWidgets.instance.clear();
     if (mounted) _show(pcs, pcs.firstOrNull);
   }
 

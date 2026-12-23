@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Light on the wallpaper, like the launcher's own labels, whatever the theme. Android 6 to 11 have no palette of their own: Claude's orange. -->
+<resources>
+    <color name="widget_bg">#392E2B</color>
+    <color name="widget_text">#F1DFDA</color>
+    <color name="widget_muted">#D8C2BC</color>
+    <color name="widget_primary">#FFB59F</color>
+    <color name="widget_tonal">#53433F</color>
+    <color name="widget_thinking">#723520</color>
+    <color name="widget_speaking">#534619</color>
+</resources>

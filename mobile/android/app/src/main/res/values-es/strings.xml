@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The home screen widgets. -->
+<resources>
+    <string name="widget_ring">Sesión y semana</string>
+    <string name="widget_ring_help">Cuánto llevas de la sesión de 5 horas, en un anillo, y de la semana, en uno pequeño al lado.</string>
+    <string name="widget_session">Sesión de 5 h</string>
+    <string name="widget_week">Semana</string>
+    <string name="widget_sessions">Sesiones abiertas</string>
+    <string name="widget_sessions_help">Las sesiones de Claude Code abiertas en el PC y qué hace cada una. Toca una para abrirla.</string>
+    <string name="widget_none">Ninguna sesión abierta en el PC.</string>
+    <string name="widget_refresh">Actualizar</string>
+    <string name="widget_offline">Sin conexión · %1$s</string>
+    <string name="widget_pair">Abre ClaudeMaxxing y agrega tu PC.</string>
+    <string name="widget_sample_reset">Se renueva en 2h 10m</string>
+    <string name="widget_sample_week">Se renueva en 3d 4h</string>
+    <string name="widget_sample_state">trabajando</string>
+</resources>

@@ -159,8 +159,8 @@ class S {
   static String get pause => t('Pausar', 'Pause');
   static String get voiceNotes => t('Audios', 'Voice notes');
   static String get noVoiceNotes => t(
-      'Aquí quedan los audios de la voz de tus sesiones. Se guardan en el celular apenas el PC los dice, para escucharlos cuando quieras.',
-      'The voice notes of your sessions land here. They are saved on the phone as soon as the PC says them, to play whenever you want.');
+      'Aquí quedan los audios de la voz de tus sesiones. Se guardan en el celular apenas el PC los dice y se borran al cerrar la sesión.',
+      'The voice notes of your sessions land here. They are saved on the phone as soon as the PC says them and deleted when the session closes.');
   static String get deleteVoiceNote => t('¿Borrar este audio del celular?', 'Delete this voice note from the phone?');
   static String get yes => t('Sí', 'Yes');
   static String get chatStyle => t('Estilo del chat', 'Chat style');

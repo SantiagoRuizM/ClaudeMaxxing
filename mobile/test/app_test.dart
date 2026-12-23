@@ -2,7 +2,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:claudemaxxing/home_widgets.dart';
 import 'package:claudemaxxing/main.dart';
+import 'package:claudemaxxing/session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -10,6 +12,10 @@ import 'fake_pc.dart';
 
 void main() {
   late FakePc pc;
+
+  // The home screen widgets: what they were given, and the session tapped in one that opened the app.
+  late List<Map<Object?, Object?>> widgets;
+  String? tapped;
 
   Future<void> settle(WidgetTester tester, [int times = 6]) async {
     for (var i = 0; i < times; i++) {
@@ -26,6 +32,10 @@ void main() {
     final dir = Directory.systemTemp.createTempSync('cmx-app-');
     HttpOverrides.global = pc;
     FakePc.mockChannels(dir, {'pcs': jsonEncode([FakePc.pc.toJson()]), 'notificationsPermissionRequested': 'true'});
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(HomeWidgets.channel, (call) async {
+      if (call.method == 'save') widgets.add(call.arguments as Map);
+      return call.method == 'pending' ? tapped : null;
+    });
     await tester.pumpWidget(const ClaudeMaxxingApp());
     await settle(tester);
   }
@@ -41,7 +51,21 @@ void main() {
     await settle(tester, 2);
   }
 
-  setUp(() => pc = FakePc());
+  setUp(() {
+    pc = FakePc();
+    widgets = [];
+    tapped = null;
+  });
+
+  testWidgets('a session tapped in a widget opens its chat, and the PC feeds the widgets', (tester) async {
+    tapped = '${pc.sessions[1]['id']}';
+    await open(tester);
+    await settle(tester);
+    expect(tester.widget<SessionScreen>(find.byType(SessionScreen)).id, tapped);
+    expect(widgets.last['online'], isTrue);
+    expect(widgets.last['state'], allOf(contains('"percent":68'), contains('Renata')));
+    await close(tester);
+  });
 
   testWidgets('a message shows at once and the transcript takes its place', (tester) async {
     await open(tester);
@@ -118,6 +142,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     }
     expect(find.text('ESTUDIO no responde').hitTestable(), findsOneWidget);
+    expect(widgets.last, {'online': false});
     // What it had is still there to read.
     expect(find.textContaining('Emilio'), findsWidgets);
     pc.up = true;
@@ -125,6 +150,7 @@ void main() {
     await settle(tester);
     expect(find.text('ESTUDIO no responde'), findsNothing);
     expect(find.textContaining('Conectado de nuevo'), findsWidgets);
+    expect(widgets.last['online'], isTrue);
     await close(tester);
   });
 }

@@ -1,5 +1,6 @@
 // One PC in three tabs: its sessions, its sound and the PC itself. Holds the connection (PcLink) and what happens with
-// the app behind: the notification, the ring when an agent speaks, the voice notes and what is said to the headphones.
+// the app behind: the notification, the ring when an agent speaks, the voice notes, the home screen widgets and what is
+// said to the headphones.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'call.dart';
 import 'dictate.dart';
+import 'home_widgets.dart';
 import 'link.dart';
 import 'link_view.dart';
 import 'listen.dart';
@@ -36,11 +38,22 @@ class _HomeState extends State<Home> {
 
   PcLink _open() {
     final link = PcLink(widget.pc);
+    Set<String>? before;
     link
       ..onRevoked = widget.onRevoked
       ..onState = _news
-      // The voice notes are saved on the phone as soon as the PC has them, whichever screen is open.
-      ..onAnswer = (() => unawaited(VoiceStore.instance.sync(link.api, newest: link.state?['voice'] as String?)))
+      ..onAnswer = (() {
+        if (link.state case final state?) unawaited(HomeWidgets.instance.feed(link.api, state));
+        // The voice notes are saved on the phone as soon as the PC has them, whichever screen is open. A session is closed
+        // (and its notes deleted) when two answers in a row lack it: the PC lists none if it can't read its file once.
+        final open = {for (final s in link.sessions) '${s['id']}'};
+        if (before != null) unawaited(VoiceStore.instance.sync(link.api, {...before!, ...open}, newest: link.state?['voice'] as String?));
+        before = open;
+      })
+      // Not in the background, where Android freezes the app and its requests only look lost.
+      ..addListener(() {
+        if (link.lost && link.foreground) unawaited(HomeWidgets.instance.offline());
+      })
       ..start();
     SessionNotification.instance.update(link.api, const []);
     unawaited(VoiceStore.instance.open(widget.pc));
@@ -52,6 +65,7 @@ class _HomeState extends State<Home> {
     super.initState();
     _link = _open();
     unawaited(Dictation.instance.attach(() => _link.api));
+    unawaited(HomeWidgets.instance.attach(() => _link.api, _openFromWidget));
     unawaited(loadAlertMode());
     VoiceStore.instance.onNew = (note) {
       if (alertMode.value == 'speak' && !Call.instance.active && !Dictation.instance.active) unawaited(VoicePlayer.instance.announce(note));
@@ -81,6 +95,7 @@ class _HomeState extends State<Home> {
     SessionNotification.instance.stop();
     VoiceStore.instance.onNew = null;
     Dictation.instance.detach();
+    HomeWidgets.instance.detach();
     PcListener.instance.onEnd = null;
     unawaited(PcListener.instance.stop());
     _link.dispose();
@@ -99,6 +114,16 @@ class _HomeState extends State<Home> {
         unawaited(SessionNotification.instance.ring('${s['id']}', '${s['name']}'));
       }
     }
+  }
+
+  /// A session tapped in a widget: its chat, as from the list.
+  Future<void> _openFromWidget(String session) async {
+    bool listed() => _link.sessions.any((s) => '${s['id']}' == session);
+    if (!listed()) await _link.poll();
+    if (!mounted) return;
+    final navigator = Navigator.of(context)..popUntil((route) => route.isFirst);
+    setState(() => _tab = 0);
+    if (listed()) unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => SessionScreen(link: _link, id: session))));
   }
 
   /// A ring answered: the call with that session starts by reading what it said.
