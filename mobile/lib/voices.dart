@@ -88,10 +88,14 @@ class VoiceStore {
       _dir = null;
       notes.value = [];
     }
-    try {
-      await Directory('${(await getApplicationDocumentsDirectory()).path}/voices/$key').delete(recursive: true);
-    } on Object {
-      // It had none.
+    final dir = Directory('${(await getApplicationDocumentsDirectory()).path}/voices/$key');
+    // A note on its way may land in it while it is deleted. Paired again meanwhile, it is in use.
+    for (var tries = 0; tries < 10 && _pc != key && await dir.exists(); tries++) {
+      try {
+        await dir.delete(recursive: true);
+      } on FileSystemException {
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
     }
   }
 
@@ -139,6 +143,7 @@ class VoiceStore {
         } on Object {
           // Shown once it plays.
         }
+        if (_dir != dir) return; // forgotten or changed while it was saved: not a note of the PC now open
         notes.value = [...notes.value, note]..sort((a, b) => a.id.compareTo(b.id));
         if (id.compareTo(_cursor) > 0) _cursor = id;
         await _save();

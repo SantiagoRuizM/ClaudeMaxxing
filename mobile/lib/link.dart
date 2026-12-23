@@ -384,9 +384,13 @@ class Chat extends ChangeNotifier {
       if (added.isEmpty && answer['reset'] != true && !first) return;
       items = mergeMessages(items, answer);
       if (outbox.isNotEmpty) {
-        // One the PC wrote another way in the transcript is not left hanging.
+        // One the PC wrote another way in the transcript is not left hanging. One it never confirmed goes back to the box.
         final old = DateTime.now().toUtc().subtract(const Duration(minutes: 10)).toIso8601String();
-        outbox = [for (final o in outboxLeft(outbox, added)) if (o['pending'] == true || '${o['at']}'.compareTo(old) > 0) o];
+        final left = outboxLeft(outbox, added, history: first || answer['reset'] == true);
+        bool over(Json o) => (o['pending'] != true || o['doubt'] != null) && '${o['at']}'.compareTo(old) <= 0;
+        outbox = [for (final o in left) if (!over(o)) o];
+        final unsent = [for (final o in left) if (over(o) && '${o['doubt'] ?? ''}'.isNotEmpty) '${o['doubt']}'];
+        if (unsent.isNotEmpty) input.text = [...unsent, if (input.text.isNotEmpty) input.text].join('\n');
       }
       notifyListeners();
     } on ApiError {
@@ -420,7 +424,7 @@ class Chat extends ChangeNotifier {
       notifyListeners();
       unawaited(poll());
     } on ApiError catch (e) {
-      outbox = [for (final o in outbox) if (!identical(o, item) || (e.sent && !unwritten)) o];
+      outbox = [for (final o in outbox) if (!identical(o, item)) o else if (e.sent && !unwritten) {...o, 'doubt': text}];
       if (!_disposed) notifyListeners();
       rethrow;
     }

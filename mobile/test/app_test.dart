@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:claudemaxxing/api.dart';
 import 'package:claudemaxxing/home_widgets.dart';
 import 'package:claudemaxxing/link.dart';
 import 'package:claudemaxxing/main.dart';
@@ -142,7 +143,13 @@ void main() {
       await send(tester, '1');
       expect(find.text('1'), findsNothing);
       expect(find.textContaining('no confirmó'), lost ? findsOneWidget : findsNothing);
+      expect(box(tester), '');
     }
+    // Nor a command, but its text is not lost.
+    await tester.pump(const Duration(seconds: 5));
+    await settle(tester);
+    await send(tester, '/compact guarda las rutas');
+    expect(box(tester), '/compact guarda las rutas');
     await close(tester);
   });
 
@@ -210,6 +217,24 @@ void main() {
     expect(find.byType(NavigationBar), findsNothing);
     expect(kept(), isEmpty);
     await close(tester);
+  });
+
+  testWidgets('a message never confirmed goes back to the box after a while', (tester) async {
+    await open(tester);
+    await close(tester);
+    HttpOverrides.global = pc;
+    final chat = Chat(Api(FakePc.pc), 's');
+    await tester.runAsync(chat.poll);
+    Json sent(String text, int minutes) =>
+        {'role': 'user', 'text': text, 'at': DateTime.now().toUtc().subtract(Duration(minutes: minutes)).toIso8601String(), 'pending': true, 'doubt': text};
+    chat.outbox = [sent('vieja', 11), sent('nueva', 1)];
+    chat.input.text = 'otra cosa';
+    pc.later.add({'role': 'assistant', 'text': 'Listo', 'at': DateTime.now().toUtc().toIso8601String()});
+    await tester.runAsync(chat.poll);
+    expect([for (final o in chat.outbox) o['text']], ['nueva']);
+    expect(chat.input.text, 'vieja\notra cosa');
+    chat.dispose();
+    HttpOverrides.global = null;
   });
 
   testWidgets('the state kept from before is not news: nothing rings for it', (tester) async {

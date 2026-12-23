@@ -476,7 +476,9 @@ class _SessionPageState extends State<SessionPage> with AutomaticKeepAliveClient
       chat.lastSent = text;
       unawaited(widget.link.poll());
     } on ApiError catch (e) {
-      if (e.sent) {
+      // Unconfirmed, it is in the chat (a menu's number is nowhere: again, it could answer the next menu). A command never
+      // shows in the chat, so it goes back to the box as well.
+      if (e.sent && (file != null || !text.startsWith('/'))) {
         chat.lastSent = text;
         return _showMessage(S.notConfirmed);
       }
@@ -485,7 +487,7 @@ class _SessionPageState extends State<SessionPage> with AutomaticKeepAliveClient
       final back = [text, later].where((p) => p.isNotEmpty).join('\n');
       chat.input.value = TextEditingValue(text: back, selection: TextSelection.collapsed(offset: back.length));
       chat.file ??= file;
-      _showMessage(e.status == 0 ? S.notSent : e.message);
+      _showMessage(e.sent ? S.notConfirmed : e.status == 0 ? S.notSent : e.message);
     } finally {
       if (mounted) setState(() => _sending = false);
     }

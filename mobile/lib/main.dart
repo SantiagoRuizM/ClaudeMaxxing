@@ -130,7 +130,8 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
     // Unreachable, the PC keeps the device until it is revoked there; nobody waits for it here.
     if (tellPc) unawaited(_unpair(pc));
     unawaited(PcLink.forget(pc));
-    unawaited(VoiceStore.instance.forget(pc));
+    // Not when the PC revokes the phone: nobody was asked, and pairing again finds them.
+    if (tellPc) unawaited(VoiceStore.instance.forget(pc));
     final pcs = [...?_pcs?.where((p) => p != pc)];
     await savePcs(pcs);
     await HomeWidgets.instance.clear();

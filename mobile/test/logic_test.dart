@@ -94,8 +94,10 @@ void main() {
     expect(outboxLeft([mine('si'), mine('si')], [mine('si')]), hasLength(1));
     // The same words of an hour ago are not it.
     Map<String, dynamic> at(String text, String hour) => {...mine(text), 'at': '2026-12-21T$hour:00Z'};
-    expect(outboxLeft([at('sigue', '10:00')], [at('sigue', '09:00')]), hasLength(1));
-    expect(outboxLeft([at('sigue', '10:00')], [at('sigue', '09:58')]), isEmpty);
+    expect(outboxLeft([at('sigue', '10:00')], [at('sigue', '09:00')], history: true), hasLength(1));
+    expect(outboxLeft([at('sigue', '10:00')], [at('sigue', '09:58')], history: true), isEmpty);
+    // A new one is, whatever the PC's clock says.
+    expect(outboxLeft([at('sigue', '10:00')], [at('sigue', '09:00')]), isEmpty);
     // The PC sends a long one cut.
     final long = 'una palabra ' * 600;
     expect(outboxLeft([mine(long)], [mine('${long.substring(0, 6000)}…')]), isEmpty);
