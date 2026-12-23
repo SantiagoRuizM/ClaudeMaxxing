@@ -70,9 +70,11 @@ object Widgets {
         }
     }
 
-    /** With the app running its poll feeds them. */
-    fun due(context: Context) =
-        MainActivity.widgets == null && System.currentTimeMillis() - prefs(context).getLong("tried", 0) > EVERY
+    /** By the hour of the last news: the app's poll feeds them, but Android freezes it in the background. */
+    fun due(context: Context): Boolean {
+        val prefs = prefs(context)
+        return System.currentTimeMillis() - maxOf(prefs.getLong("tried", 0), prefs.getLong("at", 0)) > EVERY
+    }
 
     /** Asks the PC for news: through the app if it runs, else with an engine only for this. */
     fun refresh(receiver: Context, broadcast: BroadcastReceiver.PendingResult) {
@@ -137,7 +139,8 @@ class Shown(context: Context) {
 
     fun percent(window: String) = state?.optJSONObject(window)?.optInt("percent", -1) ?: -1
     fun percentText(window: String) = percent(window).let { if (it < 0) "–" else "$it%" }
-    fun reset(window: String) = state?.optJSONObject(window)?.optString("reset").orEmpty()
+    /** With "2h 35m" kept on one line. */
+    fun reset(window: String) = state?.optJSONObject(window)?.optString("reset").orEmpty().replace(Regex("(\\d[dh]) (?=\\d)"), "\$1\u00a0")
 }
 
 /** [layout] goes straight on the wallpaper, and [card] is it on a card, for a wallpaper too light for its text. */
