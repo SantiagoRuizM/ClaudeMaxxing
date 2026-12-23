@@ -79,6 +79,22 @@ class VoiceStore {
     }
   }
 
+  /// The PC was forgotten: what its sessions said goes with it.
+  Future<void> forget(Pc pc) async {
+    final key = pc.pin.substring(0, 16);
+    if (key == _pc) {
+      unawaited(VoicePlayer.instance.stop());
+      _pc = _cursor = '';
+      _dir = null;
+      notes.value = [];
+    }
+    try {
+      await Directory('${(await getApplicationDocumentsDirectory()).path}/voices/$key').delete(recursive: true);
+    } on Object {
+      // It had none.
+    }
+  }
+
   Future<void> _save() async {
     final dir = _dir;
     if (dir == null) return;

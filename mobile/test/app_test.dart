@@ -89,7 +89,7 @@ void main() {
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '');
     expect(find.text('Dilo claro'), findsOneWidget);
     await settle(tester);
-    pc.later.add({'role': 'user', 'text': 'Dilo claro', 'at': '2026-12-20T15:06:00Z'});
+    pc.later.add({'role': 'user', 'text': 'Dilo claro', 'at': DateTime.now().toUtc().toIso8601String()});
     await tester.pump(const Duration(seconds: 3));
     await settle(tester);
     expect(find.text('Dilo claro'), findsOneWidget);
@@ -127,7 +127,7 @@ void main() {
     expect(box(tester), '');
     expect(find.text('Borra la rama'), findsOneWidget);
     expect(find.textContaining('no confirmó'), findsOneWidget);
-    pc.later.add({'role': 'user', 'text': 'Borra la rama', 'at': '2026-12-20T15:06:00Z'});
+    pc.later.add({'role': 'user', 'text': 'Borra la rama', 'at': DateTime.now().toUtc().toIso8601String()});
     await tester.pump(const Duration(seconds: 3));
     await settle(tester);
     expect(find.text('Borra la rama'), findsOneWidget);
@@ -135,11 +135,14 @@ void main() {
     expect(pc.requests.where((r) => r == 'POST /prompt'), hasLength(1));
 
     // The number of a menu's option: the transcript never has it.
-    pc.cut = null;
-    await tester.pump(const Duration(seconds: 5)); // the notice, over the button
-    await settle(tester);
-    await send(tester, '1');
-    expect(find.text('1'), findsNothing);
+    for (final lost in [false, true]) {
+      pc.cut = lost ? '/prompt' : null;
+      await tester.pump(const Duration(seconds: 5)); // the notice, over the button
+      await settle(tester);
+      await send(tester, '1');
+      expect(find.text('1'), findsNothing);
+      expect(find.textContaining('no confirmó'), lost ? findsOneWidget : findsNothing);
+    }
     await close(tester);
   });
 
@@ -158,6 +161,12 @@ void main() {
     await settle(tester);
     expect(find.byType(SessionScreen), findsOneWidget);
     expect(box(tester), 'A medio escribir');
+
+    // Another project, opened in the place of the one closed.
+    pc.sessions = [{...all[0], 'id': '00000008-0000-4000-8000-000000000000', 'dir': r'C:\proyectos\otra'}, ...all.skip(1)];
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+    expect(box(tester), '');
 
     // Closed for good.
     pc.sessions = [];
@@ -188,10 +197,12 @@ void main() {
 
   testWidgets('a PC forgotten leaves nothing of it on the phone', (tester) async {
     await open(tester);
-    List<String> kept() => [for (final f in dir.listSync()) if (f.path.contains('state-')) f.path];
+    final voice = Directory('${dir.path}/voices/${FakePc.pc.pin.substring(0, 16)}')..createSync(recursive: true);
+    File('${voice.path}/nota.mp3').writeAsStringSync('x');
+    List<String> kept() => [for (final f in dir.listSync()) if (f.path.contains('state-')) f.path, if (voice.existsSync()) voice.path];
     await tester.tap(find.textContaining('Conectado').first);
     await settle(tester);
-    expect(kept(), hasLength(1));
+    expect(kept(), hasLength(2));
     await tester.tap(find.text('Olvidar este PC').last);
     await settle(tester);
     await tester.tap(find.text('Olvidar este PC').last);
@@ -230,7 +241,20 @@ void main() {
     expect(find.text('Altavoces apagados'), findsOneWidget);
     await settle(tester);
     expect(pc.muted, isTrue);
-    expect(pc.actions.single, {'section': 'sound', 'id': 'pc-mute', 'arg': null});
+    expect(pc.actions.single, {'section': 'sound', 'id': 'pc-mute', 'arg': 1});
+
+    // Pressed again because the answer was lost, it asks for the same.
+    pc.muted = false;
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+    pc.cut = '/action';
+    await tester.tap(find.text('Silenciar el PC'));
+    await settle(tester, 2);
+    pc.cut = null;
+    expect(pc.muted, isTrue);
+    await tester.tap(find.text('Silenciar el PC'));
+    await settle(tester);
+    expect(pc.actions.last['arg'], pc.muted ? 1 : 0);
     await close(tester);
   });
 

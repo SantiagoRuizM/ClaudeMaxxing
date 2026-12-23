@@ -59,7 +59,8 @@ String _oneLine(String text) => text.replaceAll(RegExp(r'\s+'), ' ').trim();
 const _messageLimit = 6000;
 
 /// The messages sent from here ([outbox], as chat items) that the transcript does not have yet, given the [items] that
-/// just came from it. It holds them on one line, a file as a path, and a long one cut.
+/// just came from it. It holds them on one line, a file as a path, and a long one cut. What was
+/// said well before one was sent (older history, read again) is not it; the phone's clock and the PC's may differ.
 List<Map<String, dynamic>> outboxLeft(List<Map<String, dynamic>> outbox, List<Map<String, dynamic>> items) {
   final left = [...outbox];
   for (final item in items) {
@@ -67,7 +68,10 @@ List<Map<String, dynamic>> outboxLeft(List<Map<String, dynamic>> outbox, List<Ma
     final raw = '${item['text']}';
     final cut = raw.length > _messageLimit;
     final said = _oneLine(cut ? raw.substring(0, _messageLimit) : raw);
+    final at = DateTime.tryParse('${item['at']}');
     final i = left.indexWhere((o) {
+      final sent = DateTime.tryParse('${o['at']}');
+      if (at != null && sent != null && at.isBefore(sent.subtract(const Duration(minutes: 5)))) return false;
       final parts = splitAttachments('${o['text']}');
       final text = _oneLine(parts.textLines.join(' '));
       return parts.attachments.isEmpty ? (cut ? text.startsWith(said) : said == text) : said.startsWith(text) && said.contains(attachmentMark);

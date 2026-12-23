@@ -1399,7 +1399,7 @@ function Get-MobileSoundItems {
     Initialize-MobileNative
     MCaption 'ALTAVOCES DEL PC'
     $muted = [ClaudeTray.MobileAudio]::Muted
-    MSwitch 'pc-mute' (L 'Silenciar el PC') (Tx 'Callan los altavoces del PC, tambi\u00e9n las voces de las sesiones. Con Escuchar aqu\u00ed, en Sonido, lo sigues oyendo en el celular.') $muted { [ClaudeTray.MobileAudio]::Muted = -not [ClaudeTray.MobileAudio]::Muted }
+    MSwitch 'pc-mute' (L 'Silenciar el PC') (Tx 'Callan los altavoces del PC, tambi\u00e9n las voces de las sesiones. Con Escuchar aqu\u00ed, en Sonido, lo sigues oyendo en el celular.') $muted { param($On) [ClaudeTray.MobileAudio]::Muted = if ($null -eq $On) { -not [ClaudeTray.MobileAudio]::Muted } else { [bool]$On } }
     MCaption 'CANCIONES'
     $now = Get-MobileNowPlaying
     if ($now) {
@@ -1444,18 +1444,26 @@ function Set-MobileMusic([bool]$On) {
 
 # What Windows shows in its media flyout: @{ Title; Artist; App; Playing } of the current session, or $null (nothing
 # playing, or a Windows without it). An app that hangs holds the tray once, a quarter of a second: its question stays
-# open, and until it answers this gives the last it said.
+# open, and until it answers this gives the last it said, for a minute.
 function Get-MobileNowPlaying {
     try {
         $session = Get-MobileMediaSession
-        if (-not $session) { return $null }
         $media = $script:MobileMedia
+        if (-not $session) { if ($media) { $media.Asked = $media.Now = $null }; return $null }
         $source = [string]$session.SourceAppUserModelId
-        if ($media.Source -ne $source) { $media.Source = $source; $media.Asked = $null; $media.Now = $null }
-        if ($media.Asked -and -not $media.Asked.IsCompleted) { return $media.Now }
-        $media.Asked = Start-MobileWinRt ($session.TryGetMediaPropertiesAsync()) $media.Props
-        if (-not $media.Asked.Wait(250)) { return $media.Now }
+        if ($media.Source -ne $source) { $media.Source = $source; $media.Asked = $media.Now = $null }
+        if ($media.Asked -and -not $media.Asked.IsCompleted) {
+            if (((Get-Date) - $media.AskedAt).TotalSeconds -lt 60) { return $media.Now }
+            $media.Asked = $media.Now = $null
+        }
+        # An answer that came after the wait is read here, on the next poll.
+        if (-not $media.Asked) {
+            $media.AskedAt = Get-Date
+            $media.Asked = Start-MobileWinRt ($session.TryGetMediaPropertiesAsync()) $media.Props
+            if (-not $media.Asked.Wait(250)) { return $media.Now }
+        }
         $p = $media.Asked.Result
+        $media.Asked = $null
         $app = $source -replace '^.*!', '' -replace '\.exe$', ''
         $media.Now = if ($p.Title) { @{ Title = [string]$p.Title; Artist = [string]$p.Artist; App = $app; Playing = ([string]$session.GetPlaybackInfo().PlaybackStatus -eq 'Playing') } }
         $media.Now

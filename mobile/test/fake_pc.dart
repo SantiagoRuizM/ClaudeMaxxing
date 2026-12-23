@@ -134,7 +134,7 @@ class FakePc extends HttpOverrides {
         return (200, {'offset': later.length, 'reset': after < 0, 'items': after < 0 ? [...messages, ...later] : later.sublist(after)});
       case 'POST /action':
         actions.add(body);
-        if (body['id'] == 'pc-mute') muted = !muted;
+        if (body['id'] == 'pc-mute') muted = body['arg'] == null ? !muted : body['arg'] == 1;
         if (body['id'] == 'media-play') playing = !playing;
         if ('${body['id']}'.startsWith('dark-')) dark = body['id'] == 'dark-on';
         if (body['id'] == 'shutdown') shutdown = 60;

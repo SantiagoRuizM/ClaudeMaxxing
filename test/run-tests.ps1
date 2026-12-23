@@ -2360,8 +2360,9 @@ try {
     # Sonido: the PC's mute and the media keys, in a section of their own
     $script:MobileSection = 'sound'
     Assert-Equal 'pc-mute,media-play,media-next,media-prev' (@(Get-MobileSoundItems | Where-Object { $_.id } | ForEach-Object { $_.id }) -join ',') 'mobile: Sonido has the mute and the media keys'
-    # The app's switch comes from /state, so the action was registered who knows when: it can't carry its target
-    Assert-Equal $false ([string]$script:Mobile.Actions['sound/pc-mute'] -match '\$(true|false)') 'mobile: the mute reads how the PC is when it is pressed'
+    # The app's switch comes from /state, so the action was registered who knows when: the target comes with the press
+    Assert-Equal $false ([string]$script:Mobile.Actions['sound/pc-mute'] -match '\$(true|false)') 'mobile: the mute keeps no target from when it was described'
+    Assert-Equal 'On' (@($script:Mobile.Actions['sound/pc-mute'].Ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath }) -join ',') 'mobile: the phone says which way the mute goes'
     # /state asks every 2 s on the tray's thread: an app that hangs holds it once
     & {
         $asked = @{ Times = 0; Task = $null }
@@ -2381,9 +2382,14 @@ try {
         $titles = 1..5 | ForEach-Object { (Get-MobileNowPlaying).Title }
         Assert-Equal 'One,One,One,One,One' ($titles -join ',') 'mobile: a player that hangs keeps its last song'
         Assert-Equal '2 True' "$($asked.Times) $($watch.ElapsedMilliseconds -lt 1000)" 'mobile: and holds the tray once, not on every poll'
-        $asked.Task.SetResult([pscustomobject]@{ Title = 'One'; Artist = '' })
+        $asked.Task.SetResult([pscustomobject]@{ Title = 'Late'; Artist = '' })
         & $answers 'Two'
-        Assert-Equal 'Two' (Get-MobileNowPlaying).Title 'mobile: once it answers, it is asked again'
+        Assert-Equal 'Late' (Get-MobileNowPlaying).Title 'mobile: a slow player shows its song all the same, a poll later'
+        Assert-Equal 'Two' (Get-MobileNowPlaying).Title 'mobile: and is asked again'
+        & $answers ''
+        [void](Get-MobileNowPlaying)
+        $script:MobileMedia.AskedAt = (Get-Date).AddMinutes(-2)
+        Assert-Equal $true ($null -eq (Get-MobileNowPlaying)) 'mobile: one that never answers does not leave its song on for good'
         $script:MobileMedia = $kept
     }
 

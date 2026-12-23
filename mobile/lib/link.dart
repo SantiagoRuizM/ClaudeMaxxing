@@ -213,11 +213,12 @@ class PcLink extends ChangeNotifier {
     EggCache.use(pc.pin, '${now['symbol'] ?? 'egg'}');
     onState?.call(before, now);
     final ids = {for (final s in sessions) '${s['id']}'};
-    // After a /clear the window has a new conversation: what was being written there goes on in it.
+    // After a /clear the window has a new conversation: what was being written there goes on in it. Another folder is
+    // another session, opened in the place of a closed one.
     for (final s in old) {
       if (ids.contains('${s['id']}')) continue;
       final place = sessionPlace('${s['id']}', s['slot'], sessions);
-      if (place >= 0) _chats['${s['id']}']?.handOver(chat('${sessions[place]['id']}'));
+      if (place >= 0 && sessions[place]['dir'] == s['dir']) _chats['${s['id']}']?.handOver(chat('${sessions[place]['id']}'));
     }
     _chats.removeWhere((id, chat) => !ids.contains(id) && !chat.shown);
     if (DateTime.now().difference(_savedAt) > const Duration(minutes: 1)) unawaited(_save());
@@ -261,8 +262,8 @@ class PcLink extends ChangeNotifier {
   }
 
   /// Presses something on the PC. [change] is how [part] of the state will be ('sound', 'power'): shown at once, and
-  /// put back if the PC refuses. The PC's message, if any.
-  Future<({bool ok, String message})> act(String section, String id, {String? part, Json change = const {}}) async {
+  /// put back if the PC refuses; [arg] is what to set, where the PC takes it. The PC's message, if any.
+  Future<({bool ok, String message})> act(String section, String id, {String? part, Json change = const {}, int? arg}) async {
     final before = state?[part];
     void show(Object? value) {
       if (part == null || state == null) return;
@@ -274,7 +275,7 @@ class PcLink extends ChangeNotifier {
 
     if (before is Json) show({...before, ...change});
     try {
-      final answer = await api.action(section, id, null);
+      final answer = await api.action(section, id, arg);
       return (ok: true, message: '${answer['message'] ?? ''}');
     } on ApiError catch (e) {
       if (!_disposed && before is Json) show(before);
@@ -385,7 +386,7 @@ class Chat extends ChangeNotifier {
       if (outbox.isNotEmpty) {
         // One the PC wrote another way in the transcript is not left hanging.
         final old = DateTime.now().toUtc().subtract(const Duration(minutes: 10)).toIso8601String();
-        outbox = [for (final o in outboxLeft(outbox, added)) if (o['pending'] == true && o['doubt'] != true || '${o['at']}'.compareTo(old) > 0) o];
+        outbox = [for (final o in outboxLeft(outbox, added)) if (o['pending'] == true || '${o['at']}'.compareTo(old) > 0) o];
       }
       notifyListeners();
     } on ApiError {
@@ -408,17 +409,18 @@ class Chat extends ChangeNotifier {
     final shownText = [if (text.isNotEmpty) text, if (file != null) '$attachmentMark ${file.name}'].join('\n');
     final item = <String, dynamic>{'role': 'user', 'text': shownText, 'at': DateTime.now().toUtc().toIso8601String(), 'pending': true};
     outbox = [...outbox, item];
+    // A command (/clear, /model...) and the number of a menu's option are not in the transcript as they were written:
+    // nothing would take their place.
+    final unwritten = file == null && RegExp(r'^(/|\d$)').hasMatch(text);
     notifyListeners();
     try {
       await (file == null ? _api.prompt(id, text) : _api.upload(id, file.name, file.bytes, text));
       if (_disposed) return;
-      // A command (/clear, /model...) and the number of a menu's option are not in the transcript as they were written:
-      // the PC has them, and that is all.
-      outbox = [for (final o in outbox) if (!identical(o, item)) o else if (!RegExp(r'^(/|\d$)').hasMatch(text)) {...o}..remove('pending')];
+      outbox = [for (final o in outbox) if (!identical(o, item)) o else if (!unwritten) {...o}..remove('pending')];
       notifyListeners();
       unawaited(poll());
     } on ApiError catch (e) {
-      outbox = [for (final o in outbox) if (!identical(o, item)) o else if (e.sent) {...o, 'doubt': true}];
+      outbox = [for (final o in outbox) if (!identical(o, item) || (e.sent && !unwritten)) o];
       if (!_disposed) notifyListeners();
       rethrow;
     }

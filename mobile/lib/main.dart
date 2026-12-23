@@ -17,6 +17,7 @@ import 'store.dart';
 import 'strings.dart';
 import 'ui.dart';
 import 'update.dart';
+import 'voices.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -129,6 +130,7 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
     // Unreachable, the PC keeps the device until it is revoked there; nobody waits for it here.
     if (tellPc) unawaited(_unpair(pc));
     unawaited(PcLink.forget(pc));
+    unawaited(VoiceStore.instance.forget(pc));
     final pcs = [...?_pcs?.where((p) => p != pc)];
     await savePcs(pcs);
     await HomeWidgets.instance.clear();

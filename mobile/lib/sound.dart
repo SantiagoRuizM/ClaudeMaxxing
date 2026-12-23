@@ -142,7 +142,7 @@ class SoundTab extends StatelessWidget {
 
   Future<void> _mute(BuildContext context, bool on) async {
     final messenger = ScaffoldMessenger.of(context);
-    final done = await link.act('sound', 'pc-mute', part: 'sound', change: {'muted': on});
+    final done = await link.act('sound', 'pc-mute', part: 'sound', change: {'muted': on}, arg: on ? 1 : 0);
     if (!done.ok) say(messenger, done.message);
   }
 }

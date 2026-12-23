@@ -92,6 +92,10 @@ void main() {
     expect(outboxLeft(outbox, [mine('mira\n[phone attachment] C:\\u\\20261221-100000-foto.png')]), [outbox[0], outbox[2]]);
     // The same words twice: one each.
     expect(outboxLeft([mine('si'), mine('si')], [mine('si')]), hasLength(1));
+    // The same words of an hour ago are not it.
+    Map<String, dynamic> at(String text, String hour) => {...mine(text), 'at': '2026-12-21T$hour:00Z'};
+    expect(outboxLeft([at('sigue', '10:00')], [at('sigue', '09:00')]), hasLength(1));
+    expect(outboxLeft([at('sigue', '10:00')], [at('sigue', '09:58')]), isEmpty);
     // The PC sends a long one cut.
     final long = 'una palabra ' * 600;
     expect(outboxLeft([mine(long)], [mine('${long.substring(0, 6000)}…')]), isEmpty);
