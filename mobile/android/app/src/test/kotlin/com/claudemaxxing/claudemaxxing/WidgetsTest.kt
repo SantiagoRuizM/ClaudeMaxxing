@@ -35,5 +35,13 @@ class WidgetsTest {
     }
 
     @Test
+    fun theSessionsRingTakesTheRoomOfATallWidget() {
+        assertEquals(153f, tallRing(197f, 267f, 1f))
+        assertEquals(160f, tallRing(176f, 400f, 1f))
+        assertEquals(0f, tallRing(327f, 143f, 1f)) // on its side: the two rings side by side
+        assertEquals(0f, tallRing(197f, 215f, 1.3f)) // large text leaves it no room
+    }
+
+    @Test
     fun everyTextIsInBothLanguages() = assertEquals(names("values/strings.xml").keys, names("values-es/strings.xml").keys)
 }

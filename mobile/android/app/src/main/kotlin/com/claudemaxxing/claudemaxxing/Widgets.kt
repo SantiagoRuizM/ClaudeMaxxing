@@ -10,13 +10,17 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.format.DateFormat
 import android.util.Base64
+import android.util.SizeF
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
+import androidx.annotation.RequiresApi
 import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
@@ -156,15 +160,14 @@ abstract class MaxxWidget(private val layout: Int, private val card: Int) : AppW
     /** Fills [views]; false when there is nothing from a PC yet. */
     protected abstract fun draw(context: Context, views: RemoteViews, shown: Shown): Boolean
 
-    open fun show(context: Context, manager: AppWidgetManager, ids: IntArray) {
+    open fun show(context: Context, manager: AppWidgetManager, ids: IntArray) = manager.updateAppWidget(ids, views(context))
+
+    protected fun views(context: Context, layout: Int = this.layout, card: Int = this.card): RemoteViews {
         var views = RemoteViews(context.packageName, layout)
         if (Build.VERSION.SDK_INT >= 29) views.setLightBackgroundLayoutId(card)
+        if (!draw(context, views, Shown(context))) views = RemoteViews(context.packageName, R.layout.widget_empty)
         views.setOnClickPendingIntent(android.R.id.background, Widgets.open(context, ""))
-        if (!draw(context, views, Shown(context))) {
-            views = RemoteViews(context.packageName, R.layout.widget_empty)
-            views.setOnClickPendingIntent(android.R.id.background, Widgets.open(context, ""))
-        }
-        manager.updateAppWidget(ids, views)
+        return views
     }
 
     protected fun header(context: Context, views: RemoteViews, shown: Shown, title: String) {
@@ -182,6 +185,13 @@ abstract class MaxxWidget(private val layout: Int, private val card: Int) : AppW
     }
 }
 
+/**
+ * The session's ring, in dp, in a widget of this size with the week's under it (layout/widget_ring_tall.xml: 74 of the
+ * week's row and the margins, 40 of text). 0 where that leaves it no larger than side by side.
+ */
+fun tallRing(width: Float, height: Float, fontScale: Float) =
+    minOf(width - 16, height - 74 - 40 * fontScale).let { if (it < 96) 0f else it }
+
 class RingWidget : MaxxWidget(R.layout.widget_ring, R.layout.widget_ring_card) {
     override fun draw(context: Context, views: RemoteViews, shown: Shown): Boolean {
         if (shown.state == null) return false
@@ -192,6 +202,29 @@ class RingWidget : MaxxWidget(R.layout.widget_ring, R.layout.widget_ring_card) {
         views.setTextViewText(R.id.widget_week_percent, shown.percentText("week"))
         views.setTextViewText(R.id.widget_week_reset, shown.reset("week"))
         return true
+    }
+
+    /** Drawn for each size the launcher gives it (upright, on its side); before Android 12, always side by side. */
+    override fun show(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        if (Build.VERSION.SDK_INT < 31) return super.show(context, manager, ids)
+        for (id in ids) {
+            @Suppress("DEPRECATION")
+            val sizes = manager.getAppWidgetOptions(id).getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES).orEmpty()
+            manager.updateAppWidget(id, if (sizes.isEmpty()) views(context) else RemoteViews(sizes.associateWith { sized(context, it) }))
+        }
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) = show(context, manager, intArrayOf(id))
+
+    @RequiresApi(31)
+    private fun sized(context: Context, size: SizeF): RemoteViews {
+        val ring = tallRing(size.width, size.height, context.resources.configuration.fontScale)
+        if (ring == 0f) return views(context)
+        return views(context, R.layout.widget_ring_tall, R.layout.widget_ring_tall_card).apply {
+            setViewLayoutWidth(R.id.widget_session_box, ring, TypedValue.COMPLEX_UNIT_DIP)
+            setViewLayoutHeight(R.id.widget_session_box, ring, TypedValue.COMPLEX_UNIT_DIP)
+            setTextViewTextSize(R.id.widget_session_percent, TypedValue.COMPLEX_UNIT_DIP, ring / 4)
+        }
     }
 
     /** From 90 % in the warning color, as the app's meter: the ring's secondary value (drawable/widget_ring.xml). */
