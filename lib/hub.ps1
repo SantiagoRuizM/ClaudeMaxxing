@@ -218,6 +218,7 @@ function Update-HubCache([switch]$Full) {
         $c.SessionLimit = Test-SessionLimit
         $c.PerScreen = Get-SessionsPerScreen
         $c.SessionWorktrees = Test-SessionWorktrees
+        $c.SameRepoMessages = Get-SameRepoMessages
         $c.RemoteControl = Test-RemoteControlAtStartup
         $c.Activity = Get-SessionActivity
         $c.SnipEnabled = (Get-SnipSettings).Enabled
@@ -472,6 +473,14 @@ function Set-HubSessionWorktrees([bool]$On) {
     Update-HubNow
 }
 
+function Set-HubSameRepoMessages([bool]$On) {
+    if ($script:Hub.Preview) { return }
+    try { Set-SameRepoMessages $On } catch { Set-HubMessage ((L 'No se pudo guardar: ') + $_.Exception.Message) -Failed; return }
+    $script:Hub.Cache.SameRepoMessages = $On
+    Set-HubMessage $(if ($On) { L 'Las sesiones solo pueden escribir a las de su mismo repo.' } else { L 'Las sesiones pueden escribirse aunque sean de repos distintos.' })
+    Update-HubNow
+}
+
 function Set-HubRemoteControl([bool]$On) {
     if ($script:Hub.Preview) { return }
     try { Set-RemoteControlAtStartup $On } catch { Set-HubMessage ((L 'No se pudo guardar: ') + $_.Exception.Message) -Failed; return }
@@ -484,6 +493,7 @@ $HubRemoteControlSub = Ux 'Cada sesi\u00f3n nueva aparece sola en la app de Clau
 
 # Sesiones por pantalla: 1, 2 or 4, stepped by the dropdown (Draw-HubCodeSection).
 $HubWorktreeSub = Ux 'La segunda sesi\u00f3n de un repo trabaja aparte, en su rama. Apagado: todas en la misma carpeta.'
+$HubSameRepoSub = Ux 'Una sesi\u00f3n no puede escribir a las de otros repos. Apagado: puede escribir a cualquiera.'
 $HubPerScreenOptions = [ordered]@{ '1' = 'Una, entera'; '2' = 'Dos, en mitades'; '4' = 'Cuatro, en cuartos' }
 function Step-HubPerScreen([int]$Delta) {
     if ($script:Hub.Preview) { return }
@@ -2371,7 +2381,7 @@ function Draw-HubCodeSection($G, $Map, $Hover, [int]$X0, [int]$Inner) {
     # Settings of the sessions: one row each, what it does and its control.
     $y = [Math]::Max($y, (Px 384) + $dy)
     Draw-HubCaption $G 'AJUSTES DE LAS SESIONES' $X0 $y $Inner ''
-    $scard = New-Rect $X0 ($y + (Px 22)) $Inner (Px 232)
+    $scard = New-Rect $X0 ($y + (Px 22)) $Inner (Px 278)
     Draw-HubCard $G $scard
     $rowX = $scard.X + (Px 6)
     $rowW = $scard.Width - (Px 12)
@@ -2380,20 +2390,22 @@ function Draw-HubCodeSection($G, $Map, $Hover, [int]$X0, [int]$Inner) {
     Draw-HubToggleRow $G $Map $Hover 'code-limit' (New-Rect $rowX ($scard.Y + (Px 6)) $rowW (Px 42)) ((Tx 'Una sesi\u00f3n por hueco, hasta {0} ({1})') -f $slots, $screensText) $limitSub $limit ([scriptblock]::Create("Set-HubSessionLimit `$$(-not $limit)"))
     $wt = [bool]$c.SessionWorktrees
     Draw-HubToggleRow $G $Map $Hover 'code-worktree' (New-Rect $rowX ($scard.Y + (Px 52)) $rowW (Px 42)) (Tx 'Un worktree por sesi\u00f3n en el mismo repo') $HubWorktreeSub $wt ([scriptblock]::Create("Set-HubSessionWorktrees `$$(-not $wt)"))
+    $same = $c.SameRepoMessages -ne $false
+    Draw-HubToggleRow $G $Map $Hover 'code-same-repo' (New-Rect $rowX ($scard.Y + (Px 98)) $rowW (Px 42)) (L 'Mensajes solo entre sesiones del mismo repo') $HubSameRepoSub $same ([scriptblock]::Create("Set-HubSameRepoMessages `$$(-not $same)")) ([bool]$c.VoiceInstalled)
     $rc = [bool]$c.RemoteControl
-    Draw-HubToggleRow $G $Map $Hover 'code-remote' (New-Rect $rowX ($scard.Y + (Px 98)) $rowW (Px 42)) (Tx 'Empezar cada sesi\u00f3n con /remote-control') $HubRemoteControlSub $rc ([scriptblock]::Create("Set-HubRemoteControl `$$(-not $rc)"))
+    Draw-HubToggleRow $G $Map $Hover 'code-remote' (New-Rect $rowX ($scard.Y + (Px 144)) $rowW (Px 42)) (Tx 'Empezar cada sesi\u00f3n con /remote-control') $HubRemoteControlSub $rc ([scriptblock]::Create("Set-HubRemoteControl `$$(-not $rc)"))
     $cm = $c.ContextMode
     $job = $c.MaxxStatus
     $busy = $job -and $job.state -eq 'running'
     $sub = if ($busy) { Tx 'Aplicando el cambio con claude plugin\u2026' }
         elseif ($job -and $job.state -eq 'error' -and $job.action -like 'contextmode*') { [string]$job.message }
         else { Tx 'Deja fuera del contexto las salidas largas de las herramientas: la cuota dura m\u00e1s.' }
-    Draw-HubToggleRow $G $Map $Hover 'maxx-cm' (New-Rect $rowX ($scard.Y + (Px 144)) $rowW (Px 42)) 'Ahorro de contexto (context-mode)' $sub ([bool]($cm -and $cm.Enabled)) ([scriptblock]::Create("Set-HubContextMode `$$(-not ($cm -and $cm.Enabled))")) (-not $busy)
+    Draw-HubToggleRow $G $Map $Hover 'maxx-cm' (New-Rect $rowX ($scard.Y + (Px 190)) $rowW (Px 42)) 'Ahorro de contexto (context-mode)' $sub ([bool]($cm -and $cm.Enabled)) ([scriptblock]::Create("Set-HubContextMode `$$(-not ($cm -and $cm.Enabled))")) (-not $busy)
     # Where the session eggs go: the taskbar, or a strip stuck to one edge of the screen (lib\traysessions.ps1).
     # In $EggDockEdges' order, the one Step-HubEggDock steps through (the labels' table has none).
     $eggs = [ordered]@{}
     foreach ($edge in $EggDockEdges) { $eggs[$edge] = $script:EggDockLabels[$edge] }
-    Draw-HubDropdown $G $Map $Hover 'code-eggs' (New-Rect $rowX ($scard.Y + (Px 194)) $rowW (Px 30)) (Tx 'Posici\u00f3n del icono') $eggs (Get-EggDock).Edge 'Step-HubEggDock'
+    Draw-HubDropdown $G $Map $Hover 'code-eggs' (New-Rect $rowX ($scard.Y + (Px 240)) $rowW (Px 30)) (Tx 'Posici\u00f3n del icono') $eggs (Get-EggDock).Edge 'Step-HubEggDock'
 
     $fy = $scard.Bottom + (Px 6)
     if (Test-HubModule 'freellm') { Draw-HubFreeLlmCard $G $Map $Hover (New-Rect $X0 $fy $Inner (Px 84)) }

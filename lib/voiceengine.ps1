@@ -81,6 +81,15 @@ function Set-VoiceGender([string]$Gender, [string]$Root = $TrayRoot) {
     Write-JsonFile $path $config
 }
 
+# Whether a session may only message the ones of its own repository (voice\hooks\on-message.ps1). On unless switched off.
+function Get-SameRepoMessages([string]$Root = $TrayRoot) { (Read-VoiceLocalConfig (Get-VoiceLocalConfigPath $Root)).sameRepoMessages -ne $false }
+function Set-SameRepoMessages([bool]$On, [string]$Root = $TrayRoot) {
+    $path = Get-VoiceLocalConfigPath $Root
+    $config = Read-VoiceLocalConfig $path
+    Set-VoiceLocalValue $config '' 'sameRepoMessages' $On
+    Write-JsonFile $path $config
+}
+
 # ElevenLabs keys start with sk_; Google AI Studio keys with AIza. Letters, digits, '_' and '-' only.
 function Test-VoiceKeyFormat([string]$Engine, [string]$Key) {
     switch ($Engine) {

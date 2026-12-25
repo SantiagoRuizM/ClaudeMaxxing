@@ -407,6 +407,9 @@ function Get-RepoRoot([string]$Dir) {
     $start
 }
 
+# Whether a session may only message the ones of its own repository. On unless switched off in the ClaudeMaxxing window.
+function Test-SameRepoMessages { [bool](Get-Opt (Get-VoiceConfig) 'sameRepoMessages' $true) }
+
 # Every Claude Code session running on this PC, from the menu or not: Claude Code's own registry
 # (~/.claude/sessions/<pid>.json) with the name other sessions message it by and its folder (cwd).
 # shortcut: a file whose pid was reused by another process counts as live; check procStart if that ever matters.
@@ -451,7 +454,8 @@ function Get-OtherSessionsNote([string]$SessionId, [string]$Cwd,
     }
     if (-not @($lines).Count) { return '' }
     "Otras sesiones de Claude Code abiertas en tu mismo repositorio (nombre: carpeta):`n" + (@($lines) -join "`n") +
-        "`nLas que trabajan en tu carpeta pueden tener cambios sin commitear: no los toques ni los commitees. No las saludes ni les escribas salvo que el usuario lo pida. A las sesiones de otros repositorios no puedes escribirles."
+        "`nLas que trabajan en tu carpeta pueden tener cambios sin commitear: no los toques ni los commitees. No las saludes ni les escribas salvo que el usuario lo pida." +
+        $(if (Test-SameRepoMessages) { ' A las sesiones de otros repositorios no puedes escribirles.' })
 }
 
 # Borra estado de sesiones viejas para que %TEMP% no crezca sin limite.

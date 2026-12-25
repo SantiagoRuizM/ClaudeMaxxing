@@ -874,6 +874,9 @@ try {
     Assert-Equal 'mix' (Get-VoiceEngineState $vgRoot).Gender 'voice gender: mixed by default'
     Set-VoiceGender 'm' $vgRoot
     Assert-Equal 'm|edge' ('{0}|{1}' -f (Get-VoiceEngineState $vgRoot).Gender, (Get-VoiceEngineState $vgRoot).Engine) 'voice gender: saved in config.local.json, engine untouched'
+    $before = Get-SameRepoMessages $vgRoot
+    Set-SameRepoMessages $false $vgRoot
+    Assert-Equal 'True|False|m' ('{0}|{1}|{2}' -f $before, (Get-SameRepoMessages $vgRoot), (Get-VoiceEngineState $vgRoot).Gender) 'messages only within a repo: on by default, off is saved and keeps the other voice settings'
 } finally { Remove-Item -LiteralPath $vgRoot -Recurse -Force -ErrorAction SilentlyContinue }
 
 # --- Ahorro de tokens (lib\maxx.ps1): context-mode state from Claude Code's own files

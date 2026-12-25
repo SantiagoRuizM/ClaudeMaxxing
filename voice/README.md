@@ -154,6 +154,7 @@ Para cambiar algo, escríbelo en `config.local.json` con la misma estructura, so
 | `stopOnPrompt` | Callar la sesión cuando escribes en ella |
 | `perSessionVoice`, `sessionActiveHours` | Voz distinta por sesión y cuánto cuenta una sesión como activa |
 | `voiceGender` | `mix`, `f` o `m`: de qué género son las voces (y los nombres) de las sesiones nuevas. Se cambia en ClaudeMaxxing > Configuración |
+| `sameRepoMessages` | `true`: una sesión solo puede escribir (`SendMessage`) a las de su mismo repositorio. `false`: a cualquiera. Se cambia en ClaudeMaxxing > Claude Code |
 | `announceFormat` | Qué se dice: `"Soy {name}, {role}. {text}"` (admite `{project}`) |
 | `chime.enabled`, `chime.volume`, `chime.roleTimbres`, `chime.defaultTimbre`, `chime.motifs` | Firma musical: timbre por rol y lista de motivos (`root` como `C4`/`F#3`/`Bb3`, `chord`, `pattern`) |
 | `queueTimeoutSeconds` | Máximo que una voz espera turno antes de descartarse |
@@ -170,7 +171,7 @@ Para cambiar algo, escríbelo en `config.local.json` con la misma estructura, so
 |---|---|
 | `hooks/on-start.ps1` | Hook `SessionStart` (solo sesiones del menú): título con el nombre reservado y regla del 🔊 |
 | `hooks/on-prompt.ps1` | Hook `UserPromptSubmit`: calla la sesión y le pone nombre en el primer prompt (o completa el rol de una sesión reservada) |
-| `hooks/on-message.ps1` | Hook `PreToolUse` de `SendMessage`: niega los mensajes a una sesión de otro repositorio (las de un mismo repo y sus worktrees sí se escriben) |
+| `hooks/on-message.ps1` | Hook `PreToolUse` de `SendMessage`: niega los mensajes a una sesión de otro repositorio (las de un mismo repo y sus worktrees sí se escriben), salvo con `sameRepoMessages` apagado |
 | `hooks/speak.ps1` | Hook `Stop`: lee el evento y lanza la reproducción |
 | `hooks/play.ps1` | Reproductor: prepara audio, cola, baja/sube música, historial |
 | `hooks/common.ps1` | Texto, sesiones (voz, nombre, silencio), historial, música, PID y log |

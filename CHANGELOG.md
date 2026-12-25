@@ -4,6 +4,8 @@ ClaudeMaxxing follows [Semantic Versioning](https://semver.org): a new **major**
 
 ## Unreleased
 
+- **Sessions of different repos can message each other, if you want**: a new switch in Claude Code (and on the phone), Messages only between sessions of the same repo. It stays on, as until now; switch it off and any session can write to any other.
+
 ## 1.3.0 - 2026-12-23
 
 - **The phone app, redesigned**: three tabs. **Sessions** (every open session, which ones wait for you, a new one, and the plan at a glance), **Sound** (what plays on the PC with its controls, Listen here, Mute the PC, and what the phone does when an agent finishes, all in one place) and **PC** (see the windows, darken, shut down, and every section in groups). What plays stays in a bar above the tabs. Light and dark follow the phone.

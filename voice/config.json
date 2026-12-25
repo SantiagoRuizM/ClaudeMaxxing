@@ -7,6 +7,7 @@
   "stopOnPrompt": true,
   "perSessionVoice": true,
   "voiceGender": "mix",
+  "sameRepoMessages": true,
   "sessionActiveHours": 12,
   "announceFormat": "Soy {name}, {role}. {text}",
   "queueTimeoutSeconds": 90,

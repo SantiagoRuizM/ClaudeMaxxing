@@ -415,6 +415,17 @@ try {
     $raw = & $send 'Isa - asistente [3fa9c1]'
     $j = if ($raw) { $raw | ConvertFrom-Json }
     Check 'mensaje: a otro repositorio se niega (con [ref])' ($j.hookSpecificOutput.permissionDecision -eq 'deny' -and $j.hookSpecificOutput.permissionDecisionReason -match 'otro repositorio') $raw
+    # The same hook in a copy of the voice folder whose config.local.json switches the block off.
+    $offVoice = Join-Path $env:TEMP 'voz-sin-bloqueo'
+    New-Item -ItemType Directory -Force -Path (Join-Path $offVoice 'hooks') | Out-Null
+    Copy-Item "$PSScriptRoot\..\hooks\*.ps1" (Join-Path $offVoice 'hooks')
+    Copy-Item "$PSScriptRoot\..\config.json" $offVoice
+    Write-JsonFile (Join-Path $offVoice 'config.local.json') ([pscustomobject]@{ sameRepoMessages = $false })
+    $realHook = $msgHook
+    $msgHook = Join-Path $offVoice 'hooks\on-message.ps1'
+    $raw = & $send 'Isa - asistente'
+    $msgHook = $realHook
+    Check 'mensaje: a otro repositorio pasa con sameRepoMessages apagado' ([string]::IsNullOrEmpty($raw)) $raw
     $raw = & $send 'Gabo - disenador'
     Check 'mensaje: a su worktree del mismo repositorio pasa' ([string]::IsNullOrEmpty($raw)) $raw
     $raw = & $send 'researcher'
