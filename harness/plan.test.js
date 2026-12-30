@@ -50,8 +50,8 @@ it('claude.prompt: the new session starts with it; cmd specials and quotes are d
   const env = { ...G, claude: { ...G.claude, prompt: 'Revisa mis "pendientes" de Ude@ & dime 100%' } };
   const p = plan(env, machine());
   assert.equal(p.claude.prompt, env.claude.prompt);
-  assert.equal(claudeCommand(p.claude), `open-session.ps1 -Dir "${G.claude.dir}" -Prompt "Revisa mis pendientes de Ude@  dime 100"`);
-  assert.equal(claudeCommand({ dir: 'C:\\x', launcher: LAUNCHER }), 'open-session.ps1 -Dir "C:\\x"');
+  assert.equal(claudeCommand(p.claude), `open-session.ps1 -Dir "${G.claude.dir}" -NoRole -Prompt "Revisa mis pendientes de Ude@  dime 100"`);
+  assert.equal(claudeCommand({ dir: 'C:\\x', launcher: LAUNCHER }), 'open-session.ps1 -Dir "C:\\x" -NoRole');
   assert.equal(plan(env, machine({ claude: { launcher: LAUNCHER, dirs: [G.claude.dir] } })).claude, null);
 });
 

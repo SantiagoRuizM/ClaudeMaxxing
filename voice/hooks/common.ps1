@@ -210,10 +210,10 @@ function Test-Muted([string]$SessionId) {
 }
 
 # El pool de voces con la preferencia de genero (voiceGender: f, m o mix, de Configuracion en la ventana).
-# Si no queda ninguna de ese genero, el pool entero.
-function Get-VoicePool($Config) {
+# Si no queda ninguna de ese genero, el pool entero. $Gender (el de un rol de la carpeta) manda sobre la preferencia.
+function Get-VoicePool($Config, [string]$Gender) {
     $pool = @(Get-Opt $Config 'edge.voicePool' $DefaultPool)
-    $want = "$(Get-Opt $Config 'voiceGender' 'mix')"
+    $want = if ($Gender) { $Gender } else { "$(Get-Opt $Config 'voiceGender' 'mix')" }
     if ($want -notin 'f', 'm') { return $pool }
     $kept = @($pool | Where-Object { (Get-VoiceGender $Config $_) -eq $want })
     if ($kept.Count) { return $kept }
@@ -222,9 +222,9 @@ function Get-VoicePool($Config) {
 
 # Voz de la sesion, por prioridad: CLAUDEVOICE_VOICE > elegida con /voz > asignada del pool
 # (la primera que no use otra sesion activa) > edge.voice (o la primera del genero preferido).
-function Get-SessionVoice($Config, [string]$SessionId) {
+function Get-SessionVoice($Config, [string]$SessionId, [string]$Gender) {
     if ($env:CLAUDEVOICE_VOICE) { return $env:CLAUDEVOICE_VOICE }
-    $pool = Get-VoicePool $Config
+    $pool = Get-VoicePool $Config $Gender
     $fallback = Get-Opt $Config 'edge.voice' 'es-CO-SalomeNeural'
     if ($pool -notcontains $fallback -and "$(Get-Opt $Config 'voiceGender' 'mix')" -in 'f', 'm') { $fallback = $pool[0] }
     $file = Get-SessionFile 'voice' $SessionId
@@ -320,40 +320,63 @@ function Get-FreeName($Config, [string]$Gender) {
 # Sesion abierta desde el menu del Explorador (open-session.ps1): la voz y el nombre se eligen antes
 # de arrancar Claude Code, con el session_id que luego recibe (--session-id). El titulo es solo el
 # nombre hasta el primer prompt, que decide el rol (Complete-SessionRole). $Color es el de /color.
-function New-ReservedSession($Config, [string]$SessionId, [string]$Color) {
-    $voice  = Get-SessionVoice $Config $SessionId
-    $gender = Get-VoiceGender $Config $voice
+# $FolderRole es el rol elegido de la lista de la carpeta (lib\roles.ps1: Name, Gender y Role): se queda fijo, con su
+# nombre (al azar si viene vacio) y una voz de su genero.
+function New-ReservedSession($Config, [string]$SessionId, [string]$Color, $FolderRole) {
+    $voice  = Get-SessionVoice $Config $SessionId "$($FolderRole.Gender)"
+    $gender = if ("$($FolderRole.Gender)") { "$($FolderRole.Gender)" } else { Get-VoiceGender $Config $voice }
+    $role   = "$($FolderRole.Role)"
     Use-StateLock {
-        $name = Get-FreeName $Config $gender
+        $name = if ("$($FolderRole.Name)") { "$($FolderRole.Name)" } else { Get-FreeName $Config $gender }
         $info = [pscustomobject]@{
             name        = $name
-            role        = ''
-            roleKey     = ''
+            role        = $role
+            roleKey     = $(if ($role) { "$((Find-SessionRole $Config $role).key)" } else { '' })
             gender      = $gender
             voice       = $voice
-            title       = $name
+            title       = $(if ($role) { (Get-Opt $Config 'naming.titleFormat' '{name} - {role}').Replace('{name}', $name).Replace('{role}', $role) } else { $name })
             color       = $Color
             pendingRole = $true
+            fixedRole   = [bool]$role
         }
         Write-JsonFile (Get-SessionFile 'name' $SessionId) $info
         return $info
     }
 }
 
-# Primer prompt de una sesion reservada: rol segun el prompt y titulo "<nombre> . <rol>".
+# /clear le da otro id a la conversacion, pero claude sigue con las instrucciones del rol de la carpeta: la sesion
+# conserva el nombre, la voz y el rol con que se abrio (origin-<clave> dice cual era).
+function Copy-FolderRole([string]$SessionId) {
+    Save-SessionOrigin $SessionId
+    $origin = Read-JsonFile (Get-SessionFile 'origin' $SessionId)
+    if (-not "$($origin.origin)") { return }
+    $info = Get-SessionName "$($origin.origin)"
+    if (-not $info -or -not $info.fixedRole) { return }
+    $info.pendingRole = $true
+    [IO.File]::WriteAllText((Get-SessionFile 'voice' $SessionId), "$($info.voice)", $Utf8)
+    Write-JsonFile (Get-SessionFile 'name' $SessionId) $info
+}
+
+# Primer prompt de una sesion reservada: rol segun el prompt (o el fijo de la carpeta) y titulo "<nombre> . <rol>".
 function Complete-SessionRole($Config, [string]$SessionId, $Info, [string]$Prompt) {
-    $roleInfo = Find-SessionRole $Config $Prompt
-    $role     = $roleInfo.("$($Info.gender)")
+    $role    = "$($Info.role)"
+    $roleKey = "$($Info.roleKey)"
+    if (-not $Info.fixedRole) {
+        $roleInfo = Find-SessionRole $Config $Prompt
+        $role     = $roleInfo.("$($Info.gender)")
+        $roleKey  = "$($roleInfo.key)"
+    }
     $format   = Get-Opt $Config 'naming.titleFormat' '{name} - {role}'
     $done = [pscustomobject]@{
         name        = "$($Info.name)"
         role        = $role
-        roleKey     = "$($roleInfo.key)"
+        roleKey     = $roleKey
         gender      = "$($Info.gender)"
         voice       = "$($Info.voice)"
         title       = $format.Replace('{name}', "$($Info.name)").Replace('{role}', $role)
         color       = "$($Info.color)"
         pendingRole = $false
+        fixedRole   = [bool]$Info.fixedRole
     }
     Write-JsonFile (Get-SessionFile 'name' $SessionId) $done
     return $done

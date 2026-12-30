@@ -4,6 +4,7 @@ ClaudeMaxxing follows [Semantic Versioning](https://semver.org): a new **major**
 
 ## Unreleased
 
+- **Roles per folder**: a folder can have a list of who works there (`.claude\roles.json`: name, voice gender, role and an instructions file). Opening Claude Code in it, or in a folder under it, shows a small window to choose one, and the session starts with that name, a voice of that gender and those instructions, also after `/clear`. Claude Code > Choose a role when opening turns it off.
 - **Sessions of different repos can message each other, if you want**: a new switch in Claude Code (and on the phone), Messages only between sessions of the same repo. It stays on, as until now; switch it off and any session can write to any other.
 
 ## 1.3.0 - 2026-12-23

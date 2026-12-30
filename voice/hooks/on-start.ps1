@@ -3,7 +3,8 @@
 #   - anade la regla del resumen hablado (templates\claude-md-rule.md) al contexto de la sesion,
 #     en lugar de escribirla en un CLAUDE.md;
 #   - si la sesion ya tiene nombre (reservado por open-session.ps1, o de antes si se reanuda),
-#     lo pone como titulo: aparece en la caja del prompt, la pestana y /resume.
+#     lo pone como titulo: aparece en la caja del prompt, la pestana y /resume. Tras /clear, una sesion con un rol
+#     de la carpeta (lib\roles.ps1) conserva su nombre, su voz y su rol.
 . "$PSScriptRoot\common.ps1"
 
 try {
@@ -33,6 +34,7 @@ try {
 
     $out = [ordered]@{ hookSpecificOutput = [ordered]@{ hookEventName = 'SessionStart' } }
     if ($context.Count) { $out.hookSpecificOutput.additionalContext = $context -join "`n`n" }
+    if ($voiceOn -and "$($evt.source)" -eq 'clear') { Copy-FolderRole $evt.session_id }
     $info = if ($voiceOn) { Get-SessionName $evt.session_id }
     if ($info -and (Get-Opt $cfg 'naming.enabled' $true) -and (Get-Opt $cfg 'naming.setTitle' $true)) {
         $out.hookSpecificOutput.sessionTitle = "$($info.title)"

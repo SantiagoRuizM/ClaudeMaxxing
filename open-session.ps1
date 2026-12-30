@@ -10,11 +10,14 @@
 # -Prompt is the session's first prompt (the ClaudeMaxxing window's "Nueva skill..."); without it, /color.
 # -Run is the command in place of `claude` (the ClaudeMaxxing window's Telegram and Discord sessions add --channels;
 # tests run another command); -StatePath, for testing, keeps a separate session list.
-param([string]$Dir, [string]$Run = 'claude', [string]$StatePath, [string]$Prompt)
+# In a folder with a list of roles (lib\roles.ps1) a small window asks which one works; -NoRole doesn't ask (the phone
+# and the environments, which open sessions with nobody at the PC to answer).
+param([string]$Dir, [string]$Run = 'claude', [string]$StatePath, [string]$Prompt, [switch]$NoRole)
 
 $TrayRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $TrayRoot 'lib\common.ps1')
 . (Join-Path $TrayRoot 'lib\sessions.ps1')
+. (Join-Path $TrayRoot 'lib\roles.ps1')
 . (Join-Path $TrayRoot 'lib\symbols.ps1')
 . (Join-Path $TrayRoot 'lib\winapi.ps1')
 . (Join-Path $TrayRoot 'lib\freellm.ps1')
@@ -44,14 +47,14 @@ function Show-Notice([string]$Text) {
 
 # Name and voice for the session, from voice\hooks\common.ps1. It is loaded in a child scope because it
 # defines functions and variables with the same names as lib\common.ps1.
-function Register-VoiceSession([string]$SessionId, [string]$ColorName) {
+function Register-VoiceSession([string]$SessionId, [string]$ColorName, $Role) {
     $voiceLib = Join-Path $TrayRoot 'voice\hooks\common.ps1'
     if (-not (Test-Path -LiteralPath $voiceLib)) { return $null }
     & {
         . $voiceLib
         $cfg = Get-VoiceConfig
         if (-not (Get-Opt $cfg 'naming.enabled' $true)) { return $null }
-        New-ReservedSession $cfg $SessionId $ColorName
+        New-ReservedSession $cfg $SessionId $ColorName $Role
     }
 }
 
@@ -83,6 +86,32 @@ function Wait-NewWindow([long[]]$Before, [int]$TimeoutMs) {
     return $null
 }
 
+function Get-LiveMenuSessions { @(Read-JsonFile $SessionsFile | Where-Object { $_ -and [ClaudeTrayWin]::IsLiveWindow([long]$_.hwnd, $TerminalClasses) }) }
+
+# The folder's role for this session. Before the lock below: the window waits for the user, and other sessions may
+# open meanwhile. If it fails, the session opens without a role.
+$role = $null
+$rolesNotice = ''
+if (-not $NoRole -and $Dir -and (Test-Path -LiteralPath $Dir -PathType Container) -and (Test-SessionRoles)) {
+    $closed = $false
+    try {
+        $list = Read-FolderRoles $Dir
+        if ($list) { $rolesNotice = Format-RolesNotice $list }
+        if ($list -and $list.Roles.Count) {
+            Import-WinApi
+            Add-Type -AssemblyName System.Windows.Forms
+            Add-Type -AssemblyName System.Drawing
+            . (Join-Path $TrayRoot 'lib\theme.ps1')
+            $script:Palette = Get-ClaudePalette (Test-AppsLightTheme)
+            $choice = Show-RolePicker $list @(Get-LiveMenuSessions | ForEach-Object { "$($_.roleId)" })
+            if ($null -eq $choice) { $closed = $true } elseif ($choice -ge 0) { $role = $list.Roles[$choice] }
+        }
+    } catch {
+        Write-SessionLog "roles: $($_.Exception.Message)"
+    }
+    if ($closed) { return }
+}
+
 # One launcher at a time, from reading the session list until the new window is recorded,
 # so two quick clicks never take the same slot.
 $mutex = New-Object System.Threading.Mutex($false, 'Local\ClaudeTraySessions')
@@ -94,7 +123,7 @@ try {
     $areas = @(Get-WorkAreas)
     $perScreen = Get-SessionsPerScreen
     $slots = Get-ScreenSlots $areas (Get-ScreenFirst) $perScreen
-    $sessions = @(Read-JsonFile $SessionsFile | Where-Object { $_ -and [ClaudeTrayWin]::IsLiveWindow([long]$_.hwnd, $TerminalClasses) })
+    $sessions = @(Get-LiveMenuSessions)
     $slot = Get-FreeSlot $slots.Count $sessions (-not (Test-SessionLimit))
     if ($slot -lt 0) {
         Write-JsonFile $SessionsFile $sessions
@@ -108,22 +137,25 @@ try {
     $color = Get-SlotColor $slot
     $sessionId = [guid]::NewGuid().ToString()
     $identity = $null
+    # Sessions message each other by name: a second session with this role, or a random name that is the same, gets another.
+    if ($role -and @($sessions | ForEach-Object { "$($_.name)" }) -contains $role.Name) { $role.Name = '' }
     try {
-        $identity = Register-VoiceSession $sessionId $color.Name
+        $identity = Register-VoiceSession $sessionId $color.Name $role
     } catch {
         Write-SessionLog "voice name not reserved: $($_.Exception.Message)"
     }
+    $rolePrompt = if ($role) { Write-RolePrompt $role $(if ($identity) { "$($identity.name)" } else { $role.Name }) $slot } else { '' }
     $pluginDir = Join-Path $TrayRoot 'voice\plugin'
     if (-not (Test-Path -LiteralPath (Join-Path $pluginDir '.claude-plugin\plugin.json'))) { $pluginDir = '' }
     $worktree = ''
     if (Test-SessionWorktrees) { try { $worktree = Get-SessionWorktree $Dir "$($identity.name)" $sessionId } catch { Write-SessionLog "worktree: $($_.Exception.Message)" } }
-    $command = Format-ClaudeCommand $Run $sessionId $pluginDir $color.Name '' $Prompt $worktree
+    $command = Format-ClaudeCommand $Run $sessionId $pluginDir $color.Name '' $Prompt $worktree $rolePrompt
     $backend = 'plan'
     try {
         # A company policy can turn FreeLLMAPI off (lib\business.ps1): every session then stays on the Claude plan.
         $free = if (Test-ModuleAllowed (Get-BusinessState) 'freellm') { Get-FreeLlmLaunch } else { [pscustomobject]@{ Prefix = ''; Notice = ''; Settings = '' } }
         $freeNotice = $free.Notice
-        if ($free.Prefix) { $command = $free.Prefix + (Format-ClaudeCommand $Run $sessionId $pluginDir $color.Name $free.Settings $Prompt $worktree); $backend = 'freellm' }
+        if ($free.Prefix) { $command = $free.Prefix + (Format-ClaudeCommand $Run $sessionId $pluginDir $color.Name $free.Settings $Prompt $worktree $rolePrompt); $backend = 'freellm' }
     } catch {
         Write-SessionLog "freellm: $($_.Exception.Message)"
     }
@@ -152,6 +184,7 @@ try {
     $sessions += [pscustomobject]@{
         slot = $slot; hwnd = [long]$hwnd; dir = $Dir; at = (Get-Date).ToString('o')
         sessionId = $sessionId; color = $color.Name; name = "$($identity.name)"; backend = $backend
+        roleId = $(if ($role) { $role.Id } else { '' })
     }
     Write-JsonFile $SessionsFile $sessions
 
@@ -159,12 +192,13 @@ try {
     [ClaudeTrayWin]::Activate($hwnd)
     Write-SessionLog ("slot {0} hwnd {1}: target {2},{3} {4}x{5}, frame {6},{7} {8}x{9}, {10} {11} {12}, {13}, {14}" -f $slot, $hwnd,
         $rect.X, $rect.Y, $rect.Width, $rect.Height, $frame[0], $frame[1], ($frame[2] - $frame[0]), ($frame[3] - $frame[1]),
-        $color.Name, $sessionId, $identity.name, $Dir, ($backend + $(if ($worktree) { ", worktree $worktree" })))
+        $color.Name, $sessionId, $identity.name, $Dir, ($backend + $(if ($worktree) { ", worktree $worktree" }) + $(if ($role) { ", role $($role.Role)" })))
 } catch {
     Write-SessionLog "error: $($_.Exception.Message)"
     Show-Notice "No se pudo abrir Claude Code: $($_.Exception.Message)"
 } finally {
     if ($owned) { $mutex.ReleaseMutex() }
 }
-# After releasing the lock: the notice waits for a click.
+# After releasing the lock: a notice waits for a click.
 if ($freeNotice) { Show-Notice $freeNotice }
+if ($rolesNotice) { Show-Notice $rolesNotice }

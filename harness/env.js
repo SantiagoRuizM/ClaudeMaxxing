@@ -712,9 +712,9 @@ if (require.main === module) {
   main(process.argv.slice(2)).catch((e) => { console.error(`error: ${e.message}`); process.exitCode = 1; });
 }
 // The Explorer-menu launcher's command line (run through cmd.exe) for the session plan() asked for. The prompt goes
-// to open-session.ps1 -Prompt; cmd's special characters and quotes are dropped, a trailing \ would escape the quote.
+// to open-session.ps1 -Prompt, and -NoRole keeps it from waiting for someone to pick the folder's role; cmd's special characters and quotes are dropped, a trailing \ would escape the quote.
 function claudeCommand(c) {
-  const cmd = c.launcher.replace('%1', `"${c.dir}"`);
+  const cmd = `${c.launcher.replace('%1', `"${c.dir}"`)} -NoRole`;
   return c.prompt ? `${cmd} -Prompt "${c.prompt.replace(/["%^&|<>!]/g, '').replace(/\\+$/, '')}"` : cmd;
 }
 

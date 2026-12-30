@@ -195,8 +195,24 @@ Check 'conserva nombre, voz y color' ($after.name -eq $res.name -and $after.voic
 $raw = '{"session_id":"rrrr-1","prompt":"otra cosa"}' | powershell.exe -NoProfile -ExecutionPolicy Bypass -File $hook
 Check 'despues: sin salida' ([string]::IsNullOrEmpty("$raw")) $raw
 
-'Hook on-start.ps1'
+'Sesiones con un rol de la carpeta'
 $startHook = "$PSScriptRoot\..\hooks\on-start.ps1"
+$dot = ' ' + [char]0x00B7 + ' '
+$fixed = New-ReservedSession $cfgFile 'dddd-1' 'cyan' ([pscustomobject]@{ Name = 'Ana'; Gender = 'f'; Role = 'Backend' })
+Check 'rol de la carpeta: su nombre, su rol en el titulo y una voz de su genero' ($fixed.title -eq "Ana${dot}Backend" -and $fixed.roleKey -eq 'codigo' -and (Get-VoiceGender $cfgFile $fixed.voice) -eq 'f') ($fixed | ConvertTo-Json -Compress)
+$male = New-ReservedSession ([pscustomobject]@{ voiceGender = 'f'; edge = $cfgFile.edge; naming = $cfgFile.naming }) 'dddd-2' 'cyan' ([pscustomobject]@{ Name = ''; Gender = 'm'; Role = 'Backend' })
+Check 'el genero del rol manda sobre voiceGender; sin nombre, uno al azar de ese genero' ((Get-VoiceGender $cfgFile $male.voice) -eq 'm' -and @($cfgFile.naming.names.m) -contains $male.name) ($male | ConvertTo-Json -Compress)
+$raw = '{"session_id":"dddd-1","prompt":"revisa y audita la seguridad"}' | powershell.exe -NoProfile -ExecutionPolicy Bypass -File $hook
+$j = "$raw" | ConvertFrom-Json
+Check 'el primer prompt no cambia el rol de la carpeta' ($j.hookSpecificOutput.sessionTitle -eq "Ana${dot}Backend" -and -not (Get-SessionName 'dddd-1').pendingRole) "$raw"
+Write-JsonFile (Get-SessionFile 'origin' 'dddd-9') ([pscustomobject]@{ origin = 'dddd-1' })
+$j = "$('{"session_id":"dddd-9","source":"clear"}' | powershell.exe -NoProfile -ExecutionPolicy Bypass -File $startHook)" | ConvertFrom-Json
+Check 'tras /clear conserva nombre, rol y voz' ($j.hookSpecificOutput.sessionTitle -eq "Ana${dot}Backend" -and (Get-SessionVoice $cfgFile 'dddd-9') -eq $fixed.voice) "$($j.hookSpecificOutput.sessionTitle)"
+Write-JsonFile (Get-SessionFile 'origin' 'dddd-8') ([pscustomobject]@{ origin = 'rrrr-1' })
+$j = "$('{"session_id":"dddd-8","source":"clear"}' | powershell.exe -NoProfile -ExecutionPolicy Bypass -File $startHook)" | ConvertFrom-Json
+Check 'tras /clear sin rol de carpeta: nombre nuevo, como siempre' (-not $j.hookSpecificOutput.sessionTitle -and -not (Get-SessionName 'dddd-8')) "$($j.hookSpecificOutput.sessionTitle)"
+
+'Hook on-start.ps1'
 $raw = "$('{"session_id":"rrrr-2","source":"startup"}' | powershell.exe -NoProfile -ExecutionPolicy Bypass -File $startHook)"
 Check 'salida solo ASCII' ($raw -notmatch '[^\x00-\x7F]' -and $raw.Length -gt 0) $raw
 $j = $raw | ConvertFrom-Json

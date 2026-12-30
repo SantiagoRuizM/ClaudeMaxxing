@@ -1190,10 +1190,66 @@ Assert-Equal 'claude --session-id 1111 --worktree sofia-1111 "/color red"' (Form
 $savedLimitFile = $SessionLimitFile
 $SessionLimitFile = Join-Path ([IO.Path]::GetTempPath()) ('cmx-limit-' + [guid]::NewGuid() + '.json')
 try {
-    $before = Test-SessionWorktrees
-    Set-SessionsPerScreen 4; Set-SessionWorktrees $true; Set-SessionLimit $false
-    Assert-Equal 'False|True|4|False' ('{0}|{1}|{2}|{3}' -f $before, (Test-SessionWorktrees), (Get-SessionsPerScreen), (Test-SessionLimit)) 'sessions: worktrees are off by default, and each switch keeps the others'
+    $before = '{0}|{1}' -f (Test-SessionWorktrees), (Test-SessionRoles)
+    Set-SessionRoles $false; Set-SessionsPerScreen 4; Set-SessionWorktrees $true; Set-SessionLimit $false
+    Assert-Equal 'False|True|True|4|False|False' ('{0}|{1}|{2}|{3}|{4}' -f $before, (Test-SessionWorktrees), (Get-SessionsPerScreen), (Test-SessionLimit), (Test-SessionRoles)) 'sessions: worktrees are off and roles on by default, and each switch keeps the others'
 } finally { Remove-Item -LiteralPath $SessionLimitFile -Force -ErrorAction SilentlyContinue; $SessionLimitFile = $savedLimitFile }
+
+# --- Roles of a folder (lib\roles.ps1)
+. (Join-Path $TrayRoot 'lib\roles.ps1')
+Assert-Equal 'claude --session-id 1111 --append-system-prompt-file "D:\w\roles\back end.md" "/color red"' (Format-ClaudeCommand 'claude' '1111' '' 'red' '' '' '' 'D:\w\roles\back end.md') 'claude command: the role''s instructions go after Claude Code''s own'
+$rolesTmp = Join-Path ([IO.Path]::GetTempPath()) ('cmx-roles-{0}' -f [guid]::NewGuid().ToString('N'))
+try {
+    $work = Join-Path $rolesTmp 'work'
+    New-Item -ItemType Directory -Force -Path "$work\.claude", "$work\repo\src", "$work\roles" | Out-Null
+    foreach ($f in "$work\roles\back.md", "$rolesTmp\outside.md") { [IO.File]::WriteAllText($f, 'x') }
+    Assert-Equal $true ($null -eq (Read-FolderRoles $work)) 'roles: a folder without a list asks nothing'
+    $zeroWidth = [char]0x200B
+    Write-JsonFile "$work\.claude\roles.json" @{ roles = @(
+        @{ name = "Ana$zeroWidth`n"; role = 'Backend'; gender = 'f'; prompt = 'roles/back.md' }
+        @{ name = 'Leo'; role = 'Ventas'; gender = 'x' }
+        @{ name = 'Fuera'; role = 'x'; prompt = '../outside.md' }
+        @{ name = 'Absoluta'; role = 'x'; prompt = "$work\roles\back.md" }
+        @{ name = 'Invalida'; role = 'x'; prompt = 'roles/a|b.md' }
+        @{ name = 'Falta'; role = 'x'; prompt = 'roles/no.md' }
+        @{ name = 'SinRol' }) }
+    $list = Read-FolderRoles "$work\repo\src\"
+    Assert-Equal "work|Ana,Backend,f,$work\roles\back.md|Leo,Ventas,," ("$($list.Folder)|" + (@($list.Roles | ForEach-Object { "$($_.Name),$($_.Role),$($_.Gender),$($_.Prompt)" }) -join '|')) 'roles: the nearest list upwards; the instructions are optional, and a name is one clean line'
+    Assert-Equal 'Fuera,Absoluta,Invalida,Falta,SinRol' ($list.Skipped -join ',') 'roles: instructions outside the folder, missing or with an invalid name leave the role out'
+    Assert-Equal $true ((Format-RolesNotice $list).Contains('Fuera, Absoluta')) 'roles: the ones left out are named'
+    $savedHome = $TrayHome
+    $TrayHome = Join-Path $rolesTmp 'home'
+    try {
+        $file = Write-RolePrompt $list.Roles[0] 'Ana' 2
+        $text = [IO.File]::ReadAllText($file)
+        Assert-Equal 'slot-2.md|True|True' ('{0}|{1}|{2}' -f (Split-Path -Leaf $file), $text.Contains('Eres Ana, Backend.'), $text.EndsWith("`n`nx")) 'roles: Claude is told who it is, then the role''s instructions'
+        $text = [IO.File]::ReadAllText((Write-RolePrompt $list.Roles[1] '' 2))
+        Assert-Equal 'True|False' ('{0}|{1}' -f $text.Contains('Eres Ventas.'), $text.Contains('Instrucciones')) 'roles: without instructions or a name, only the role'
+    } finally { $TrayHome = $savedHome }
+    Write-JsonFile "$work\repo\.claude\roles.json" @{ roles = @(1..($MaxFolderRoles + 1) | ForEach-Object { @{ name = "N$_"; role = 'x' } }) }
+    $list = Read-FolderRoles "$work\repo"
+    Assert-Equal "repo|$MaxFolderRoles|N$($MaxFolderRoles + 1)" ('{0}|{1}|{2}' -f $list.Folder, $list.Roles.Count, ($list.Skipped -join ',')) 'roles: the closest list wins, up to what fits the window'
+    [IO.File]::WriteAllText("$work\repo\.claude\roles.json", '{ "roles": [ ')
+    $list = Read-FolderRoles "$work\repo"
+    Assert-Equal '0|True' ('{0}|{1}' -f $list.Roles.Count, (Format-RolesNotice $list).Contains($list.File)) 'roles: a broken list is reported with its path'
+    # The window itself, never shown: what each row chooses.
+    [IO.File]::WriteAllText("$work\repo\.claude\roles.json", '{ "roles": [ { "name": "Ana", "role": "Backend" }, { "name": "Leo", "role": "Ventas" } ] }')
+    & {
+        Add-Type -AssemblyName System.Windows.Forms
+        Add-Type -AssemblyName System.Drawing
+        . (Join-Path $TrayRoot 'lib\theme.ps1')
+        $script:Palette = Get-ClaudePalette $false
+        $form = New-RolePicker (Read-FolderRoles "$work\repo") @()
+        $canvas = New-Object System.Drawing.Bitmap($form.ClientSize.Width, $form.ClientSize.Height)
+        $g = [System.Drawing.Graphics]::FromImage($canvas)
+        try {
+            Draw-RolePicker $g
+            $choices = foreach ($id in 'role-0', 'role-1', 'none') { & (@($form.Tag.Items | Where-Object { $_.Id -eq $id })[0].Action); $script:RolePicker.Choice }
+            Assert-Equal '0,1,-1' ($choices -join ',') 'roles window: each row chooses its role, and the last one none'
+            Assert-Equal $true (@($form.Tag.Items | Where-Object { $_.Id -eq 'none' })[0].Rect.Bottom -le $form.ClientSize.Height) 'roles window: every row fits'
+        } finally { $g.Dispose(); $canvas.Dispose(); $form.Dispose() }
+    }
+} finally { Remove-Item -LiteralPath $rolesTmp -Recurse -Force -ErrorAction SilentlyContinue }
 
 # --- Captura a Claude Code (lib\snip.ps1)
 . (Join-Path $TrayRoot 'lib\snip.ps1')

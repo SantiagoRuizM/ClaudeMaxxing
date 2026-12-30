@@ -111,12 +111,14 @@ function Get-SlotTabColor([int]$Index) { (Get-SlotColor $Index).Hex }
 # and /color as the first prompt (a local command: no model call). Claude Code takes one first prompt: a
 # $Prompt (the ClaudeMaxxing window's "Nueva skill...", say) takes the place of /color; its double quotes go.
 # $Worktree (letters, digits and '-') opens the session in its own git worktree (open-session.ps1, Get-SessionWorktree).
-function Format-ClaudeCommand([string]$Run, [string]$SessionId, [string]$PluginDir, [string]$ColorName, [string]$SettingsPath, [string]$Prompt, [string]$Worktree) {
+# $RolePrompt is the file with the folder's role (Write-RolePrompt, lib\roles.ps1), added to Claude Code's own system prompt.
+function Format-ClaudeCommand([string]$Run, [string]$SessionId, [string]$PluginDir, [string]$ColorName, [string]$SettingsPath, [string]$Prompt, [string]$Worktree, [string]$RolePrompt) {
     $command = $Run
     if ($SessionId) { $command += ' --session-id ' + $SessionId }
     if ($Worktree) { $command += ' --worktree ' + $Worktree }
     if ($PluginDir) { $command += ' --plugin-dir ' + (Format-WtPath $PluginDir) }
     if ($SettingsPath) { $command += ' --settings ' + (Format-WtPath $SettingsPath) }
+    if ($RolePrompt) { $command += ' --append-system-prompt-file ' + (Format-WtPath $RolePrompt) }
     # wt splits its command line at a bare ';'.
     if ($Prompt) { $command += ' "' + $Prompt.Replace('"', '').Replace(';', '\;') + '"' }
     elseif ($ColorName) { $command += ' "/color ' + $ColorName + '"' }
@@ -125,12 +127,14 @@ function Format-ClaudeCommand([string]$Run, [string]$SessionId, [string]$PluginD
 
 # Opens a session in $Dir through open-session.ps1 in a hidden console, as the Explorer menu does: on the next free
 # half screen, with $Prompt as its first prompt. $Run replaces the plain `claude` (a channel's session adds --channels).
-function Start-ClaudeCodeSession([string]$Dir, [string]$Prompt, [string]$Run) {
+# -NoRole: don't ask for the folder's role (from the phone, nobody may be at the PC to answer).
+function Start-ClaudeCodeSession([string]$Dir, [string]$Prompt, [string]$Run, [switch]$NoRole) {
     # A trailing backslash ("C:\") would escape the closing quote.
     if ($Dir.EndsWith('\')) { $Dir += '.' }
     $launch = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "{0}" -Dir "{1}"' -f (Join-Path $TrayRoot 'open-session.ps1'), $Dir
     if ($Prompt) { $launch += ' -Prompt "{0}"' -f $Prompt.Replace('"', '').TrimEnd('\') }
     if ($Run) { $launch += ' -Run "{0}"' -f $Run.Replace('"', '') }
+    if ($NoRole) { $launch += ' -NoRole' }
     Start-Process -FilePath (Join-Path $env:WINDIR 'System32\conhost.exe') -ArgumentList $launch -WorkingDirectory $TrayRoot
 }
 
@@ -172,10 +176,17 @@ function Test-SessionWorktrees {
     [bool]($saved -and $saved.worktrees -eq $true)
 }
 
-function Save-SessionLimitFile([bool]$On, [int]$PerScreen, [bool]$Worktrees) { Write-JsonFile $SessionLimitFile @{ enabled = $On; perScreen = $PerScreen; worktrees = $Worktrees } }
-function Set-SessionLimit([bool]$On) { Save-SessionLimitFile $On (Get-SessionsPerScreen) (Test-SessionWorktrees) }
-function Set-SessionsPerScreen([int]$PerScreen) { Save-SessionLimitFile (Test-SessionLimit) $PerScreen (Test-SessionWorktrees) }
-function Set-SessionWorktrees([bool]$On) { Save-SessionLimitFile (Test-SessionLimit) (Get-SessionsPerScreen) $On }
+# A folder with a list of roles asks for one when a session opens there (lib\roles.ps1). On unless switched off.
+function Test-SessionRoles {
+    $saved = Read-JsonFile $SessionLimitFile
+    -not ($saved -and $saved.roles -eq $false)
+}
+
+function Save-SessionLimitFile([bool]$On, [int]$PerScreen, [bool]$Worktrees, [bool]$Roles) { Write-JsonFile $SessionLimitFile @{ enabled = $On; perScreen = $PerScreen; worktrees = $Worktrees; roles = $Roles } }
+function Set-SessionLimit([bool]$On) { Save-SessionLimitFile $On (Get-SessionsPerScreen) (Test-SessionWorktrees) (Test-SessionRoles) }
+function Set-SessionsPerScreen([int]$PerScreen) { Save-SessionLimitFile (Test-SessionLimit) $PerScreen (Test-SessionWorktrees) (Test-SessionRoles) }
+function Set-SessionWorktrees([bool]$On) { Save-SessionLimitFile (Test-SessionLimit) (Get-SessionsPerScreen) $On (Test-SessionRoles) }
+function Set-SessionRoles([bool]$On) { Save-SessionLimitFile (Test-SessionLimit) (Get-SessionsPerScreen) (Test-SessionWorktrees) $On }
 
 # How much the menu sessions work, for the advice on how many fit a screen: per day, the seconds the sessions were
 # open and the seconds they were working, each added up over the sessions. The tray's eggs feed it every second

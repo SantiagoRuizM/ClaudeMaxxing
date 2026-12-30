@@ -1130,7 +1130,7 @@ function Get-MobileNewSessionItem {
     # The step is the folder's place in the list, so the phone picks any one of them.
     $keys = @($dirs.Keys)
     $script:Mobile.NewSessionDirs = $keys
-    [ordered]@{ t = 'choice'; id = (Register-MobileAction 'new-session' { param([int]$Step) $d = @($script:Mobile.NewSessionDirs)[$Step]; if ($d) { Start-ClaudeCodeSession $d; Set-HubMessage ((L 'Abriendo Claude Code en ') + (Split-Path -Leaf $d) + '...') } })
+    [ordered]@{ t = 'choice'; id = (Register-MobileAction 'new-session' { param([int]$Step) $d = @($script:Mobile.NewSessionDirs)[$Step]; if ($d) { Start-ClaudeCodeSession $d -NoRole; Set-HubMessage ((L 'Abriendo Claude Code en ') + (Split-Path -Leaf $d) + '...') } })
         label = (Tx 'Nueva sesi\u00f3n'); options = $list; current = ''; enabled = $true; absolute = $true }
 }
 
@@ -1240,6 +1240,8 @@ function Get-MobileCodeItems {
     MChoice 'code-first' (L 'Primera pantalla') (Get-HubScreenFirstOptions) ([string]$c.ScreenFirst) 'Step-HubScreenFirst'
     MChoice 'code-per' (L 'Por pantalla') $HubPerScreenOptions ([string]$per) 'Step-HubPerScreen'
     MSwitch 'code-limit' ((Tx 'Una sesi\u00f3n por hueco, hasta {0}') -f $slots) $(if ($limit) { '' } else { (Tx 'Sin l\u00edmite: desde la {0}\u00aa se superponen.') -f ($slots + 1) }) $limit ([scriptblock]::Create("Set-HubSessionLimit `$$(-not $limit)"))
+    $roles = $c.SessionRoles -ne $false
+    MSwitch 'code-roles' (L 'Elegir un rol al abrir') (Tx 'Solo al abrir desde el PC, en las carpetas con lista de roles.') $roles ([scriptblock]::Create("Set-HubSessionRoles `$$(-not $roles)"))
     MSwitch 'code-worktree' (Tx 'Un worktree por sesi\u00f3n en el mismo repo') $HubWorktreeSub ([bool]$c.SessionWorktrees) ([scriptblock]::Create("Set-HubSessionWorktrees `$$(-not $c.SessionWorktrees)"))
     $same = $c.SameRepoMessages -ne $false
     MSwitch 'code-same-repo' (L 'Mensajes solo entre sesiones del mismo repo') $HubSameRepoSub $same ([scriptblock]::Create("Set-HubSameRepoMessages `$$(-not $same)")) ([bool]$c.VoiceInstalled)

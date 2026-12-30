@@ -293,6 +293,25 @@ Right-click a folder (or the empty space inside one) and choose **Abrir con Clau
 - **Identity.** Each slot has a color, which the tab and Claude Code's prompt box get (`/color`, sent as a local command, so no model call). Before Claude Code starts, the launcher reserves a name and a voice for the session and starts Claude Code with that `--session-id` and the voice plugin. On the first real prompt the name gets a role that describes the session's work.
 - Only sessions opened from the menu, from **New session...** or from a snip take a slot.
 
+#### Roles per folder
+
+A folder can list who works in it. Opening Claude Code there, or in any folder under it, first shows a small window next to the pointer with that list; choose with the mouse or with the arrows and Enter. **No role** opens a session as usual and Esc opens nothing. Create `<folder>\.claude\roles.json` (UTF-8):
+
+```json
+{ "roles": [
+  { "name": "Mateo",  "gender": "m", "role": "Backend",  "prompt": "roles/backend.md" },
+  { "name": "Camila", "gender": "f", "role": "Frontend", "prompt": "roles/frontend.md" }
+] }
+```
+
+- `name` and `role` are the session's title. `gender` (`f` or `m`, optional) picks a voice of that gender.
+- `prompt` (optional) is a text file with the role's instructions, relative to the folder and inside it. Claude is told who it is and then gets them, added to Claude Code's own instructions and your `CLAUDE.md`; they don't replace them.
+- The nearest list wins, looking up from the folder you open. Up to 16 roles.
+- A role that already has a session shows **open**. You can open another one, which gets another name, because sessions message each other by name.
+- After `/clear` the session keeps its name, voice and role.
+- Sessions opened from the phone or by an environment don't ask, since there may be nobody at the PC: they open without a role.
+- **Claude Code > Choose a role when opening** turns the window off for every folder.
+
 ### Planning your usage
 
 The usage limit is per 5-hour window, and a window starts with the first message. Scheduling a tiny prompt (Haiku, "ok") starts the window, and resets it, earlier.

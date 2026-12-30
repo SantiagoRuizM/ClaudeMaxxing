@@ -77,6 +77,7 @@ Los atajos los escucha un proceso oculto (`hooks/hotkeys.ps1`) que se inicia con
 - **Rol:** según las palabras clave del primer prompt (`naming.roles`): codificador/a, investigador/a, editor/a, revisor/a, diseñador/a, analista, arquitecto/a; si no hay pistas, asistente. Lo que pegas en el prompt no cuenta, solo lo que escribes.
 - **Título:** se pone como título de la sesión (igual que `/rename`), salvo que ya tenga uno tuyo (`--name` o `/rename`). Se avisa una vez en pantalla: "🎙 Esta sesión es Valentina (codificadora), voz es-CO-SalomeNeural".
 - **Qué se dice:** `announceFormat`, por defecto `"Soy {name}, {role}. {text}"`. También admite `{project}` (carpeta). Para solo el mensaje: `"{text}"`.
+- **Rol de la carpeta:** si la carpeta tiene una lista de roles (`.claude\roles.json`, README del repo > Roles per folder), el nombre, el género de la voz y el rol son los del elegido, y se conservan tras `/clear`.
 - **Sesiones ya abiertas** antes de instalar: reciben nombre en su siguiente prompt; si hablan antes, reciben un nombre con rol "asistente".
 
 ## Firma musical por sesión
