@@ -295,7 +295,7 @@ Right-click a folder (or the empty space inside one) and choose **Abrir con Clau
 
 #### Roles per folder
 
-A folder can list who works in it. Opening Claude Code there, or in any folder under it, first shows a small window next to the pointer with that list; choose with the mouse or with the arrows and Enter. **No role** opens a session as usual and Esc opens nothing. Create `<folder>\.claude\roles.json` (UTF-8):
+A folder can list who works in it. Opening Claude Code there, or in any folder under it, first shows a small window next to the pointer with that list; choose with the mouse or with the arrows and Enter. **None**, the first one, opens a session as in any other folder, and Esc opens nothing. Create `<folder>\.claude\roles.json` (UTF-8):
 
 ```json
 { "roles": [

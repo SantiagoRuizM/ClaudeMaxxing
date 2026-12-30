@@ -1244,9 +1244,9 @@ try {
         $g = [System.Drawing.Graphics]::FromImage($canvas)
         try {
             Draw-RolePicker $g
-            $choices = foreach ($id in 'role-0', 'role-1', 'none') { & (@($form.Tag.Items | Where-Object { $_.Id -eq $id })[0].Action); $script:RolePicker.Choice }
-            Assert-Equal '0,1,-1' ($choices -join ',') 'roles window: each row chooses its role, and the last one none'
-            Assert-Equal $true (@($form.Tag.Items | Where-Object { $_.Id -eq 'none' })[0].Rect.Bottom -le $form.ClientSize.Height) 'roles window: every row fits'
+            $choices = foreach ($id in 'none', 'role-0', 'role-1') { & (@($form.Tag.Items | Where-Object { $_.Id -eq $id })[0].Action); $script:RolePicker.Choice }
+            Assert-Equal '-1,0,1|none' ('{0}|{1}' -f ($choices -join ','), $form.Tag.Items[0].Id) 'roles window: each row chooses its role, and the first one none'
+            Assert-Equal $true (@($form.Tag.Items | Where-Object { $_.Id -eq 'role-1' })[0].Rect.Bottom -le $form.ClientSize.Height) 'roles window: every row fits'
         } finally { $g.Dispose(); $canvas.Dispose(); $form.Dispose() }
     }
 } finally { Remove-Item -LiteralPath $rolesTmp -Recurse -Force -ErrorAction SilentlyContinue }

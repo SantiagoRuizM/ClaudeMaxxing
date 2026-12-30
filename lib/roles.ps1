@@ -94,8 +94,18 @@ function Draw-RolePicker($G) {
     Draw-Text $G (Tx '\u00d7') $F.Close $P.Muted $close.X $close.Y $close.Width $close.Height 'Center'
 
     $roles = @($picker.List.Roles)
-    $nameW = [Math]::Min([int]($w * 0.45), (($roles | ForEach-Object { Measure-TextWidth $_.Name $F.BodyStrong } | Measure-Object -Maximum).Maximum + (Px 10)))
-    $y = Px 46
+    $nameW = [Math]::Min([int]($w * 0.45), ((@('Ninguno') + @($roles.Name) | ForEach-Object { Measure-TextWidth $_ $F.BodyStrong } | Measure-Object -Maximum).Maximum + (Px 10)))
+    $roleX = (Px 18) + $nameW
+    # First, for whoever has not decided a role yet: the session opens as in any other folder.
+    $none = New-Rect (Px 8) (Px 46) ($w - (Px 16)) (Px 32)
+    if ($map.Hover -eq 'none') { Fill-Round $G $none (Px 6) $P.SurfaceHover }
+    Draw-Text $G 'Ninguno' $F.BodyStrong $P.Text (Px 18) $none.Y $nameW $none.Height
+    Draw-Text $G (Tx 'sesi\u00f3n normal, sin rol fijo') $F.Body $P.Muted $roleX $none.Y ($w - $roleX - (Px 18)) $none.Height
+    Add-Hit $map 'none' $none { Set-RoleChoice -1 }
+    $pen = New-Object System.Drawing.Pen($P.Border)
+    $G.DrawLine($pen, (Px 18), ($none.Bottom + (Px 4)), ($w - (Px 18)), ($none.Bottom + (Px 4)))
+    $pen.Dispose()
+    $y = $none.Bottom + (Px 9)
     for ($i = 0; $i -lt $roles.Count; $i++) {
         $row = New-Rect (Px 8) $y ($w - (Px 16)) (Px 32)
         if ($map.Hover -eq "role-$i") { Fill-Round $G $row (Px 6) $P.SurfaceHover }
@@ -105,19 +115,11 @@ function Draw-RolePicker($G) {
             $openW = (Measure-TextWidth 'abierto' $F.Small) + (Px 6)
             Draw-Text $G 'abierto' $F.Small $P.Faint ($w - (Px 18) - $openW) $y $openW $row.Height 'Right'
         }
-        $roleX = (Px 18) + $nameW
         Draw-Text $G $roles[$i].Role $F.Body $P.Muted $roleX $y ($w - $roleX - (Px 18) - $openW) $row.Height
         Add-Hit $map "role-$i" $row ([scriptblock]::Create("Set-RoleChoice $i"))
         $y += $row.Height
     }
-    $pen = New-Object System.Drawing.Pen($P.Border)
-    $G.DrawLine($pen, (Px 18), ($y + (Px 4)), ($w - (Px 18)), ($y + (Px 4)))
-    $pen.Dispose()
-    $none = New-Rect (Px 8) ($y + (Px 9)) ($w - (Px 16)) (Px 32)
-    if ($map.Hover -eq 'none') { Fill-Round $G $none (Px 6) $P.SurfaceHover }
-    Draw-Text $G 'Sin rol' $F.Body $P.Muted (Px 18) $none.Y ($w - (Px 36)) $none.Height
-    Add-Hit $map 'none' $none { Set-RoleChoice -1 }
-    # Last, so the keyboard reaches the roles first.
+    # Last, so the keyboard reaches the rows first.
     Add-Hit $map 'close' $close { $script:RolePicker.Form.Close() } 'Cerrar (Esc)'
 }
 
