@@ -1,0 +1,25 @@
+diff --git a/src/context.rs b/src/context.rs
+index b207410..b74531e 100644
+--- a/src/context.rs
++++ b/src/context.rs
+@@ -51,7 +51,10 @@ impl ContextGraph {
+     /// Returns `None` if none of the phrases encode into >= 2 valid tokens.
+     pub fn from_phrases(pieces: &[String], allowed_ids: &[u32], phrases: &[&str], score: f32) -> Option<Self> {
+         let score = if score > 0.0 && score.is_finite() { score } else { DEFAULT_CONTEXT_SCORE };
+-        let bpe = BpeEncoder::new(pieces, allowed_ids);
++        // ClaudeMaxxing: a language after the first also has the first one's pieces, which come first and win every tie, but
++        // its speech is decoded with its own 1024: encode with both, or a phrase never matches outside that language.
++        let own = &allowed_ids[allowed_ids.len().saturating_sub(1024)..];
++        let encoders = [BpeEncoder::new(pieces, allowed_ids), BpeEncoder::new(pieces, own)];
+         let mut seqs: Vec<Vec<u32>> = Vec::new();
+         for &raw in phrases.iter().take(MAX_PHRASES * 2) {
+             let trimmed = raw.trim();
+@@ -70,7 +73,7 @@ impl ContextGraph {
+                 variants.push(titled);
+             }
+             for v in variants {
+-                if let Some(ids) = bpe.encode_phrase(&v) {
++                for ids in encoders.iter().filter_map(|bpe| bpe.encode_phrase(&v)) {
+                     if ids.len() >= 2 && ids.len() <= 12 && !seqs.contains(&ids) {
+                         seqs.push(ids);
+                     }

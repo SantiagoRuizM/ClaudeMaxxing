@@ -375,7 +375,7 @@ namespace ClaudeWhisper
     // connection is swapped for a fresh one and the old one is closed with CloseStream, whose final text
     // completes the last utterance. Reconnects on its own.
     // Events go to the shared queue as "source<TAB>kind<TAB>text", kind = interim | final | status | error.
-    public sealed class SttStream
+    public sealed class SttStream : SpeechStream
     {
         public const string DefaultBaseUrl = "wss://api.anthropic.com";
         const string Path = "/api/ws/speech_to_text/voice_stream";
@@ -405,20 +405,15 @@ namespace ClaudeWhisper
         readonly string credentialsPath;
         readonly ConcurrentQueue<string> events;
         readonly BlockingCollection<byte[]> audio = new BlockingCollection<byte[]>(new ConcurrentQueue<byte[]>());
-        readonly object gate = new object();
         Thread thread;
         volatile bool running;
         Conn active;
         public string BaseUrl = DefaultBaseUrl;
-        public volatile bool Connected;
 
         // Voice detector: an adaptive noise floor, speech when a chunk is clearly above it.
         double floor = 0.003;
         int speechChunks, silenceChunks;
         bool inSpeech;
-        readonly Stopwatch textClock = Stopwatch.StartNew();
-        long textChangedAt;
-        long runStartedAt = -1;           // when this side started its current stretch of continuous text
         volatile bool fatal;              // the service refused the stream for good (unsupported language)
         readonly Stopwatch hardRotateTry = Stopwatch.StartNew(); // a failed hard rotation waits before the next try
 
@@ -436,7 +431,7 @@ namespace ClaudeWhisper
             events.Enqueue(source + "\t" + kind + "\t" + (text ?? "").Replace("\t", " ").Replace("\r", " ").Replace("\n", " "));
         }
 
-        public void Push(byte[] chunk)
+        public override void Push(byte[] chunk)
         {
             if (!running) return;
             audio.Add(chunk);
@@ -445,7 +440,7 @@ namespace ClaudeWhisper
             while (audio.Count > 30 && audio.TryTake(out dropped)) { }
         }
 
-        public void Start()
+        public override void Start()
         {
             if (running) return;
             running = true;
@@ -454,7 +449,7 @@ namespace ClaudeWhisper
             thread.Start();
         }
 
-        public void Stop()
+        public override void Stop()
         {
             running = false;
             if (thread != null) thread.Join(4000);
@@ -629,7 +624,7 @@ namespace ClaudeWhisper
             lock (gate)
             {
                 if (Uncommitted(c).Length == 0) return false;
-                return textClock.ElapsedMilliseconds - textChangedAt > StableMs;
+                return MsSinceText > StableMs;
             }
         }
 
@@ -639,25 +634,6 @@ namespace ClaudeWhisper
             Conn c = active;
             if (c == null) return false;
             lock (gate) { return Words(Uncommitted(c)).Length >= MaxLineWords; }
-        }
-
-        // Milliseconds since this side's transcript last changed (someone is talking right now when small).
-        public long MsSinceText
-        {
-            get { lock (gate) { return textChangedAt == 0 ? long.MaxValue : textClock.ElapsedMilliseconds - textChangedAt; } }
-        }
-
-        // How long this side has been producing text without a 2 s break (long when music with lyrics plays).
-        public long MsTalking
-        {
-            get
-            {
-                lock (gate)
-                {
-                    if (runStartedAt < 0 || textClock.ElapsedMilliseconds - textChangedAt > 2000) return 0;
-                    return textClock.ElapsedMilliseconds - runStartedAt;
-                }
-            }
         }
 
         void EndOfUtterance()
@@ -771,12 +747,7 @@ namespace ClaudeWhisper
                         bool closing;
                         lock (gate)
                         {
-                            if (data != c.Text)
-                            {
-                                long now = textClock.ElapsedMilliseconds;
-                                if (runStartedAt < 0 || now - textChangedAt > 2000) runStartedAt = now;
-                                textChangedAt = now;
-                            }
+                            if (data != c.Text) TextChanged();
                             c.Text = data;
                             tail = Uncommitted(c);
                             closing = c.Closing;
@@ -808,7 +779,7 @@ namespace ClaudeWhisper
     {
         public readonly ConcurrentQueue<string> Events = new ConcurrentQueue<string>();
         AudioCapture system, mic;
-        SttStream them, me;
+        SpeechStream them, me;
         volatile bool micGate = true;
         Thread simulator;
         volatile bool simulating;
@@ -817,6 +788,7 @@ namespace ClaudeWhisper
         public int MaxGateMs = 6000;   // mute the mic only while the other side's text is a normal turn, not music
         public int PauseMs = 800, RotateWords = 60, RotateSeconds = 90;
         public bool Trace;
+        public bool Local;             // TinyASR on this PC (asr.cs) instead of Claude's service
 
         public float SystemLevel { get { return system != null ? system.Level : 0; } }
         public float MicLevel { get { return mic != null ? mic.Level : 0; } }
@@ -824,8 +796,14 @@ namespace ClaudeWhisper
         public bool MeConnected { get { return me != null && me.Connected; } }
         public bool Running { get { return them != null; } }
 
-        SttStream NewStream(string source, string language, string keyterms, string credentialsPath)
+        SpeechStream NewStream(string source, string language, string keyterms, string credentialsPath)
         {
+            if (Local)
+            {
+                var local = new LocalStream(language, keyterms, true, delegate(string kind, string text) { Events.Enqueue(source + "\t" + kind + "\t" + (text ?? "").Replace('\t', ' ').Replace('\n', ' ')); });
+                local.Start();
+                return local;
+            }
             var s = new SttStream(source, language, keyterms, credentialsPath, Events);
             s.BaseUrl = BaseUrl;
             s.PauseMs = PauseMs;

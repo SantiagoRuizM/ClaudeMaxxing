@@ -154,19 +154,19 @@ class Api {
   }
 
   /// Through the address that answered last; when it stops answering (another network), the others are asked
-  /// all at once and the first to answer is used from then on.
+  /// all at once and the first to answer is used from then on. [repeatable]: the PC takes it once however often it gets it.
   Future<dynamic> call(String method, String path,
-      {Map<String, String>? query, Object? body, List<int>? rawBody, bool binary = false, Duration answerWithin = const Duration(seconds: 30)}) async {
+      {Map<String, String>? query, Object? body, List<int>? rawBody, bool binary = false, bool repeatable = false, Duration answerWithin = const Duration(seconds: 30)}) async {
     final last = pc.lastHost;
     final kept = _kept ??= _client(pc.pin);
     // An upload is sent once, after confirming a reachable address.
-    if (last != null && rawBody == null) {
+    if (last != null && (rawBody == null || repeatable)) {
       try {
         return await _send(pc.pin, last, pc.port, method, path,
             query: query, body: body, rawBody: rawBody, token: pc.token, binary: binary, kept: kept, answerWithin: answerWithin);
       } on ApiError catch (e) {
         // Something the PC may have done already is not asked for twice.
-        if (e.status != 0 || (e.sent && method != 'GET')) rethrow;
+        if (e.status != 0 || (e.sent && method != 'GET' && !repeatable)) rethrow;
         if (identical(_kept, kept)) disconnect(force: false);
       }
     }
@@ -204,6 +204,11 @@ class Api {
   Future<Map<String, dynamic>> dictation(String id) async => (await call('GET', '/dictate', query: {'id': id})) as Map<String, dynamic>;
   Future<void> dictateTrace(String text) => call('POST', '/dictate-trace', body: {'text': text});
   Future<void> confirmDictation(String id) => call('POST', '/dictate-confirm', body: {'id': id});
+  /// The languages the PC writes the phone's microphone in, and a piece of it: ears.dart.
+  Future<List<String>> hearing() async => ((await call('GET', '/hear') as Map)['languages'] as List).cast<String>();
+  Future<Map<String, dynamic>> hear(String id, int number, String language, List<int> pcm, {bool last = false}) async =>
+      (await call('POST', '/hear', query: {'id': id, 'n': '$number', 'lang': language, if (last) 'end': '1'},
+          rawBody: pcm, repeatable: true, answerWithin: const Duration(seconds: 6))) as Map<String, dynamic>;
   Future<void> unpair() => call('POST', '/unpair');
   Future<Map<String, dynamic>> voices(String after) async =>
       (await call('GET', '/voices', query: {'after': after})) as Map<String, dynamic>;

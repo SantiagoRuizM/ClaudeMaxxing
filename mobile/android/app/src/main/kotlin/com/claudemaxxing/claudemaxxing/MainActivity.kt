@@ -11,6 +11,8 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -22,7 +24,8 @@ private const val APK_URL = "https://github.com/SantiagoRuizM/ClaudeMaxxing/rele
 
 /** Hosts the app, and starts the call's service while on screen: Android allows the microphone only that way. */
 class MainActivity : FlutterActivity() {
-    private var pending: Pair<MethodCall, MethodChannel.Result>? = null
+    private var pending: ((Boolean) -> Unit)? = null // waits for the microphone's permission
+    private var mic: PcMic? = null
     private var listening: PcSpeaker? = null
     private var watching: ConnectivityManager.NetworkCallback? = null
     private var toOpen: String? = null
@@ -101,6 +104,23 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        // A message dictated in the app, when the PC writes it (session.dart, ears.dart).
+        val microphone = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "claudemaxxing/mic")
+        microphone.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "start" -> withMicrophone { allowed ->
+                    mic?.stop()
+                    mic = if (allowed) PcMic(Handler(Looper.getMainLooper()), { microphone.invokeMethod("audio", it) }, { microphone.invokeMethod("failed", null) }) else null
+                    result.success(allowed)
+                }
+                "stop" -> {
+                    mic?.stop()
+                    mic = null
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
         // The connection with the PC (link.dart): the phone lost its network, or has another one.
         val net = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "claudemaxxing/net")
         net.setMethodCallHandler { call, result ->
@@ -140,7 +160,7 @@ class MainActivity : FlutterActivity() {
         CallService.channel = channel
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
-                "start" -> start(call, result)
+                "start" -> withMicrophone { if (it) launchCall(call, result) else result.success(false) }
                 "stop" -> {
                     stopService(Intent(this, CallService::class.java))
                     result.success(null)
@@ -203,13 +223,13 @@ class MainActivity : FlutterActivity() {
         tapped(intent)?.let { widgets?.invokeMethod("open", it) }
     }
 
-    private fun start(call: MethodCall, result: MethodChannel.Result) {
+    private fun withMicrophone(go: (Boolean) -> Unit) {
         if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            pending?.second?.success(false)
-            pending = call to result
+            pending?.invoke(false)
+            pending = go
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MIC_REQUEST)
         } else {
-            launchCall(call, result)
+            go(true)
         }
     }
 
@@ -228,9 +248,9 @@ class MainActivity : FlutterActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != MIC_REQUEST) return
-        val (call, result) = pending ?: return
+        val go = pending ?: return
         pending = null
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) launchCall(call, result) else result.success(false)
+        go(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
     }
 
     // Back hides the app, as the home button does, instead of closing it: a call, the sessions' notification and the
@@ -247,6 +267,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         stopListening()
+        mic?.stop()
+        mic = null
         watching?.let { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) }
         watching = null
         // Without the engine nobody would hang up: never leave the microphone's service behind.

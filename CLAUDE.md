@@ -33,6 +33,11 @@ Bandeja de Windows con el uso del plan, sesiones de Claude Code desde el menú d
 - Escribir a una sesión: buzón entre sesiones de Claude Code (pipe y token que guarda `voice\hooks\on-start.ps1` en `mobile\inbox`).
 - El APK no va al repo: `release.yml` lo firma y lo publica en GitHub Releases con el tag.
 
+## Voz a texto (`lib/asr.cs`, `asr\`)
+- TinyASR (Telegram) corre dentro del proceso: bandeja (dictado del celular, `lib/mobiledictate.ps1`; grabaciones y adjuntos, `Start-AudioTranscript`) y `whisper.ps1`. `asr.cs` y `whisper.cs` se compilan juntos (`Import-WhisperNative`). Una sesión = un idioma: con otro no escribe nada, por eso `LocalStream` detecta y reabre.
+- `asr\tinyasr.dll` sale de `tools\build-tinyasr.ps1` (commit fijo + `tinyasr.patch`, que arregla los términos fuera del inglés); no se edita a mano. Los modelos se descargan en `~/.claude/usage-tray/asr`, con hash en `asr.cs`.
+- Si TinyASR falla, nunca se pasa solo al servicio de Claude: ese manda el audio fuera.
+
 ## Edición Empresa (`lib/business.ps1`, `lib/hubbusiness.ps1`)
 - `install.ps1 -Business | -Personal` → `~/.claude/usage-tray/edition.json`; la política de TI (`%ProgramData%\ClaudeMaxxing\policy.json`) manda y fuerza la edición. `business\policy.example.json` es público: sin datos reales.
 - Vista previa: `tray.ps1 -RenderHubTo x.png -HubSection business` (o `home-business`).

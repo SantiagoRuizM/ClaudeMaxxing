@@ -68,6 +68,7 @@ class Dictation {
     if (!active) return;
     _run++;
     step = DictationStep.off;
+    Call.stopListening();
     _unanswered?.cancel();
     await Call.channel.invokeMethod('stop');
     final paused = _paused;
@@ -81,6 +82,7 @@ class Dictation {
 
   void _say(String text, DictationStep next) {
     step = next;
+    Call.stopListening();
     _unanswered?.cancel();
     unawaited(Call.channel.invokeMethod('say', {'text': text, 'chime': false}));
   }
@@ -88,7 +90,7 @@ class Dictation {
   void _listen() {
     step = DictationStep.listening;
     _unanswered?.cancel();
-    unawaited(Call.channel.invokeMethod('listen'));
+    unawaited(Call.listen(_api!));
   }
 
   void _ask() {
@@ -110,6 +112,8 @@ class Dictation {
     switch (call.method) {
       case 'ready':
         if (step == DictationStep.starting) _listen();
+      case 'audio':
+        Call.hearing(call.arguments);
       case 'heard':
         if (step != DictationStep.listening) return;
         final text = '${args['text'] ?? ''}'.trim();
@@ -140,7 +144,7 @@ class Dictation {
   /// play/pause: primary; next, or another hold: talk; previous: replay.
   Future<void> _press(String button) async {
     if (step == DictationStep.listening) {
-      if (button != 'replay') await Call.channel.invokeMethod('finish');
+      if (button != 'replay') await Call.finishListening();
     } else if (step == DictationStep.confirming) {
       if (button == 'replay') {
         _ask();
@@ -157,6 +161,7 @@ class Dictation {
   Future<void> _route(String text) async {
     final run = _run;
     step = DictationStep.routing;
+    Call.stopListening();
     await _follow(run, () async => _id = await _api!.dictate(text));
   }
 

@@ -552,6 +552,7 @@ function Set-HubWhisperSetting([string]$Key, [int]$Delta = 0) {
     switch ($Key) {
         'language' { $keys = @($script:WhisperLanguages.Keys) }
         'model'    { $keys = @($script:WhisperModels.Keys) }
+        'engine'   { $keys = @($script:WhisperEngines.Keys) }
         default    { $keys = $null }
     }
     if ($keys) {
@@ -2947,7 +2948,7 @@ function Draw-HubWhisperSection($G, $Map, $Hover, [int]$X0, [int]$Inner) {
 
     # settings, in three groups; edited here only while Whisper is closed (Set-HubWhisperSetting)
     $enabled = -not $running
-    $scard = New-Rect $X0 (Px 154) $leftW (Px 356)
+    $scard = New-Rect $X0 (Px 154) $leftW (Px 388)
     Draw-HubCard $G $scard
     $rowX = $scard.X + (Px 4)
     $rowW = $scard.Width - (Px 8)
@@ -2956,6 +2957,8 @@ function Draw-HubWhisperSection($G, $Map, $Hover, [int]$X0, [int]$Inner) {
     Draw-HubGroupTitle $G 'ESCUCHAR' $gx $ry $rowW
     $ry += Px 22
     Draw-HubDropdown $G $Map $Hover 'wl' (New-Rect $rowX $ry $rowW (Px 30)) 'Idioma' $script:WhisperLanguages $settings.language "Set-HubWhisperSetting 'language'" $enabled
+    $ry += Px 32
+    Draw-HubDropdown $G $Map $Hover 'we' (New-Rect $rowX $ry $rowW (Px 30)) (Tx 'Transcripci\u00f3n') $script:WhisperEngines $settings.engine "Set-HubWhisperSetting 'engine'" $enabled
     $ry += Px 32
     Draw-HubToggleRow $G $Map $Hover 'ws-useMic' (New-Rect $rowX $ry $rowW (Px 30)) (Tx 'Transcribir tambi\u00e9n mi micr\u00f3fono') '' ([bool]$settings.useMic) { Set-HubWhisperSetting 'useMic' } $enabled
     $ry += Px 32

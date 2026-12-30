@@ -84,9 +84,12 @@ function Format-SnipPrompt([string]$Text, [string]$ImagePath, [string]$TextPath)
 }
 
 # Claude reads images, not video: the recording goes with a few of its frames.
-function Format-SnipVideoPrompt([string]$Text, [string]$VideoPath, [string[]]$Frames) {
+# $Transcript: Start-AudioTranscript's, with sound recorded. It may still be writing when the prompt is sent.
+function Format-SnipVideoPrompt([string]$Text, [string]$VideoPath, [string[]]$Frames, $Transcript) {
     $line = (($Text -replace '\s+', ' ').Trim()).Replace('"', "'")
     $tail = if ($Frames) { '; fotogramas: ' + ($Frames -join ', ') } else { '' }
+    if ($Transcript -and $Transcript.Text) { $tail += "; lo que se oye: $($Transcript.TextFile)" }
+    elseif ($Transcript -and -not $Transcript.Done) { $tail += "; lo que se oye: $($Transcript.TextFile) (se termina de escribir en unos segundos; si nadie habla, no aparece)" }
     "$line [Video de la pantalla: $VideoPath$tail]"
 }
 
@@ -644,7 +647,7 @@ function Submit-SnipBox {
     $dir = $s.Folders[$s.Index].Dir
     try {
         if ($s.Video) {
-            $line = Format-SnipVideoPrompt $prompt $s.Video.Path @($s.Video.Frames)
+            $line = Format-SnipVideoPrompt $prompt $s.Video.Path @($s.Video.Frames) $s.Video.Transcript
         } else {
             Update-SnipResult $box
             $file = Save-SnipImage $s.Image

@@ -1,7 +1,8 @@
 # Maxx Whisper: live call copilot. The PC's audio (the other side of the call) and the microphone are
-# transcribed with Claude Code's own speech-to-text service, and Claude answers through a long-lived
-# `claude -p` on the user's Claude subscription. This file holds the pure helpers (settings, prompts,
-# question detection, transcript and stream-json handling) and loading the native side (lib\whisper.cs).
+# transcribed on this PC with TinyASR (lib\asr.cs) or with Claude Code's own speech-to-text service, and Claude
+# answers through a long-lived `claude -p` on the user's Claude subscription. This file holds the pure helpers
+# (settings, prompts, question detection, transcript and stream-json handling) and loading the native side
+# (lib\whisper.cs and lib\asr.cs), which the tray also uses for the phone's dictation.
 # Needs common.ps1. Keep this file ASCII: non-ASCII text is written as \uXXXX and decoded with Tx.
 
 $WhisperHome      = Join-Path $TrayHome 'whisper'
@@ -14,11 +15,13 @@ $WhisperPidFile      = Join-Path $WhisperHome 'whisper.pid'
 $script:WhisperLanguages = [ordered]@{
     es = (Tx 'Espa\u00f1ol'); en = 'English'; pt = (Tx 'Portugu\u00eas'); fr = (Tx 'Fran\u00e7ais'); de = 'Deutsch'; it = 'Italiano'
 }
+$script:WhisperEngines = [ordered]@{ local = (Tx 'En este PC (TinyASR)'); claude = (Tx 'Servicio de Claude') }
 $script:WhisperModels = [ordered]@{ sonnet = 'Sonnet'; haiku = (Tx 'Haiku (m\u00e1s r\u00e1pido)'); opus = 'Opus' }
 
 function Get-WhisperDefaults {
     [ordered]@{
         language     = 'es'
+        engine       = 'local'
         model        = 'sonnet'
         autoAnswer   = $true
         translate    = $true
@@ -33,15 +36,21 @@ function Get-WhisperDefaults {
         hotkeyToggle = 'Ctrl+Alt+Shift+W'
         topMost      = $true
         meetingNotice = $true
-        consent      = $false   # the notice before the first listen was accepted (Confirm-WhisperConsent)
+        consent      = $false   # the notice before the first listen with Claude's service was accepted
+        consentLocal = $false   # the one for TinyASR, which asks for less: the other one covers it
         keepDays     = 30       # call logs older than this are deleted (0 = keep them all)
         bounds       = $null
         version      = 0
     }
 }
 
-# What the user accepts once before Whisper listens: the transcription is Claude Code's dictation service (not a
-# public API), the call's audio leaves the PC, and the other side may have to agree to it.
+# What the user accepts once before Whisper listens, for each engine. TinyASR: the audio stays here, but what is said goes
+# to Claude as text. The service: it is Claude Code's dictation (not a public API) and the call's audio leaves the PC.
+# With both, the other side may have to agree to it.
+$script:WhisperLocalConsentText = (Tx 'Maxx Whisper transcribe la llamada en este PC con TinyASR: el audio no sale de aqu\u00ed. ') +
+    (Tx 'El texto de lo que se dice, tambi\u00e9n lo de la otra persona, s\u00ed se env\u00eda a Claude con tu cuenta, para traducirlo y responder.') + "`n`n" +
+    (Tx 'En muchos pa\u00edses debes avisar a la otra parte y tener su consentimiento antes de transcribir una conversaci\u00f3n.') + "`n`n" +
+    (Tx '\u00bfEmpezar a escuchar?')
 $script:WhisperConsentText = (Tx 'Maxx Whisper transcribe con el servicio de dictado de Claude Code, que no es una API p\u00fablica: ') +
     (L 'puede dejar de funcionar sin aviso y se usa con tu cuenta de Claude.') + "`n`n" +
     (Tx 'El audio de la llamada, tambi\u00e9n el de la otra persona, se env\u00eda a Anthropic para transcribirlo. ') +
@@ -73,6 +82,7 @@ function Get-WhisperSettings($Saved) {
     }
     if (-not $script:WhisperLanguages.Contains($settings.language)) { $settings.language = 'es' }
     if (-not $script:WhisperModels.Contains($settings.model)) { $settings.model = 'sonnet' }
+    if (-not $script:WhisperEngines.Contains($settings.engine)) { $settings.engine = 'local' }
     if ([int]$settings.version -lt 2) { $settings.autoAnswer = $true; $settings.translate = $true }
     $settings.version = $script:WhisperSettingsVersion
     $settings
@@ -487,8 +497,10 @@ function Get-ClaudeLoginExpiry([string]$CredentialsPath) {
 
 function Import-WhisperNative {
     if ('ClaudeWhisper.Engine' -as [type]) { return }
-    $source = Join-Path $TrayRoot 'lib\whisper.cs'
-    $text = [IO.File]::ReadAllText($source)
+    # One DLL: the usings of both files have to come first.
+    $text = @('whisper.cs', 'asr.cs' | ForEach-Object { [IO.File]::ReadAllText((Join-Path $TrayRoot "lib\$_")) })
+    $usings = @([regex]::Matches(($text -join "`n"), '(?m)^using [\w.]+;') | ForEach-Object { $_.Value } | Select-Object -Unique)
+    $text = ($usings -join "`n") + "`n" + (($text -join "`n") -replace '(?m)^using [\w.]+;', '')
     $sha = [System.Security.Cryptography.SHA256]::Create()
     $hash = -join ($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($text))[0..5] | ForEach-Object { $_.ToString('x2') })
     $dll = Join-Path $BinDir "ClaudeWhisper-$hash.dll"
@@ -502,6 +514,29 @@ function Import-WhisperNative {
             ForEach-Object { Remove-Item -LiteralPath $_.FullName -ErrorAction SilentlyContinue }
     }
     Add-Type -Path $dll
+}
+
+# Gets TinyASR ready to listen: true, or false while its models are not on this PC (Start-AsrDownload brings them, 70 MB).
+# Throws on a PC that can't run it (its DLL is x64 only).
+function Initialize-Asr {
+    Import-WhisperNative
+    $dir = Get-AsrModelDir
+    [ClaudeWhisper.SpeechModels]::Setup((Join-Path $TrayRoot 'asr\tinyasr.dll'), $dir)
+    [ClaudeWhisper.SpeechModels]::Ready($dir)
+}
+
+# A folder per version of the models, so an update never reads another version's.
+function Get-AsrModelDir { Join-Path $TrayHome ('asr\' + [ClaudeWhisper.SpeechModels]::Revision.Substring(0, 8)) }
+
+function Start-AsrDownload { [ClaudeWhisper.SpeechModels]::Download((Get-AsrModelDir)) }
+
+# What a recording or an audio file says, written next to it in <file>.txt in the background: Claude reads text, not
+# sound. $null when TinyASR can't run here or is still downloading, which this starts.
+function Start-AudioTranscript([string]$Path) {
+    try {
+        if (-not (Initialize-Asr)) { Start-AsrDownload; return $null }
+        New-Object ClaudeWhisper.AudioTranscript($Path, "$Path.txt", [string]$script:UiLanguage, '')
+    } catch { Write-WhisperLog "transcript: $($_.Exception.Message)"; $null }
 }
 
 function Write-WhisperLog([string]$Text) {

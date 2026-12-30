@@ -1257,6 +1257,12 @@ Assert-Equal "arregla 'esto' ya [Captura de pantalla: C:\s\snip-1.png]" (Format-
 Assert-Equal "lee [Captura de pantalla: C:\s\a.png; texto extraido: C:\s\a.txt]" (Format-SnipPrompt 'lee' 'C:\s\a.png' 'C:\s\a.txt') 'snip prompt: the extracted text goes as a file next to the image'
 Assert-Equal "mira [Video de la pantalla: C:\v.mp4; fotogramas: C:\v-1.png, C:\v-2.png]" (Format-SnipVideoPrompt 'mira' 'C:\v.mp4' @('C:\v-1.png', 'C:\v-2.png')) 'snip prompt: a video goes with its frames (Claude reads images, not video)'
 Assert-Equal "mira [Video de la pantalla: C:\v.mp4]" (Format-SnipVideoPrompt 'mira' 'C:\v.mp4' @()) 'snip prompt: a video without frames'
+$heardVideo = [pscustomobject]@{ TextFile = 'C:\v.mp4.txt'; Text = 'hola'; Done = $true }
+Assert-Equal 'mira [Video de la pantalla: C:\v.mp4; lo que se oye: C:\v.mp4.txt]' (Format-SnipVideoPrompt 'mira' 'C:\v.mp4' @() $heardVideo) 'snip prompt: a video with voice goes with its transcript'
+$heardVideo.Text = ''
+Assert-Equal 'mira [Video de la pantalla: C:\v.mp4]' (Format-SnipVideoPrompt 'mira' 'C:\v.mp4' @() $heardVideo) 'snip prompt: a video where nobody speaks has no transcript'
+$heardVideo.Done = $false
+Assert-Equal $true ((Format-SnipVideoPrompt 'mira' 'C:\v.mp4' @() $heardVideo) -like '*C:\v.mp4.txt (se termina de escribir*') 'snip prompt: a transcript still being written says so'
 $snipNow = Get-Date -Year 2026 -Month 11 -Day 19 -Hour 10 -Minute 0 -Second 0
 Assert-Equal $true (Test-SnipSource 'SnippingTool' $null $snipNow) 'snip: the snipping tool owns the clipboard'
 Assert-Equal $true (Test-SnipSource '' $snipNow.AddSeconds(-3) $snipNow) 'snip: no owner, but a screenshot was just saved'
@@ -1863,14 +1869,39 @@ foreach ($flag in '--input-format stream-json', '--tools ""', '--safe-mode', '--
 Assert-Equal $true ((Get-ClaudeRemovedEnv) -contains 'ANTHROPIC_API_KEY') 'claude env: API key removed (subscription only)'
 Assert-Equal 'Teams,Zoom' ((Get-MeetingApps @('chrome', 'ms-teams', 'Zoom', 'CptHost')) -join ',') 'meeting apps from mic users'
 
-$csTemp = Join-Path $env:TEMP ('whisper-test-{0}.dll' -f [guid]::NewGuid().ToString('N'))
+Assert-Equal 'local|local|claude' ((Get-WhisperSettings $null).engine, (Get-WhisperSettings ([pscustomobject]@{ engine = 'other' })).engine, (Get-WhisperSettings ([pscustomobject]@{ engine = 'claude' })).engine -join '|') 'whisper: this PC transcribes unless Claude''s service is chosen'
+Assert-Equal $true ($script:WhisperLocalConsentText -match (Tx 'el audio no sale') -and $script:WhisperConsentText -match 'Anthropic') 'whisper: each engine asks for what it does'
+
+# whisper.cs and asr.cs (TinyASR), compiled as the app does, in a folder of its own.
+$asrRoot = Join-Path $env:TEMP ('asr-test-' + [guid]::NewGuid().ToString('N'))
+$asrReal = @{ Bin = $BinDir; Home = $TrayHome }
+$BinDir = Join-Path $asrRoot 'bin'
+$TrayHome = Join-Path $asrRoot 'home'
 try {
-    Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $TrayRoot 'lib\whisper.cs'))) -ReferencedAssemblies System.Web.Extensions, System.Windows.Forms -OutputAssembly $csTemp -OutputType Library
-    Add-Type -Path $csTemp
+    Import-WhisperNative
     Assert-Equal 'Kubernetes,C#,Caf' ([ClaudeWhisper.SttStream]::CleanKeyterms((Tx 'Kubernetes, C#,kubernetes,  ,Caf\u00e9'))) 'whisper.cs: compiles; keyterms cleaned like Claude Code'
     Assert-Equal $null ([ClaudeWhisper.SttStream]::ReadToken((Join-Path $env:TEMP 'no-such-credentials.json'))) 'whisper.cs: no credentials, no token'
+    # The models: from a folder here instead of the internet, with files that are not the ones expected.
+    $asrModels = [ClaudeWhisper.SpeechModels]
+    $asrUrl = $asrModels::BaseUrl
+    $asrFrom = Join-Path $asrRoot 'from'
+    New-Item -ItemType Directory -Force -Path $asrFrom | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $asrFrom 'en-es-it-pt.tzf.gz'), [byte[]](1..99))
+    $asrModels::BaseUrl = ([uri]($asrFrom + '\')).AbsoluteUri
+    Assert-Equal $false (Initialize-Asr) 'TinyASR: its DLL loads, and without models it is not ready'
+    Start-AsrDownload
+    $asrWait = (Get-Date).AddSeconds(20)
+    while ($asrModels::Downloading -and (Get-Date) -lt $asrWait) { Start-Sleep -Milliseconds 20 }
+    Assert-Equal 'en-es-it-pt.tzf: wrong hash 0' "$($asrModels::DownloadError) $(@(Get-ChildItem -LiteralPath (Get-AsrModelDir)).Count)" 'TinyASR: a model with another hash is refused, and nothing of it stays'
+    Assert-Equal $null (Start-AudioTranscript 'C:\none.mp4') 'TinyASR: no transcript while its models are missing'
+    while ($asrModels::Downloading -and (Get-Date) -lt $asrWait) { Start-Sleep -Milliseconds 20 }
+    $asrModels::BaseUrl = $asrUrl
 } catch {
-    Assert-Equal '' $_.Exception.Message 'whisper.cs compiles'
+    Assert-Equal '' $_.Exception.Message 'whisper.cs and asr.cs compile'
+} finally {
+    $BinDir = $asrReal.Bin
+    $TrayHome = $asrReal.Home
+    Remove-Item -LiteralPath $asrRoot -Recurse -Force -ErrorAction SilentlyContinue  # the loaded DLL stays until Windows cleans TEMP
 }
 
 # --- Agenda automatica (lib\autoplan.ps1)
@@ -2572,6 +2603,7 @@ try {
     Assert-Equal 80 ((Get-MobileSafeName (('a' * 100) + '.pdf')).Length) 'mobile: a long name is cut to 80, keeping its extension'
     Assert-Equal "mira esto`n[phone attachment] C:\u\f.png" (Format-MobileUploadText ' mira esto ' 'C:\u\f.png') 'mobile: the upload message is the caption and the attachment'
     Assert-Equal '[phone attachment] C:\u\f.png' (Format-MobileUploadText '' 'C:\u\f.png') 'mobile: an upload without caption'
+    Assert-Equal $true ((Format-MobileUploadText '' 'C:\u\n.m4a' 'C:\u\n.m4a.txt') -like "*C:\u\n.m4a`n``[phone attachment transcript``] C:\u\n.m4a.txt (*") 'mobile: an audio goes with the file of its transcript'
     $MobileInboxDir = Join-Path $mobileRoot 'inbox'
     $sid = [guid]::NewGuid().ToString()
     Assert-Equal 409 (Save-MobileUpload $sid 'a.png' '' ([byte[]](1, 2, 3))).Status 'mobile: an upload to a session without inbox is refused'

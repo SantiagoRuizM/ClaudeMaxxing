@@ -153,7 +153,13 @@ String? pickDictationLocale(List<String> available, String phoneTag, String? fal
   return phoneTag.isNotEmpty && phoneTag != 'und' ? phoneTag : fallback;
 }
 
+/// Whether who dictates through the PC is done: a pause after their words, not a word in a while, or too long. The PC
+/// measures the pause since the text last changed, and a word takes it up to a second.
+bool doneTalking({required bool words, required int quietMs, required int heardMs}) => heardMs >= 180000 || quietMs >= (words ? 2200 : 8000);
+
 const attachmentMark = '[phone attachment]';
+/// Where the PC writes what an audio says, for Claude (lib\mobile.ps1 Format-MobileUploadText).
+const _transcriptMark = '[phone attachment transcript]';
 final _attachmentLine = RegExp(r'^\[phone attachment\]\s+(.+)$');
 final _attachmentTimestamp = RegExp(r'^\d{8}-\d{6}-');
 
@@ -162,6 +168,7 @@ final _attachmentTimestamp = RegExp(r'^\d{8}-\d{6}-');
   final textLines = <String>[];
   final attachments = <String>[];
   for (final line in text.split(RegExp(r'\r?\n'))) {
+    if (line.startsWith(_transcriptMark)) continue;
     final path = _attachmentLine.firstMatch(line)?.group(1)?.trim();
     final name = path?.split(RegExp(r'[/\\]')).last.replaceFirst(_attachmentTimestamp, '');
     if (name == null || name.isEmpty) {

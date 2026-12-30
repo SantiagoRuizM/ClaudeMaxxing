@@ -42,7 +42,8 @@ import kotlin.math.sin
 
 /**
  * The ears, mouth and buttons of a call with a session; what to say and send is decided in lib/call.dart.
- * - Listening: the headset's microphone (Bluetooth SCO) and Android's recognizer.
+ * - Listening: the headset's microphone (Bluetooth SCO), and the PC writes what it hears (PcMic, lib/ears.dart) or, when
+ *   it can't, Android's recognizer.
  * - The rest of the time: media audio, the only mode in which a headset sends play/pause and next to an app.
  *   In call audio it only sends answer and hang up.
  */
@@ -57,6 +58,8 @@ class CallService : Service() {
     private var silence: AudioTrack? = null
     private var thinking: AudioTrack? = null // while the PC decides where a dictation goes
     private var recognizer: SpeechRecognizer? = null
+    private var throughPc = false
+    private var mic: PcMic? = null
     private var locale = "es-US"
     private var labels: Bundle = Bundle.EMPTY
     private var status = ""
@@ -210,7 +213,12 @@ class CallService : Service() {
     fun handle(call: MethodCall) {
         when (call.method) {
             "say" -> say(call.argument<String>("text").orEmpty(), call.argument<Boolean>("chime") == true)
-            "listen" -> listen()
+            "listen" -> listen(call.argument<Boolean>("pc") == true)
+            // What the PC wrote of it.
+            "listened" -> if (listening && throughPc) {
+                heard = call.argument<String>("text").orEmpty()
+                endListening(call.argument<Boolean>("ok") == true)
+            }
             "finish" -> finishListening()
             "hush" -> hush()
             "status" -> {
@@ -352,10 +360,11 @@ class CallService : Service() {
 
     // ---------------------------------------------------------------- listening
 
-    private fun listen() {
+    private fun listen(pc: Boolean) {
         hush()
         if (interrupted) return
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+        throughPc = pc
+        if (!pc && !SpeechRecognizer.isRecognitionAvailable(this)) {
             emit("heard", mapOf("ok" to false, "text" to "", "headset" to false))
             return
         }
@@ -369,11 +378,11 @@ class CallService : Service() {
         cued = false
         loudest = 0f
         headsetMic = useHeadsetMic()
-        trace(if (headsetMic) "headset microphone" else "phone microphone")
+        trace((if (headsetMic) "headset microphone" else "phone microphone") + (if (pc) ", the PC writes" else ""))
         // The route to a headset only holds while this app plays voice-call audio.
         if (headsetMic) playSilence(AudioAttributes.USAGE_VOICE_COMMUNICATION)
         val mine = ++round
-        val start = { if (listening && mine == round) recognize() }
+        val start = { if (listening && mine == round) { if (pc) sendToPc() else recognize() } }
         if (!headsetMic) return start()
         // The headset takes a moment to change to its microphone, not always the same: what was said before is lost.
         onSco = {
@@ -387,6 +396,22 @@ class CallService : Service() {
                 start()
             }
         }, 3000)
+    }
+
+    // lib/ears.dart decides when it is over, and answers "listened".
+    private fun sendToPc() {
+        mic = PcMic(main, {
+            if (!cued) {
+                cued = true
+                trace("ready")
+                cue()
+            }
+            loudest = maxOf(loudest, PcMic.loudness(it))
+            channel?.invokeMethod("audio", it)
+        }, {
+            trace("no microphone")
+            if (listening) endListening(false)
+        })
     }
 
     // Android's recognizer ends at each pause, so rounds are joined until one brings no words.
@@ -492,7 +517,7 @@ class CallService : Service() {
     }
 
     private fun finishListening() {
-        if (!listening || finishing) return
+        if (!listening || finishing || throughPc) return
         finishing = true
         recognizer?.stopListening()
         // Not every recognizer answers a stop.
@@ -520,6 +545,8 @@ class CallService : Service() {
         round++
         recognizer?.destroy()
         recognizer = null
+        mic?.stop()
+        mic = null
         if (callVolume >= 0) audio.setStreamVolume(AudioManager.STREAM_VOICE_CALL, callVolume, 0)
         callVolume = -1
         if (headsetMic) {

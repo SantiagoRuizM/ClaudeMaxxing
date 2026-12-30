@@ -263,10 +263,13 @@ function Show-WhisperContextDialog($Settings, $Palette, $Owner) {
     }
     $languageCombo = New-Combo $script:WhisperLanguages $Settings.language
     $modelCombo = New-Combo $script:WhisperModels $Settings.model
+    $engineCombo = New-Combo $script:WhisperEngines $Settings.engine
     $options.Controls.Add((New-Inline 'Idioma'))
     $options.Controls.Add($languageCombo)
     $options.Controls.Add((New-Inline '   Modelo'))
     $options.Controls.Add($modelCombo)
+    $options.Controls.Add((New-Inline (Tx '   Transcripci\u00f3n')))
+    $options.Controls.Add($engineCombo)
     Add-Row $options
 
     $checks = New-Object System.Windows.Forms.FlowLayoutPanel
@@ -303,6 +306,7 @@ function Show-WhisperContextDialog($Settings, $Palette, $Owner) {
     $updated.keyterms = $termsBox.Text.Trim()
     $updated.language = @($script:WhisperLanguages.Keys)[$languageCombo.SelectedIndex]
     $updated.model = @($script:WhisperModels.Keys)[$modelCombo.SelectedIndex]
+    $updated.engine = @($script:WhisperEngines.Keys)[$engineCombo.SelectedIndex]
     $updated.autoAnswer = $autoCheck.Checked
     $updated.useMic = $micCheck.Checked
     $updated.gateMic = $gateCheck.Checked

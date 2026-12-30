@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'api.dart';
+import 'ears.dart';
 import 'eggs.dart';
 import 'logic.dart';
 import 'notify.dart';
@@ -42,6 +43,38 @@ class Call extends ChangeNotifier {
   Call._();
   static final instance = Call._();
   static const channel = MethodChannel('claudemaxxing/call');
+  static Ears? _ears;
+  static int _listening = 0;
+
+  /// CallService listens, for a call or for the headphones' dictation (dictate.dart): through the PC or, when it can't,
+  /// with Android's recognizer. "heard" comes next either way.
+  static Future<void> listen(Api api) async {
+    stopListening();
+    final mine = _listening;
+    final language = await Ears.language(api);
+    if (mine != _listening) return;
+    if (language != null) {
+      final ears = _ears = Ears(api, language);
+      unawaited(ears.result.then((heard) async {
+        if (mine == _listening) await channel.invokeMethod('listened', {'ok': heard.ok, 'text': heard.text});
+      }));
+    }
+    await channel.invokeMethod('listen', {'pc': language != null});
+  }
+
+  /// A piece of the microphone, for the PC.
+  static void hearing(Object? pcm) {
+    if (pcm is Uint8List) _ears?.add(pcm);
+  }
+
+  static Future<void> finishListening() async => _ears == null ? await channel.invokeMethod('finish') : _ears!.finish();
+
+  static void stopListening() {
+    _listening++;
+    _ears?.cancel();
+    _ears = null;
+  }
+
   static const _pollEvery = Duration(seconds: 2);
   static const _remindAfter = Duration(minutes: 5);
 
@@ -127,6 +160,7 @@ class Call extends ChangeNotifier {
 
   void _end() {
     _generation++;
+    stopListening();
     _timer?.cancel();
     _timer = null;
     phase = CallPhase.off;
@@ -134,6 +168,7 @@ class Call extends ChangeNotifier {
   }
 
   void _set(CallPhase next) {
+    if (next != CallPhase.listening) stopListening();
     phase = next;
     _changed();
   }
@@ -164,6 +199,8 @@ class Call extends ChangeNotifier {
         _afterSaying(args['ok'] == true);
       case 'heard':
         await _afterListening(args['ok'] == true, '${args['text'] ?? ''}', args['headset'] == true);
+      case 'audio':
+        hearing(call.arguments);
       case 'button':
         await press('${args['name']}');
       case 'interrupted':
@@ -220,7 +257,7 @@ class Call extends ChangeNotifier {
 
   void _listen() {
     _set(CallPhase.listening);
-    unawaited(channel.invokeMethod('listen'));
+    unawaited(listen(_api!));
   }
 
   Future<void> _afterListening(bool ok, String text, bool fromHeadset) async {
@@ -240,7 +277,7 @@ class Call extends ChangeNotifier {
   Future<void> press(String button) async {
     if (!active || phase == CallPhase.starting || phase == CallPhase.paused || phase == CallPhase.sending) return;
     if (phase == CallPhase.listening) {
-      if (button != 'replay') await channel.invokeMethod('finish');
+      if (button != 'replay') await finishListening();
     } else if (button == 'talk') {
       _listen();
     } else if (button == 'replay') {

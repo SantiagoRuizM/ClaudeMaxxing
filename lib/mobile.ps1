@@ -354,6 +354,8 @@ function Invoke-MobileRequest($Request) {
         'GET /voice'    { return Get-MobileVoiceAnswer ([string]$query['id']) }
         'GET /file'     { return Get-MobileFileAnswer ([string]$query['id']) }
         'GET /listen'   { return Get-MobileListenAnswer ([string]$query['codec']) }
+        'GET /hear'     { return Get-MobileHearingAnswer }
+        'POST /hear'    { return Add-MobileHeard $query $Request.BodyBytes }
         'POST /music'   { return Set-MobileMusic ([bool]$body.on) }
         'POST /dictate' { return Start-MobileDictation ([string]$body.text) }
         'GET /dictate'  { return Get-MobileDictationAnswer ([string]$query['id']) }
@@ -423,8 +425,10 @@ function Get-MobileSafeName([string]$Name) {
 }
 
 # The message for an upload: the caption, then one line the app shows as the attachment.
-function Format-MobileUploadText([string]$Caption, [string]$Path) {
+# $Transcript: the file where TinyASR is writing what an audio says; the app leaves that line out of the conversation.
+function Format-MobileUploadText([string]$Caption, [string]$Path, [string]$Transcript) {
     $line = "$MobileAttachMark $Path"
+    if ($Transcript) { $line += "`n$MobileTranscriptMark $Transcript (what it says, by speech recognition; it takes a few seconds to appear, and never does when nobody speaks)" }
     if ($Caption.Trim()) { $Caption.Trim() + "`n" + $line } else { $line }
 }
 
@@ -439,7 +443,9 @@ function Save-MobileUpload([string]$SessionId, [string]$Name, [string]$Caption, 
     $path = Join-Path $dir ((Get-Date).ToString('yyyyMMdd-HHmmss') + '-' + (Get-MobileSafeName $Name))
     [IO.File]::WriteAllBytes($path, $Bytes)
     Write-MobileLog "upload $($Bytes.Length) bytes for ${SessionId}: $path"
-    Send-MobilePrompt $SessionId (Format-MobileUploadText $Caption $path)
+    # shortcut: no .ogg nor .opus (WhatsApp's voice notes), which Windows can't open on its own; decode them here if they are missed.
+    $transcript = if ($path -match '\.(m4a|mp3|wav|aac|amr|3gp|flac|wma|mp4|mov|webm)$') { Start-AudioTranscript $path }
+    Send-MobilePrompt $SessionId (Format-MobileUploadText $Caption $path $(if ($transcript) { $transcript.TextFile }))
 }
 
 function Invoke-MobilePair($Body, [string]$Remote) {
@@ -840,6 +846,7 @@ function Limit-MobileText([string]$Text, [int]$Max = 6000) {
 # tool results and thinking are left out.
 $MobilePromptMark = "(ClaudeMaxxing app, from the user's phone)"
 $MobileAttachMark = '[phone attachment]'
+$MobileTranscriptMark = '[phone attachment transcript]'
 
 # What a session received from another one, without Claude Code's wrapper around it: the user's when it carries the
 # phone's mark, else a line saying another session wrote.
@@ -1338,6 +1345,7 @@ function Get-MobileWhisperItems {
     if ($settings) {
         $enabled = -not $c.WhisperRunning
         MChoice 'wl' (L 'Idioma') $script:WhisperLanguages ([string]$settings.language) "Set-HubWhisperSetting 'language'" $enabled
+        MChoice 'we' (Tx 'Transcripci\u00f3n') $script:WhisperEngines ([string]$settings.engine) "Set-HubWhisperSetting 'engine'" $enabled
         MSwitch 'ws-useMic' (Tx 'Transcribir tambi\u00e9n mi micr\u00f3fono') '' ([bool]$settings.useMic) { Set-HubWhisperSetting 'useMic' } $enabled
         MSwitch 'ws-gateMic' (L 'Uso altavoces, sin auriculares') (Tx 'Evita que tu micr\u00f3fono transcriba el eco') ([bool]$settings.gateMic) { Set-HubWhisperSetting 'gateMic' } $enabled
         MSwitch 'ws-autoAnswer' (L 'Responder sola a las preguntas') (L 'Apagado, responde solo cuando lo pides') ([bool]$settings.autoAnswer) { Set-HubWhisperSetting 'autoAnswer' } $enabled

@@ -4,6 +4,10 @@ ClaudeMaxxing follows [Semantic Versioning](https://semver.org): a new **major**
 
 ## Unreleased
 
+- **Speech is transcribed on your PC**, with Telegram's TinyASR (free, no account; a 70 MB download the first time). The audio no longer leaves it:
+  - **Maxx Whisper** uses it from now on, and follows the call when it changes language (Spanish, English, Portuguese, Italian, French and German). Claude's service, which writes technical words better, is one choice away: Transcription, in Context or in the panel.
+  - **Phone app**: what you dictate (a message, a call, the headphones) is written by the PC while you talk. Android's recognizer does it when the PC can't. Needs the new app.
+  - **Screen recordings with sound**, and audio or video you attach from the phone, reach Claude with a transcript: until now it never heard them.
 - **Roles per folder**: a folder can have a list of who works there (`.claude\roles.json`: name, voice gender, role and an instructions file). Opening Claude Code in it, or in a folder under it, shows a small window to choose one, and the session starts with that name, a voice of that gender and those instructions, also after `/clear`. Claude Code > Choose a role when opening turns it off.
 - **Sessions of different repos can message each other, if you want**: a new switch in Claude Code (and on the phone), Messages only between sessions of the same repo. It stays on, as until now; switch it off and any session can write to any other.
 

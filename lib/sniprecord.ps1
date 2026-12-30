@@ -205,7 +205,8 @@ function Stop-SnipRecording([switch]$Discard) {
         return
     }
     $thumb = if ($frames.Count) { Read-SnipBitmap $frames[-1] } else { $null }
-    $video = @{ Path = $rec.Recorder.OutputPath; Frames = $frames; Duration = $rec.Recorder.Elapsed }
+    $video = @{ Path = $rec.Recorder.OutputPath; Frames = $frames; Duration = $rec.Recorder.Elapsed; Transcript = $null }
+    if ($rec.Recorder.Microphone -or $rec.Recorder.SystemAudio) { $video.Transcript = Start-AudioTranscript $video.Path }
     [void](Save-SnipToLibrary -VideoPath $video.Path)
     Write-SnipLog ('recorded {0} ({1}, {2} frames)' -f $video.Path, (Format-SnipDuration $video.Duration), $frames.Count)
     Show-SnipBox $thumb -Video $video

@@ -29,7 +29,8 @@ $script:RuntimeFiles = @(
 # claudeJudge\.claude: the court skill that lib\judge-worker.ps1 copies next to each trial. harness\: Ambientes
 # (env.js, the Chrome extension loaded unpacked from the install folder and its native messaging host).
 # symbols\: each session symbol's images and font (lib\symbols.ps1).
-$script:RuntimeDirs = @('lib', 'symbols', 'voice\hooks', 'voice\plugin', 'voice\templates', 'claudeJudge\.claude', 'harness\host', 'harness\extension', 'theme',
+# asr\: TinyASR, the speech to text on this PC (lib\asr.cs), and its license.
+$script:RuntimeDirs = @('lib', 'asr', 'symbols', 'voice\hooks', 'voice\plugin', 'voice\templates', 'claudeJudge\.claude', 'harness\host', 'harness\extension', 'theme',
     # The catalog of Skills y MCP (lib\catalog.ps1): third-party skills copied as text, and the MCP servers it can add.
     'catalog')
 # Generated or user-owned, never deleted by an update: /voz of the plugin, the user's voice settings,

@@ -15,6 +15,7 @@ import 'call.dart';
 import 'call_page.dart';
 import 'chat.dart';
 import 'chat_style.dart';
+import 'ears.dart';
 import 'eggs.dart';
 import 'files.dart';
 import 'items.dart';
@@ -379,6 +380,8 @@ class _SessionPageState extends State<SessionPage> with AutomaticKeepAliveClient
   bool _startingDictation = false;
   late final AnimationController _micPulse;
   static final _speech = SpeechToText();
+  static const _mic = MethodChannel('claudemaxxing/mic');
+  static Ears? _ears; // the PC writes this dictation, not Android's recognizer
   static _SessionPageState? _dictating;
   static const _maxAttachmentBytes = 25 * 1024 * 1024;
   Timer? _timer;
@@ -569,11 +572,45 @@ class _SessionPageState extends State<SessionPage> with AutomaticKeepAliveClient
     _micPulse.stop();
     _listening = false;
     _startingDictation = false;
-    unawaited(_speech.cancel());
+    if (_ears != null) {
+      _closeEars();
+    } else {
+      unawaited(_speech.cancel());
+    }
+  }
+
+  static void _closeEars() {
+    _ears?.cancel();
+    _ears = null;
+    unawaited(_mic.invokeMethod('stop'));
+  }
+
+  Future<void> _dictateThroughPc(String language) async {
+    final ears = _ears = Ears(_api, language, onText: _showDictated);
+    _mic.setMethodCallHandler((call) async => call.method == 'audio' ? _ears?.add(call.arguments as Uint8List) : _ears?.cancel());
+    unawaited(ears.result.then((heard) {
+      if (!identical(_ears, ears)) return;
+      _closeEars();
+      _dictating?._finishDictation(failed: !heard.ok);
+    }));
+    if (await _mic.invokeMethod<bool>('start') != true) return ears.cancel();
+    if (!identical(_ears, ears)) {
+      // Left while Android asked for the permission.
+      if (_ears == null) unawaited(_mic.invokeMethod('stop'));
+      return;
+    }
+    _micPulse.repeat(reverse: true);
+    setState(() => _listening = true);
+  }
+
+  void _showDictated(String text) {
+    if (_dictating != this) return;
+    _chat.input.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
   }
 
   Future<void> _toggleDictation() async {
     if (_listening) {
+      if (_ears != null) return _ears!.finish();
       try {
         await _speech.stop();
       } catch (_) {
@@ -585,6 +622,9 @@ class _SessionPageState extends State<SessionPage> with AutomaticKeepAliveClient
     _dictating = this;
     setState(() => _startingDictation = true);
     try {
+      final language = await Ears.language(_api);
+      if (_dictating != this) return;
+      if (language != null) return await _dictateThroughPc(language);
       final available = await _speech.initialize(
         onStatus: (status) {
           if (status == SpeechToText.doneStatus) _dictating?._finishDictation();
@@ -612,11 +652,7 @@ class _SessionPageState extends State<SessionPage> with AutomaticKeepAliveClient
           partialResults: true,
           cancelOnError: true,
         ),
-        onResult: (result) {
-          if (_dictating != this) return;
-          _chat.input.value = TextEditingValue(text: result.recognizedWords,
-            selection: TextSelection.collapsed(offset: result.recognizedWords.length));
-        },
+        onResult: (result) => _showDictated(result.recognizedWords),
       );
     } catch (_) {
       if (_dictating == this) _finishDictation(failed: true);

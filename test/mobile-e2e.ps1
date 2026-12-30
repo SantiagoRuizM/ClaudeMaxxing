@@ -10,6 +10,8 @@ Add-Type -AssemblyName System.Windows.Forms
 . (Join-Path $TrayRoot 'lib\bridge.ps1')
 . (Join-Path $TrayRoot 'lib\mobile.ps1')
 . (Join-Path $TrayRoot 'lib\snip.ps1')
+. (Join-Path $TrayRoot 'lib\whisper.ps1')
+. (Join-Path $TrayRoot 'lib\mobiledictate.ps1')
 
 $script:Failures = 0
 function Assert-Equal($Expected, $Actual, [string]$Name) {
@@ -153,6 +155,22 @@ try {
         [IO.File]::WriteAllBytes((Join-Path $MobileVoiceDir ('20261121-0934{0:00}-400-long.mp3' -f $_)), [byte[]](1)) }
     Assert-Equal '2 2' ((((Wait-Pumped ([MobileTestClient]::Kept($port, '/voices', $token, 2))) -split ' ')[0..1]) -join ' ') 'e2e: a long answer goes compressed'
     Assert-Equal '1' ((Wait-Pumped ([MobileTestClient]::Kept($port, '/info', '', 2))) -split ' ')[0] 'e2e: an unpaired client keeps no connection'
+    # Dictation written by TinyASR, with this PC's own models: skipped until something downloaded them.
+    Assert-Equal $true ((Call 'GET' '/hear') -like '401 *') 'e2e: the PC hears only a paired phone'
+    Assert-Equal $true ((Call 'POST' '/hear?id=0123456789abcdef&n=3&lang=es' $token) -like '410 *') 'e2e: a piece of a dictation the PC lost is refused'
+    Assert-Equal $true ((Call 'POST' '/hear?id=..\x&n=0&lang=es' $token) -like '400 *') 'e2e: a dictation needs a proper id'
+    function Get-MobileSessions { , @(@{ name = 'Mateo'; folder = 'web' }) }  # not this PC's own
+    if ((Call 'GET' '/hear' $token) -like '200 *"es"*') {
+        Add-Type -AssemblyName System.Speech
+        $speaker = New-Object System.Speech.Synthesis.SpeechSynthesizer
+        $spanish = @($speaker.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -like 'es-*' })[0]
+        if ($spanish) { $speaker.SelectVoice($spanish.VoiceInfo.Name) }
+        $wav = Join-Path $root 'voice.wav'
+        $speaker.SetOutputToWaveFile($wav, (New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, 'Sixteen', 'Mono')))
+        $speaker.Speak($(if ($spanish) { 'Revisa la pantalla de login y corrige el color de los botones.' } else { 'Please check the login screen and fix the color of the buttons.' }))
+        $speaker.Dispose()
+        $env:CMX_VOICE = $(if ($spanish) { 'es' } else { 'en' }) + " $wav"
+    } else { Write-Host 'skip e2e: dictation through the PC (TinyASR is not on this PC yet)' }
     if (Get-Command flutter -ErrorAction SilentlyContinue) {
         $env:CMX_SERVER = "$port $pin $token"
         $log = Join-Path $root 'flutter.log'
@@ -160,7 +178,7 @@ try {
         [void]$app.Handle  # or ExitCode comes back empty
         $deadline = (Get-Date).AddMinutes(3)
         while (-not $app.HasExited -and (Get-Date) -lt $deadline) { [System.Windows.Forms.Application]::DoEvents(); Invoke-MobileTick; Start-Sleep -Milliseconds 5 }
-        $env:CMX_SERVER = $null
+        $env:CMX_SERVER = $env:CMX_VOICE = $null
         if ($app.ExitCode -ne 0) { Get-Content -LiteralPath $log | Select-Object -Last 30 | Out-Host }
         Assert-Equal 0 $app.ExitCode "e2e: the app's own client (mobile\test\server_test.dart)"
     } else { Write-Host "skip e2e: the app's own client (no flutter in PATH)" }
@@ -189,6 +207,7 @@ try {
 } finally {
     Stop-MobileServer
     if ($thumb) { Remove-Item -LiteralPath "Cert:\CurrentUser\My\$thumb" -ErrorAction SilentlyContinue }
+    if ($script:Failures -and (Test-Path -LiteralPath $MobileLogFile)) { Get-Content -LiteralPath $MobileLogFile | Select-Object -Last 15 | Out-Host }
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }
 if ($script:Failures) { Write-Host "$script:Failures failed" -ForegroundColor Red; exit 1 }

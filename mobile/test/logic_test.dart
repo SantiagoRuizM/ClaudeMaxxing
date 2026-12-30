@@ -189,6 +189,7 @@ void main() {
       'Caption',
       '',
       r'[phone attachment] C:\uploads\20261120-204500-foto.jpg',
+      r'[phone attachment transcript] C:\uploads\20261120-204500-nota.m4a.txt (what it says)',
       '[phone attachment] /uploads/meeting notes.pdf',
       'Mention [phone attachment] in text',
       '[phone attachment]',

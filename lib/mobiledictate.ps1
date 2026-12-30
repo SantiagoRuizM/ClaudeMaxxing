@@ -286,3 +286,40 @@ function Confirm-MobileDictation([string]$Id) {
     Start-MobileWhatsApp $job ('send -Chat "{0}" -TextFile "{1}"' -f $job.Name, $file)
     New-MobileAnswer 200 @{ ok = $true }
 }
+
+# ---------------------------------------------------------------- hearing for the phone
+
+# What is dictated to the phone (a message in the app, a call, the headphones) is written on this PC by TinyASR
+# (lib\asr.cs): the phone sends its microphone in numbered pieces of 16 kHz mono 16-bit PCM, two or three a second, and
+# each answer brings the text so far (mobile\lib\ears.dart). Nothing of it is kept.
+
+# Words TinyASR would write some other way; the open sessions' names and folders go with them.
+$MobileHearTerms = 'Claude', 'GitHub', 'PostgreSQL', 'FastAPI', 'Docker', 'Kubernetes', 'TypeScript', 'Flutter', 'WhatsApp', 'backend', 'frontend', 'pipeline'
+
+# GET /hear: the languages this PC hears in. None while its models download (asking starts that) or when it can't run
+# them: the phone uses Android's recognizer then.
+function Get-MobileHearingAnswer {
+    $languages = @()
+    try {
+        if (Initialize-Asr) { $languages = @([ClaudeWhisper.SpeechModels]::Languages -split ',') } else { Start-AsrDownload }
+    } catch { Write-MobileLog "hear: $($_.Exception.Message)" }
+    New-MobileAnswer 200 @{ languages = $languages }
+}
+
+# POST /hear?id=&n=&lang=&end=: piece n of a dictation (the same one again, if its answer was lost, changes nothing), and
+# end=1 with the last one, asked again until done. quiet: ms of audio since the text last changed.
+function Add-MobileHeard($Query, [byte[]]$Pcm) {
+    $id = [string]$Query['id']
+    $number = -1
+    if ($id -notmatch '^[0-9a-f]{16}$' -or -not [int]::TryParse([string]$Query['n'], [ref]$number) -or $number -lt 0) { return New-MobileAnswer 400 @{ error = 'bad dictation' } }
+    try { $ready = Initialize-Asr } catch { $ready = $false }
+    $dictation = if ($ready) { [ClaudeWhisper.Dictation]::Find($id) }
+    if (-not $dictation) {
+        if (-not $ready -or $number -gt 0) { return New-MobileAnswer 410 @{ error = 'dictation lost' } }
+        $names = @(Get-MobileSessions | ForEach-Object { [string]$_.name; [string]$_.folder } | Where-Object { $_ -match '^[\w .-]{3,30}$' } | Select-Object -Unique -First 24)
+        $dictation = [ClaudeWhisper.Dictation]::Begin($id, [string]$Query['lang'], (@($names) + $MobileHearTerms) -join ',')
+    }
+    $dictation.Take($number, $Pcm, $Query['end'] -eq '1')
+    if ($dictation.Error) { Write-MobileLog "hear: $($dictation.Error)" }
+    New-MobileAnswer 200 @{ said = $dictation.Said; open = $dictation.Open; quiet = [long]$dictation.QuietMs; done = [bool]$dictation.Done; error = $dictation.Error }
+}

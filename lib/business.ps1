@@ -21,7 +21,7 @@ $script:ObjectivesMarker = '--- Objetivos de la empresa ---'
 # ---------------------------------------------------------------- edition and policy
 
 # Off by default for a company: FreeLLMAPI sends prompts to free third-party providers (some train on them), Otros
-# PCs runs an SSH server that gives a shell as the user, Maxx Whisper sends calls to an undocumented service and
+# PCs runs an SSH server that gives a shell as the user, Maxx Whisper sends what is said in calls to Claude and
 # Maxx Whip hands the code to other companies' agents (Codex, Gemini...) and Ambientes reads every tab of Chrome and
 # sends their titles to TypeSafe or Anthropic, and Celular opens a port from which a paired phone writes to the
 # sessions, and the Telegram and Discord channels (Extras de Anthropic) hand the sessions to those services. Maxx

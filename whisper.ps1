@@ -1,5 +1,5 @@
 # Maxx Whisper: a live copilot window for calls (interviews, meetings, sales calls). It transcribes what the
-# PC plays (the other side) and the microphone (you) with Claude Code's speech-to-text, spots questions, and
+# PC plays (the other side) and the microphone (you) on this PC with TinyASR (or with Claude Code's speech-to-text), spots questions, and
 # Claude answers them on your Claude subscription through one long-lived `claude -p`. Started from the tray
 # menu; a second start just brings the window back.
 # Launch: powershell -NoProfile -ExecutionPolicy Bypass -STA -File whisper.ps1
@@ -62,6 +62,7 @@ $script:Turns = New-Object System.Collections.ArrayList     # sent to claude, ol
 $script:Answers = New-Object System.Collections.ArrayList   # what the answer pane can show, oldest first
 $script:AnswerIndex = -1
 $script:Listening = $false
+$script:AsrWaiting = $false   # pressed Escuchar while TinyASR's models download
 $script:PendingThem = New-Object System.Collections.ArrayList
 $script:AnswerDueAt = [datetime]::MaxValue
 $script:StreamState = @{ them = ''; me = '' }
@@ -433,28 +434,55 @@ function Set-WhisperNotice([string]$Text) {
 
 function Start-Listening {
     if ($script:Listening) { return }
-    if (-not $Testing -and -not $script:Settings.consent) {
-        $answer = [System.Windows.Forms.MessageBox]::Show($script:Form, (Tx $script:WhisperConsentText), 'Maxx Whisper', 'YesNo', 'Warning', 'Button2')
+    $local = $script:Settings.engine -eq 'local'
+    if (-not $Testing -and -not $script:Settings.consent -and -not ($local -and $script:Settings.consentLocal)) {
+        $notice = if ($local) { $script:WhisperLocalConsentText } else { $script:WhisperConsentText }
+        $answer = [System.Windows.Forms.MessageBox]::Show($script:Form, $notice, 'Maxx Whisper', 'YesNo', 'Warning', 'Button2')
         if ($answer -ne 'Yes') { return }
-        $script:Settings.consent = $true
+        $script:Settings[$(if ($local) { 'consentLocal' } else { 'consent' })] = $true
         Save-WhisperSettings
     }
     $script:Problem = ''
+    if ($local) {
+        try { $ready = Initialize-Asr } catch { Set-AsrProblem $_.Exception.Message; return }
+        if (-not $ready) { $script:AsrWaiting = $true; Start-AsrDownload; Write-WhisperLog 'downloading TinyASR'; Update-Controls; return }
+    }
     # While this mutex exists the voice hooks stay quiet (voice\hooks\common.ps1, Test-Muted): a session
     # reading its summary aloud would turn the call down and be transcribed as the other side.
     if (-not $script:ListenMutex) { $script:ListenMutex = New-Object System.Threading.Mutex($false, 'Local\ClaudeWhisperListening') }
     if (-not $script:Claude) { [void](Start-Claude) }
     $credentials = $CredsFile
-    if (-not (Test-Path -LiteralPath $credentials)) { $script:Problem = Tx 'Claude Code no tiene la sesi\u00f3n iniciada: abre Claude Code e inicia sesi\u00f3n.' }
+    if (-not $local -and -not (Test-Path -LiteralPath $credentials)) { $script:Problem = Tx 'Claude Code no tiene la sesi\u00f3n iniciada: abre Claude Code e inicia sesi\u00f3n.' }
     $terms = Get-WhisperKeyterms $script:Settings
+    $script:Engine.Local = $local
     if ($Testing) { $script:Engine.StartSimulation($SimulateWav, $script:Settings.language, $terms, $credentials) }
     else { $script:Engine.Start($script:Settings.language, $terms, $script:Settings.useMic, $script:Settings.gateMic, $credentials) }
     $script:Listening = $true
-    Write-WhisperLog "listening language=$($script:Settings.language) mic=$($script:Settings.useMic)"
+    Write-WhisperLog "listening engine=$($script:Settings.engine) language=$($script:Settings.language) mic=$($script:Settings.useMic)"
     Update-Controls
 }
 
+# TinyASR can't run here. The other engine is never used on its own: that one sends the audio out.
+function Set-AsrProblem([string]$Reason) {
+    Write-WhisperLog "TinyASR: $Reason"
+    $script:Problem = Tx 'TinyASR no pudo arrancar en este PC. En Contexto puedes elegir el servicio de Claude.'
+    if ($script:StatusPanel) { $script:StatusPanel.Invalidate() }
+}
+
+# While its models download: starts to listen as soon as they are here.
+function Test-AsrDownload {
+    if (-not $script:AsrWaiting -or [ClaudeWhisper.SpeechModels]::Downloading) { return }
+    $script:AsrWaiting = $false
+    $failed = [ClaudeWhisper.SpeechModels]::DownloadError
+    if ($failed) {
+        Write-WhisperLog "TinyASR download: $failed"
+        $script:Problem = Tx 'No se pudo descargar TinyASR. Revisa internet y pulsa Escuchar otra vez.'
+        Update-Controls
+    } else { Start-Listening }
+}
+
 function Stop-Listening {
+    $script:AsrWaiting = $false
     if (-not $script:Listening) { return }
     $script:Engine.Stop()
     $script:Listening = $false
@@ -504,10 +532,16 @@ function Read-EngineEvents {
                     if ($script:Settings.translate -or $script:Settings.autoAnswer) { [void]$script:InterpQueue.Add($line) }
                 }
             }
-            'status' { $script:StreamState[$source] = $text; if ($text -eq 'open' -and $script:Problem -like '*sesi*') { $script:Problem = '' } }
+            'status' {
+                if ($text -like 'language *') { Write-WhisperLog "$source $text"; continue }
+                $script:StreamState[$source] = $text; if ($text -eq 'open' -and $script:Problem -like '*sesi*') { $script:Problem = '' }
+            }
             'error' {
                 Write-WhisperLog "$source error: $text"
-                if ($text -like 'language*') {
+                if ($text -like 'local *') {
+                    $script:StreamState[$source] = 'error'
+                    Set-AsrProblem $text
+                } elseif ($text -like 'language*') {
                     $script:StreamState[$source] = 'error'
                     $script:Problem = Tx 'El servicio de transcripci\u00f3n no acepta ese idioma: elige otro en Contexto.'
                 } elseif ($text -eq 'auth') {
@@ -579,6 +613,7 @@ Enable-DoubleBuffer $StatusPanel
 function Get-StatusLine {
     if ($script:Problem) { return @{ Text = $script:Problem; Color = $P.Error } }
     if ($script:Notice -and ((Get-Date) - $script:NoticeAt).TotalSeconds -lt 8) { return @{ Text = $script:Notice; Color = $P.Warn } }
+    if ($script:AsrWaiting) { return @{ Text = ((Tx 'Descargando TinyASR, solo la primera vez: {0} %') -f [ClaudeWhisper.SpeechModels]::Percent); Color = $P.Warn } }
     if (-not $script:Listening) { return @{ Text = (Tx 'En pausa'); Color = $P.Faint } }
     $states = @($script:StreamState.them)
     if ($script:Settings.useMic -and -not $Testing) { $states += $script:StreamState.me }
@@ -755,7 +790,7 @@ $Form.Controls.Add($footer)
 $Form.Controls.Add($header)
 
 function Update-Controls {
-    $script:ListenButton.Text = if ($script:Listening) { L 'Pausar' } else { L 'Escuchar' }
+    $script:ListenButton.Text = if ($script:Listening -or $script:AsrWaiting) { L 'Pausar' } else { L 'Escuchar' }
     $script:AutoButton.Checked = [bool]$script:Settings.autoAnswer
     $script:TranslateButton.Checked = [bool]$script:Settings.translate
     Set-WhisperButtonStyle $script:ListenButton $P (-not $script:Listening)
@@ -917,7 +952,7 @@ function Invoke-UserRequest([scriptblock]$Request) {
 
 # ---- actions
 
-$script:ListenButton.Add_Click({ if ($script:Listening) { Stop-Listening } else { Start-Listening } })
+$script:ListenButton.Add_Click({ if ($script:Listening) { Stop-Listening } elseif ($script:AsrWaiting) { $script:AsrWaiting = $false; Update-Controls } else { Start-Listening } })
 $script:AnswerButton.Add_Click({ Invoke-UserRequest { Request-AnswerNow } })
 $script:AutoButton.Add_Click({ $script:Settings.autoAnswer = $script:AutoButton.Checked; Save-WhisperSettings; Update-Controls })
 $script:TranslateButton.Add_Click({ $script:Settings.translate = $script:TranslateButton.Checked; Save-WhisperSettings; Update-Controls })
@@ -935,7 +970,7 @@ $script:ContextButton.Add_Click({
     if (-not $updated) { return }
     # Restarting Claude cuts an answer being written and loses its cache: only when something changed.
     if (($updated | ConvertTo-Json -Compress) -eq ($script:Settings | ConvertTo-Json -Compress)) { return }
-    $restartEngine = $script:Listening -and ($updated.language -ne $script:Settings.language -or $updated.useMic -ne $script:Settings.useMic -or
+    $restartEngine = $script:Listening -and ($updated.language -ne $script:Settings.language -or $updated.engine -ne $script:Settings.engine -or $updated.useMic -ne $script:Settings.useMic -or
         $updated.gateMic -ne $script:Settings.gateMic -or $updated.keyterms -ne $script:Settings.keyterms -or $updated.profile -ne $script:Settings.profile)
     $script:Settings = $updated
     Save-WhisperSettings
@@ -999,6 +1034,7 @@ $script:Timer.Interval = 60
 $script:Timer.Add_Tick({
     $script:Ticks++
     Read-EngineEvents
+    Test-AsrDownload
     Read-ClaudeOutput
     Test-AutoAnswer
     if ($script:Hotkeys) {
@@ -1016,7 +1052,7 @@ $script:Timer.Add_Tick({
         $users = ([ClaudeWhisper.AudioCapture]::MicrophoneUsers() | Where-Object { $_ -notin 'powershell', 'audiodg' }) -join ', '
         if ($users -ne $script:MicUsers) { $script:MicUsers = $users; Update-Controls }
     }
-    if ($script:Listening -and $script:Ticks % 1000 -eq 0) {
+    if ($script:Listening -and $script:Settings.engine -eq 'claude' -and $script:Ticks % 1000 -eq 0) {
         $expiry = Get-ClaudeLoginExpiry $CredsFile
         if ($expiry -and $expiry -lt (Get-Date).AddMinutes(5)) { Request-LoginRefresh 'login about to expire' }
     }

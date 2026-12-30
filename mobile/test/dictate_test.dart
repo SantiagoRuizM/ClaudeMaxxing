@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:claudemaxxing/api.dart';
 import 'package:claudemaxxing/call.dart';
 import 'package:claudemaxxing/dictate.dart';
+import 'package:claudemaxxing/ears.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -10,6 +11,18 @@ class _FakeApi extends Api {
   _FakeApi() : super(Pc(name: 'PC', hosts: [], port: 1, pin: '', token: ''));
   final dictated = <String>[];
   final traces = <String>[];
+  var hears = <String>[];
+  var pieces = 0;
+
+  @override
+  Future<List<String>> hearing() async => hears;
+
+  @override
+  Future<Map<String, dynamic>> hear(String id, int number, String language, List<int> pcm, {bool last = false}) async {
+    pieces++;
+    return {'said': last ? 'revisa el login' : '', 'open': last ? '' : 'revisa', 'quiet': last ? 0 : 3000, 'done': last, 'error': ''};
+  }
+
   var confirmed = 0;
   var jobs = <Map<String, dynamic>>[];
 
@@ -61,6 +74,7 @@ void main() {
     await dictation.hold(api);
     await event('ready');
     expect(native.last.method, 'listen');
+    expect(native.last.arguments, {'pc': false}, reason: "this PC doesn't hear");
   });
 
   tearDown(() => event('hangup'));
@@ -77,6 +91,20 @@ void main() {
     await event('said', {'ok': true});
     expect(dictation.active, isFalse);
     expect(native.last.method, 'stop');
+  });
+
+  test('the PC writes it when it can: the microphone goes there, and its words come back to the service', () async {
+    await event('hangup');
+    Ears.every = Duration.zero;
+    api.hears = ['en'];
+    await dictation.hold(api);
+    await event('ready');
+    expect(native.last.arguments, {'pc': true});
+    await event('audio', Uint8List(3200));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(native.last.method, 'listened');
+    expect(native.last.arguments, {'ok': true, 'text': 'revisa el login'});
+    expect(api.pieces, greaterThan(1));
   });
 
   test('a WhatsApp is sent only with a press after hearing its chat and text whole', () async {
